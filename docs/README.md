@@ -1,0 +1,18 @@
+# Kaštan CLI Documentation
+
+[← Project overview](../README.md)
+
+- [Command-line guide](cli.md) — installation, commands, output formats, aliases, and localization.
+- [Container image](containers.md) — version tags, persistent configuration, and local builds.
+
+## Testing and releases
+
+Run `make test` on macOS or `swift test --force-resolved-versions` on a supported Swift platform.
+Run `make test-container-images` to build and smoke-test the Linux image locally with Docker.
+
+Update the executable version, then wait for the CI workflow to pass for the exact commit on `main`.
+Tag that commit as `vMAJOR.MINOR.PATCH` and push the tag. The container workflow checks CI and the
+executable version, smoke-tests the image, and publishes the versioned AMD64 and ARM64 images to GHCR.
+
+The library dependency is resolved from a release of [Kaštan](https://github.com/Glutexo/kastan).
+Review and commit the updated `Package.resolved` whenever you change the resolved dependencies.

@@ -38,8 +38,8 @@ Clone and build Kaštan after verifying the tools:
 ```sh
 swift --version
 git --version
-git clone https://github.com/Glutexo/kastan.git
-cd kastan
+git clone https://github.com/Glutexo/kastan-cli.git
+cd kastan-cli
 swift build -c release
 swift test
 "$(swift build -c release --show-bin-path)/kastan" --help
@@ -66,7 +66,7 @@ and reopen PowerShell after installation, then build Kaštan:
 ```powershell
 swift --version
 git --version
-git clone https://github.com/Glutexo/kastan.git
+git clone https://github.com/Glutexo/kastan-cli.git
 Set-Location kastan
 swift build -c release
 swift test
@@ -100,8 +100,8 @@ dependencies, then clone and build Kaštan:
 ```sh
 swift --version
 git --version
-git clone https://github.com/Glutexo/kastan.git
-cd kastan
+git clone https://github.com/Glutexo/kastan-cli.git
+cd kastan-cli
 swift build -c release
 swift test
 "$(swift build -c release --show-bin-path)/kastan" --help

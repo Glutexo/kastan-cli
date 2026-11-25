@@ -1,34 +1,28 @@
 // swift-tools-version: 6.3
-// The swift-tools-version declares the minimum version of Swift required to build this package.
 
 import PackageDescription
 
 let package = Package(
-    name: "kastan",
+    name: "kastan-cli",
     defaultLocalization: "en",
     platforms: [
         .macOS(.v12),
     ],
     products: [
-        .library(name: "Kastan", targets: ["Kastan"]),
         .executable(name: "kastan", targets: ["KastanCLI"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/Glutexo/kastan.git", .upToNextMinor(from: "0.10.1")),
+    ],
     targets: [
-        .target(
-            name: "Kastan"
-        ),
         .executableTarget(
             name: "KastanCLI",
-            dependencies: ["Kastan"],
+            dependencies: [.product(name: "Kastan", package: "kastan")],
             resources: [.process("Resources")]
         ),
         .testTarget(
-            name: "KastanTests",
-            dependencies: ["Kastan", "KastanCLI"]
-        ),
-        .testTarget(
-            name: "KastanLiveTests",
-            dependencies: ["Kastan"]
+            name: "KastanCLITests",
+            dependencies: ["KastanCLI", .product(name: "Kastan", package: "kastan")]
         ),
     ],
     swiftLanguageModes: [.v6]
