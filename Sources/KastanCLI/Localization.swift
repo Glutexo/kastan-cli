@@ -169,6 +169,7 @@ enum LocalizationKey: String, CaseIterable {
     case chooseOne = "error.chooseOne"
     case placeMatches = "error.placeMatches"
     case placeChoiceUnavailable = "error.placeChoiceUnavailable"
+    case placeTypeNotFound = "error.placeTypeNotFound"
     case invalidPlaceSelection = "error.invalidPlaceSelection"
     case placeSelectionContext = "error.placeSelectionContext"
     case timetable = "label.timetable"
@@ -274,13 +275,7 @@ enum LocalizationKey: String, CaseIterable {
 struct Localization {
     let language: AppLanguage
 
-    private static let idosPlaceDescriptionLabels: [String: LocalizationKey] = [
-        "station": .placeDescriptionStation,
-        "stop": .placeDescriptionStop,
-        "municipality": .placeDescriptionMunicipality,
-        "borough": .placeDescriptionBorough,
-        "address": .placeDescriptionAddress,
-        "access for disabled": .placeDescriptionAccessibleEntrance,
+    private static let idosTransportDescriptionLabels: [String: LocalizationKey] = [
         "trains": .placeDescriptionTrains,
         "buses": .placeDescriptionBuses,
         "PT": .placeDescriptionUrbanTransit,
@@ -375,7 +370,8 @@ struct Localization {
                 return text(.placeDescriptionDistrict, String(part.dropFirst(districtPrefix.count)))
             }
             let qualifier = part.range(of: " (")?.lowerBound ?? part.endIndex
-            guard let label = Self.idosPlaceDescriptionLabels[String(part[..<qualifier])] else { return part }
+            let name = String(part[..<qualifier])
+            guard let label = IDOSPlaceType(label: name)?.label ?? Self.idosTransportDescriptionLabels[name] else { return part }
             return text(label) + part[qualifier...]
         }.joined(separator: ", ")
     }

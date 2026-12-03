@@ -103,6 +103,7 @@
 "error.chooseOne" = "Vyberte jednu z možností:";
 "error.placeMatches" = "Nalezená místa:";
 "error.placeChoiceUnavailable" = "Pro tuto položku není k dispozici jednoznačná hodnota.";
+"error.placeTypeNotFound" = "Pro název „{0}“ se nenašlo místo typu „{1}“.";
 "error.invalidPlaceSelection" = "Neplatný výběr místa pro {0}. Zkopírujte celou hodnotu z nabídky.";
 "error.placeSelectionContext" = "Výběr místa pro {0} použijte s --source {1} --timetable {2}.";
 "label.timetable" = "Jízdní řád";

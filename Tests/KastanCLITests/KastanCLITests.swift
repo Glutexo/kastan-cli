@@ -1519,8 +1519,9 @@ func ambiguousPlaceDescriptionsFollowTheSearchLanguage(language: String) async {
     let output = await runner.output(for: ["connections", "-T", "vlaky", "--from", name, "--to", "Veřovice", "--lang", language])
     let station = language == "cs" ? "stanice, okres \(name)" : "station, \(district)"
     let municipality = language == "cs" ? "obec, okres \(name)" : "municipality, \(district)"
+    let qualifier = language == "cs" ? "stanice" : "station"
 
-    #expect(output.contains("1. \(name) - \(station)\n   --from='\(name) @place:idos/vlaky/100003%1F9802'"))
+    #expect(output.contains("1. \(name) - \(station)\n   --from='\(name) (\(qualifier))'"))
     #expect(output.contains("2. \(name) - \(municipality)\n"))
 }
 
@@ -1582,6 +1583,58 @@ func connectionCommandAcceptsEachPrintedChoiceForPlacesWithTheSameName(option: S
     let wrongTimetable = await runner.output(for: arguments + ["Frýdek-Místek @place:idos/vlaky/100003%1F9802"])
     #expect(malformed.contains("Invalid place selection for --from."))
     #expect(wrongTimetable.contains("Use the place selection for --from with --source idos --timetable vlaky."))
+}
+
+@Test(arguments: [" (stanice)", " stanice", ", stanice", ",stanice", " s", " (station)", " STANICE"])
+func connectionCommandAcceptsNaturalStationQualifiers(suffix: String) async {
+    let name = "Frýdek-Místek"
+    let station = TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "station, district Frýdek-Místek",
+                                    value: "100003", value2: "9802")
+    let municipality = TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "municipality",
+                                         value: "1", value2: "2242")
+    let client = MockIDOSClient(
+        expectedFrom: name, expectedFromSelection: TransitPlaceSelection(suggestion: station),
+        suggestionResultsByPrefix: [name: [municipality, station]]
+    )
+    let result = await englishCommandRunner(client: client).run(["connections", "-T", "vlaky", "--from", name + suffix, "--to", "Brno"])
+    guard case .success = result else {
+        Issue.record("Expected the station qualifier \(suffix) to resolve to \(name)")
+        return
+    }
+}
+
+@Test func connectionCommandPreservesAnExactNameEndingInATypeLabel() async {
+    let name = "Obec, stanice"
+    let stop = TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "stop", value: "103", value2: "123")
+    let client = MockIDOSClient(expectedFrom: name, suggestionResultsByPrefix: [name: [stop]])
+    let result = await englishCommandRunner(client: client).run(["connections", "-T", "vlaky", "--from", name, "--to", "Brno"])
+    guard case .success = result else {
+        Issue.record("Expected a literal stop name to keep priority")
+        return
+    }
+}
+
+@Test func connectionCommandRejectsAnUnavailablePlaceType() async {
+    let name = "Frýdek-Místek"
+    let municipality = TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "municipality")
+    let client = MockIDOSClient(suggestionResultsByPrefix: [name: [municipality]])
+    let output = await englishCommandRunner(client: client).output(for: ["connections", "-T", "vlaky", "--from", "\(name) s", "--to", "Brno"])
+    #expect(output.contains("No place of type “station” was found for “Frýdek-Místek”."))
+}
+
+@Test func connectionCommandShowsExactChoicesWhenThePlaceTypeIsStillAmbiguous() async {
+    let name = "Frýdek-Místek"
+    let suggestions = [
+        TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "station, district Frýdek-Místek", value: "100003", value2: "9802"),
+        TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "station, district other", value: "100003", value2: "1234"),
+        TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "municipality", value: "1", value2: "2242"),
+    ]
+    let client = MockIDOSClient(suggestionResultsByPrefix: [name: suggestions])
+    let output = await englishCommandRunner(client: client).output(for: ["connections", "-T", "vlaky", "--from", "\(name) (station)", "--to", "Brno"])
+
+    #expect(output.contains("--from='\(name) @place:idos/vlaky/100003%1F9802'"))
+    #expect(output.contains("--from='\(name) @place:idos/vlaky/100003%1F1234'"))
+    #expect(!output.contains("1%1F2242"))
 }
 
 @Test func connectionCommandLimitsMaximumTransfers() async {

@@ -103,6 +103,7 @@
 "error.chooseOne" = "Choose one of:";
 "error.placeMatches" = "Matching places:";
 "error.placeChoiceUnavailable" = "No unambiguous value is available for this result.";
+"error.placeTypeNotFound" = "No place of type “{1}” was found for “{0}”.";
 "error.invalidPlaceSelection" = "Invalid place selection for {0}. Copy the entire value from the list.";
 "error.placeSelectionContext" = "Use the place selection for {0} with --source {1} --timetable {2}.";
 "label.timetable" = "Timetable";
