@@ -133,6 +133,7 @@ swift run kastan-cli --help
 ```
 
 Help groups options by purpose and wraps at 80 columns by default. Set `COLUMNS` to fit a different terminal width.
+Lists of values pair each command-line spelling with a description.
 
 ### Places and Stations
 
@@ -225,7 +226,7 @@ Kaštan asks IDOS for later connections until the requested limit is reached or 
 
 Use `connections --help` with `--timetable` or `-T` to see which filters the selected timetable supports and
 which values it accepts for `--transport-mode`. This view uses the same groups and option descriptions as the
-main help, including how omitted options are handled.
+main help, including how omitted options are handled. Each listed transport-mode value has a localized description.
 
 ```sh
 swift run kastan-cli connections --help --timetable pid

@@ -97,7 +97,7 @@ func queryCommandsRequirePositiveLimits(command: [String], value: String) async 
     #expect(output.contains("-v, --verbose"))
     #expect(output.contains("Show result and service IDs"))
     #expect(output.contains("kastan service <service-id> [-T alias] [-o text|markdown|html|json]"))
-    #expect(output.contains("Output format: text, markdown, html, json"))
+    #expect(output.contains("json — structured data for scripts"))
     #expect(output.contains("Direct connections only"))
     #expect(!output.contains("--jr"))
     #expect(output.contains("--version"))
@@ -128,12 +128,15 @@ func helpGroupsOptionsAndWrapsLongEntries(width: Int, language: String) async {
         "The data source supplies the default for the timetable.",
     ]
 
+    let valueDescriptions = language == "cs"
+        ? ["cs — čeština", "only — Povolí jen zadané hodnoty", "use — Vyžaduje lůžko nebo lehátko"]
+        : ["cs — Czech", "only — Allow only the listed values", "use — Require a bed or couchette"]
     for group in groups {
         #expect(help.contains("\n\n\(group)\n  "))
     }
     let unwrappedHelp = help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    for defaultDescription in defaults {
-        #expect(unwrappedHelp.contains(defaultDescription))
+    for description in defaults + valueDescriptions {
+        #expect(unwrappedHelp.contains(description))
     }
     let reservationOption = "  --trains-without-compulsory-reservation-only <true|false>"
     #expect(help.contains("\n\(reservationOption)\n    "))
@@ -168,13 +171,24 @@ func connectionHelpShowsOnlyFiltersAndModesFromTheSelectedTimetable(arguments: [
     #expect(output.contains("--transport-mode <only|exclude>:<mode>"))
     #expect(output.contains("--line <only|exclude>:<name>"))
     #expect(output.contains("Dostupné dopravní prostředky"))
-    #expect(output.contains("city-tram"))
-    #expect(output.contains("city-metro"))
+    #expect(output.contains("      city-tram — tramvaj"))
+    #expect(output.contains("      city-metro — metro"))
+    #expect(output.contains("      only — Povolí jen zadané hodnoty"))
     #expect(!output.contains("regional-train"))
     #expect(!output.contains("--carrier"))
     #expect(!output.contains("--via"))
     #expect(!output.contains("\nPřístupnost\n"))
     #expect(output.split(separator: "\n").allSatisfy { $0.count <= width })
+}
+
+@Test(arguments: AppLanguage.allCases)
+func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
+    let localization = Localization(language: language)
+    for mode in TransitConnectionTransportMode.allCases {
+        let label = localization.connectionModeDescription(mode)
+        #expect(!label.isEmpty)
+        #expect(label != "help.transportMode.\(mode.connectionCommandValue)")
+    }
 }
 
 @Test func connectionHelpUsesTheSelectedProvidersKnownOptions() async throws {
@@ -470,9 +484,9 @@ func connectionHelpShowsOnlyFiltersAndModesFromTheSelectedTimetable(arguments: [
     let czech = await runner.output(for: ["--language", "cs", "--help"])
 
     #expect(english.contains("🌰 Usage:"))
-    #expect(english.contains("Output language: en or cs"))
+    #expect(english.contains("en — English"))
     #expect(czech.contains("🌰 Použití:"))
-    #expect(czech.contains("Jazyk výstupu: en nebo cs"))
+    #expect(czech.contains("cs — čeština"))
 }
 
 @Test func czechLanguageLocalizesConnectionText() async {

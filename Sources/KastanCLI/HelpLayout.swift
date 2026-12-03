@@ -63,6 +63,24 @@ struct HelpLayout {
         return ([paragraph(String(heading))] + entries).joined(separator: "\n")
     }
 
+    func valueList(_ text: String) -> String {
+        let rows = text.split(separator: "\n")
+        guard let heading = rows.first else { return "" }
+        let entries = rows.dropFirst().compactMap { row -> (String, String)? in
+            let columns = row.split(separator: "\t", maxSplits: 1)
+            guard columns.count == 2 else { return nil }
+            return (String(columns[0]), String(columns[1]))
+        }
+        return valueList(heading: String(heading), entries: entries)
+    }
+
+    func valueList(heading: String, entries: [(String, String)]) -> String {
+        let lines = entries.map { value, description in
+            paragraph("\(value) — \(description)", indent: 6, continuationIndent: 8)
+        }
+        return ([paragraph(heading, indent: 4)] + lines).joined(separator: "\n")
+    }
+
     private func option(_ syntax: String, description: String) -> String {
         let label = "  " + syntax
         let descriptionColumn = 28

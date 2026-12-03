@@ -230,6 +230,10 @@ enum LocalizationKey: String, CaseIterable {
     case helpTimetableFilters = "help.timetableFilters"
     case helpNoTimetableFilters = "help.noTimetableFilters"
     case helpTimetableTransportModes = "help.timetableTransportModes"
+    case helpFilterOperationValues = "help.filterOperationValues"
+    case helpAccommodationValues = "help.accommodationValues"
+    case helpLanguageValues = "help.languageValues"
+    case helpOutputFormatValues = "help.outputFormatValues"
     case helpAllConnectionOptions = "help.allConnectionOptions"
 }
 
@@ -252,6 +256,11 @@ struct Localization {
         } else {
             bundle = Bundle.module
         }
+    }
+
+    func connectionModeDescription(_ mode: TransitConnectionTransportMode) -> String {
+        let key = "help.transportMode.\(mode.connectionCommandValue)"
+        return bundle.localizedString(forKey: key, value: nil, table: nil)
     }
 
     /// Looks up a localized template and replaces the command name and ordered arguments.

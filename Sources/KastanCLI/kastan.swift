@@ -400,6 +400,13 @@ struct CommandRunner {
         ]
     }
 
+    private func journeyHelpAdditions(localization: Localization, layout: HelpLayout) -> [String: String] {
+        [
+            "--transport-mode": layout.valueList(localization.text(.helpFilterOperationValues)),
+            "--bed-or-couchette-preference": layout.valueList(localization.text(.helpAccommodationValues)),
+        ]
+    }
+
     /// Adds the live registry catalog to localized usage text so provider IDs remain discoverable.
     private func help(
         localization: Localization,
@@ -427,6 +434,9 @@ struct CommandRunner {
             timetableDescription = localization.text(.helpTimetableBySource)
         }
         let layout = helpLayout
+        var additions = journeyHelpAdditions(localization: localization, layout: layout)
+        additions["--language"] = layout.valueList(localization.text(.helpLanguageValues))
+        additions["--format"] = layout.valueList(localization.text(.helpOutputFormatValues))
         let usage = localization.text(.helpUsage).split(separator: "\n").enumerated().map { index, line in
             index == 0 ? String(line) : layout.synopsis(line)
         }.joined(separator: "\n")
@@ -442,7 +452,7 @@ struct CommandRunner {
                 String(Self.defaultConnectionLimit),
                 String(Self.defaultDepartureLimit)
             ),
-        ]).compactMap { layout.section($0) }
+        ]).compactMap { layout.section($0, additions: additions) }
 
         let footer = layout.paragraph(localization.text(.helpAliasLocation))
         let filterHint = localization.text(.helpTimetableFiltersHint).split(separator: "\n").enumerated().map { index, line in
@@ -477,11 +487,14 @@ struct CommandRunner {
         )
         let modes = TransitConnectionTransportMode.allCases
             .filter { available.transportModes.contains($0) }
-            .map { "      \($0.connectionCommandValue)" }
-        var additions: [String: String] = [:]
+            .map { ($0.connectionCommandValue, localization.connectionModeDescription($0)) }
+        var additions = journeyHelpAdditions(localization: localization, layout: layout)
         if !modes.isEmpty {
-            let modeHeading = layout.paragraph(localization.text(.helpTimetableTransportModes), indent: 4)
-            additions["--transport-mode"] = ([modeHeading] + modes).joined(separator: "\n")
+            let modeDescriptions = layout.valueList(
+                heading: localization.text(.helpTimetableTransportModes),
+                entries: modes
+            )
+            additions["--transport-mode", default: ""] += "\n" + modeDescriptions
         }
         let optionNames = Set(filters.flatMap(\.connectionCommandNames))
         let groups = journeyHelpSections(localization: localization).compactMap {
