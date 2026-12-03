@@ -51,3 +51,15 @@ jobs:
           test "$status" -eq 1
           test ! -s "$captures/out"
           grep -F '"error"' "$captures/err"
+
+      - name: Test installation on PATH
+        run: |
+          prefix="$(mktemp -d)/Kaštan CLI"
+          trap 'rm -rf "${prefix%/*}"' EXIT
+          build_dir="$(swift build --force-resolved-versions --show-bin-path)"
+          sh Scripts/install-cli.sh "$build_dir" "$prefix"
+          export PATH="$prefix/bin:$PATH"
+          test "$(command -v kastan)" = "$prefix/bin/kastan"
+          kastan --language cs --help | grep -F 'kastan connections'
+          kastan --language cs --help | grep -F '🌰 Použití:'
+          sh Scripts/install-cli.sh "$build_dir" "$prefix"

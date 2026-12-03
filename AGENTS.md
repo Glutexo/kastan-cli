@@ -22,6 +22,9 @@ Pravidla budeme prubezne rozsirovat.
 ## Kvalita zmen
 
 - Preferuj jednoducha, citelna reseni pred zbytecnymi abstrakcemi.
+- Po kazdem uspesnem lokalnim sestaveni CLI na tomto pocitaci, vcetne sestaveni v ramci testu,
+  spust `make install-cli`, aby byl v PATH aktualni prikaz `kastan`. Pokud uz sestaveni probehlo
+  prikazem `make install-cli`, instalaci znovu neopakuj.
 - Verejna rozhrani projektu pojmenovavej anglicky.
 - Pri anglickem nazvoslovi pouzivej terminy z anglicke verze IDOSu, pokud pro danou vec existuji.
 - Veskery napsany kod dokumentuj z pohledu produktu; dokumentace musi byt soudrzna, uplna a v souladu s implementovanymi funkcemi a vlastnostmi.

@@ -1,6 +1,7 @@
 SWIFT ?= swift
 DOCKER ?= docker
 GIT ?= git
+PREFIX ?= $(HOME)/.local
 
 CLI_IMAGE ?= kastan-cli:local
 CONTAINER_VERSION ?= $(shell sed -n 's/.*let version = "\([^"]*\)".*/\1/p' Sources/KastanCLI/kastan.swift)
@@ -8,10 +9,15 @@ CONTAINER_REVISION ?= $(shell $(GIT) rev-parse --verify HEAD 2>/dev/null || prin
 
 .DEFAULT_GOAL := build
 
-.PHONY: build test container-images test-container-images
+.PHONY: build install-cli test container-images test-container-images
 
 build:
 	$(SWIFT) build --force-resolved-versions --product kastan-cli
+
+install-cli: ## Build and install the kastan command and its resources.
+	$(SWIFT) build --configuration release --force-resolved-versions --product kastan-cli
+	@build_dir="$$($(SWIFT) build --configuration release --force-resolved-versions --show-bin-path)" && \
+		sh Scripts/install-cli.sh "$$build_dir" "$(PREFIX)"
 
 test:
 	$(SWIFT) test --force-resolved-versions

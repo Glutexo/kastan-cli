@@ -111,6 +111,19 @@ swift test
 All query, alias, and output-format commands build on all three platforms. On Windows and Linux, use
 `--format ics` instead of macOS-only `--add-to-calendar`.
 
+### Install on Your PATH
+
+On macOS and Linux, build and install the release executable and its language resources with Make.
+
+```sh
+make install-cli
+kastan --help
+```
+
+The default installation is `~/.local/bin/kastan`. Include `~/.local/bin` in your `PATH` to run it from any
+directory. Run `make install-cli` again after updating the checkout to refresh the installation. Set
+`PREFIX` to another directory if you want to install into a different `bin` directory.
+
 ## Commands
 
 Ask the executable for the complete current command reference:
