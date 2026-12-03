@@ -199,6 +199,8 @@ func connectionHelpShowsOnlyUsageAndOptionsForConnections(arguments: [String], l
     let connectionGroup = language == "cs" ? "🎛️ Filtry spojení" : "🎛️ Connection filters"
     let stationGroup = language == "cs" ? "🚏 Zastávkové jízdní řády" : "🚏 Station Timetables"
     let defaultLimit = language == "cs" ? "(výchozí: 5)" : "(default: 5)"
+    let station = language == "cs" ? "stanice" : "station"
+    let municipality = language == "cs" ? "obec" : "municipality"
 
     #expect(usage.contains("\n  kastan connections "))
     #expect(!usage.contains("  kastan departures "))
@@ -209,9 +211,24 @@ func connectionHelpShowsOnlyUsageAndOptionsForConnections(arguments: [String], l
     #expect(!help.contains("--municipality"))
     #expect(!help.contains("--whole-week"))
     #expect(help.contains("--line <only|exclude>:<name>"))
+    #expect(help.contains("\n      --from 'Frýdek-Místek (\(station))'"))
+    #expect(help.contains("\n      --to 'Veřovice (\(municipality))'"))
+    #expect(help.contains("\n      --via 'Frýdlant n.Ostr. (\(station))'"))
     #expect(help.contains("kastan connections --help --timetable <id>"))
     #expect(help.contains(defaultLimit))
     #expect(help.split(separator: "\n").allSatisfy { $0.count <= 60 })
+}
+
+@Test func connectionFilterHelpShowsTheViaExampleWhenViaIsAvailable() async {
+    let client = MockIDOSClient(loadConnectionSearchOptions: { _, _ in
+        TransitConnectionSearchOptions(options: [.via])
+    })
+    let runner = englishCommandRunner(client: client)
+    let help = await runner.output(for: ["connections", "--help", "-T", "vlaky", "--language", "cs"])
+
+    #expect(help.contains("\n      --via 'Frýdlant n.Ostr. (stanice)'"))
+    #expect(!help.contains("--from 'Frýdek-Místek (stanice)'"))
+    #expect(!help.contains("--to 'Veřovice (obec)'"))
 }
 
 @Test(arguments: [

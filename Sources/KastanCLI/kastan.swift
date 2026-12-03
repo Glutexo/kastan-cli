@@ -478,6 +478,18 @@ struct CommandRunner {
         ]
     }
 
+    private func placeTypeHelpExamples(localization: Localization, layout: HelpLayout) -> [String: String] {
+        let heading = layout.paragraph(localization.text(.helpPlaceTypeExample), indent: 4)
+        let examples: [(String, String, IDOSPlaceType)] = [
+            ("--from", "Frýdek-Místek", .station),
+            ("--to", "Veřovice", .municipality),
+            ("--via", "Frýdlant n.Ostr.", .station),
+        ]
+        return Dictionary(uniqueKeysWithValues: examples.map { option, place, kind in
+            (option, "\(heading)\n      \(option) '\(place) (\(localization.text(kind.label)))'")
+        })
+    }
+
     private func helpDefaults(
         localization: Localization, command: Command?, includesSelectedDataSource: Bool
     ) -> [String: String] {
@@ -538,6 +550,11 @@ struct CommandRunner {
         if let command {
             sections.append(localization.text(.helpSearchOptions))
             var timetableHelp: [String] = []
+            let showsIDOSExamples = includesSelectedDataSource ? dataSource.descriptor.id == .idos
+                : dataSourceRegistry.descriptors.contains { $0.id == .idos }
+            if showsIDOSExamples, command == .connections || command == .departures {
+                additions.merge(placeTypeHelpExamples(localization: localization, layout: layout)) { _, example in example }
+            }
             if command == .connections {
                 sections.append(contentsOf: journeyHelpSections(localization: localization))
                 additions.merge(journeyHelpAdditions(localization: localization, layout: layout)) { _, new in new }
@@ -626,6 +643,9 @@ struct CommandRunner {
             .filter { available.transportModes.contains($0) }
             .map { ($0.connectionCommandValue, localization.connectionModeDescription($0)) }
         var additions = journeyHelpAdditions(localization: localization, layout: layout)
+        if dataSource.descriptor.id == .idos {
+            additions.merge(placeTypeHelpExamples(localization: localization, layout: layout)) { _, example in example }
+        }
         if !modes.isEmpty {
             let modeDescriptions = layout.valueList(
                 heading: localization.text(.helpTimetableTransportModes),

@@ -178,6 +178,7 @@
 "help.defaultSelectedDay" = "vybraný den";
 "help.timetableFiltersHint" = "Pro zobrazení filtrů použijte ID ze seznamu u --timetable.\n{command} connections --help --timetable <id>";
 "help.timetableFiltersReference" = "Příklad příkazu pro zobrazení filtrů najdete u --help.";
+"help.placeTypeExample" = "Příklad upřesnění typu místa v IDOSu";
 "help.timetableValues" = "Známé jízdní řády (id)";
 "help.timetableSelectSource" = "Seznam zobrazíte volbou --help --source <id-zdroje>.";
 "help.timetableFilters" = "🔎 Filtry spojení pro jízdní řád {0} ({1})";

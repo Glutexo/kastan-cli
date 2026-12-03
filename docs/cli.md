@@ -164,6 +164,7 @@ swift run kastan-cli Praha→Brno
 In IDOS, you can qualify a place with its type. For example, `Frýdek-Místek (stanice)`, `Frýdek-Místek stanice`,
 `Frýdek-Místek, stanice`, and `Frýdek-Místek s` select the railway station. The qualifier accepts Czech and English
 labels, including `stanice` / `station`, `zastávka` / `stop`, and `obec` / `municipality`.
+Run `connections --help` for examples under `--from`, `--to`, and `--via`.
 
 When a place name is ambiguous, copy the option and value shown under the intended result, for example
 `--from 'Frýdek-Místek (stanice)'`. Kaštan shows the type when it distinguishes the place. If several places

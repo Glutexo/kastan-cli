@@ -178,6 +178,7 @@
 "help.defaultSelectedDay" = "selected day";
 "help.timetableFiltersHint" = "To see available filters, use an ID from the list under --timetable.\n{command} connections --help --timetable <id>";
 "help.timetableFiltersReference" = "See --help for an example of how to list available filters.";
+"help.placeTypeExample" = "Example of a place type in IDOS";
 "help.timetableValues" = "Known timetables (id)";
 "help.timetableSelectSource" = "Use --help --source <source-id> to see the list.";
 "help.timetableFilters" = "🔎 Connection filters for {0} ({1})";

@@ -249,6 +249,7 @@ enum LocalizationKey: String, CaseIterable {
     case helpDefaultSelectedDay = "help.defaultSelectedDay"
     case helpGeneralOptions = "help.generalOptions"
     case helpSearchOptions = "help.searchOptions"
+    case helpPlaceTypeExample = "help.placeTypeExample"
     case helpConnectionOptions = "help.connectionOptions"
     case helpTransferOptions = "help.transferOptions"
     case helpAccessibilityOptions = "help.accessibilityOptions"
