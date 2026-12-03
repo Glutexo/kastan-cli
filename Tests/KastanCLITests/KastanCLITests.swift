@@ -922,7 +922,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     )
 
     #expect(output.contains("🧭 Connections Praha → Brno (Trains)"))
-    #expect(output.contains("1. ➡️  Direct · ⚡ Shortest — 🕒"))
+    #expect(output.contains("1. 🕒"))
     #expect(output.contains("\u{001B}[1m12:04\u{001B}[0m Praha hl.n. → \u{001B}[1m15:44\u{001B}[0m Brno hl.n."))
     #expect(output.contains("🚆"))
     #expect(output.contains("R9"))
@@ -1035,7 +1035,7 @@ func connectionCommandRendersDetailsInHumanReadableFormats(format: String) async
             connectionResult(id: "3", duration: "3 h 50 min", legNames: ["R 4", "R 5"]),
         ])
     ).output(
-        for: ["connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky", "--limit", "3"]
+        for: ["connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky", "--limit", "3", "-v"]
     )
     let lines = output.split(separator: "\n")
     let first = lines.first { $0.hasPrefix("1. ") }
@@ -1058,12 +1058,26 @@ func connectionCommandRendersDetailsInHumanReadableFormats(format: String) async
             connectionResult(id: "2", duration: "125 min", legNames: ["R 2", "R 3"]),
         ])
     ).output(
-        for: ["connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky", "--limit", "2"]
+        for: ["connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky", "--limit", "2", "-v"]
     )
     let resultHeadings = output.split(separator: "\n").filter { $0.hasPrefix("1. ") || $0.hasPrefix("2. ") }
 
     #expect(resultHeadings.count == 2)
     #expect(resultHeadings.allSatisfy { $0.contains("⚡ Shortest") })
+}
+
+@Test(arguments: ["text", "markdown", "html"])
+func connectionBadgesAppearOnlyInVerboseOutput(format: String) async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let arguments = ["connections", "Praha", "Brno", "-T", "vlaky", "-l", "1", "-o", format]
+    let concise = await runner.output(for: arguments)
+    let verbose = await runner.output(for: arguments + ["--verbose"])
+
+    for label in ["➡️  Direct", "⚡ Shortest"] {
+        #expect(!concise.contains(label))
+        #expect(verbose.contains(label))
+    }
+    #expect(concise.contains("🕒"))
 }
 
 @Test func connectionCommandPassesLimitToIDOSRequest() async {
@@ -1272,7 +1286,7 @@ func connectionCommandRendersDetailsInHumanReadableFormats(format: String) async
     )
 
     #expect(output.contains("## 🧭 Connections"))
-    #expect(output.contains("### 1. ➡️  Direct · ⚡ Shortest — 🕒 **12:04** Praha hl.n. → **15:44** Brno hl.n."))
+    #expect(output.contains("### 1. 🕒 **12:04** Praha hl.n. → **15:44** Brno hl.n."))
     #expect(output.contains("⏱️ Duration: **3 hod 40 min**"))
     #expect(output.contains("| Line | From | Departure | To | Arrival |"))
     #expect(output.contains("| 🚆 <span style=\"color: #008000\">R9 (R 981 Vysočina)</span> | Praha hl.n. | **12:04** | Brno hl.n. | **15:44** |"))

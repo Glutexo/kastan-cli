@@ -596,6 +596,7 @@ struct CommandRunner {
                 sections.append(contentsOf: journeyHelpSections(localization: localization))
                 additions.merge(journeyHelpAdditions(localization: localization, layout: layout)) { _, new in new }
                 formatValues += "\n" + localization.text(.helpCalendarFormatValue)
+                additions["--verbose"] = layout.paragraph(localization.text(.helpConnectionVerboseLabels), indent: 4)
                 additions["--help"] = localization.text(.helpTimetableFiltersHint).split(separator: "\n")
                     .enumerated().map { index, line in
                         let indent = index == 0 ? 4 : 6
@@ -2043,7 +2044,7 @@ private enum OutputFormat: String {
                 ].compactMap(\.self).joined(separator: "\n")
 
                 return """
-                ### \(index + 1). \(item.markdownLabel(localization: localization))🕒 \(Markdown.bold(connection.departureTime)) \(Markdown.escape(connection.departureStation)) → \(Markdown.bold(connection.arrivalTime)) \(Markdown.escape(connection.arrivalStation))
+                ### \(index + 1). \(item.labelPrefix(includeDetails: output.verbose, localization: localization))🕒 \(Markdown.bold(connection.departureTime)) \(Markdown.escape(connection.departureStation)) → \(Markdown.bold(connection.arrivalTime)) \(Markdown.escape(connection.arrivalStation))
 
                 \(metadata)
 
@@ -2081,10 +2082,7 @@ private enum OutputFormat: String {
             } else {
                 content = output.items.enumerated().map { index, item in
                     let connection = item.connection
-                    let badges = [
-                        item.isDirect ? "➡️  \(localization.text(.direct))" : nil,
-                        item.isShortest ? "⚡ \(localization.text(.shortest))" : nil,
-                    ].compactMap(\.self)
+                    let badges = item.labels(includeDetails: output.verbose, localization: localization)
                     let badgePrefix = badges.isEmpty
                         ? ""
                         : "<span class=\"badges\">\(HTML.escape(badges.joined(separator: " · ")))</span> — "
@@ -3043,31 +3041,32 @@ private struct ConnectionOutput: Encodable {
     var isShortest: Bool
     var detail: ConnectionDetailOutput?
 
-    private func labels(localization: Localization) -> [String] {
-        [
+    func labels(includeDetails: Bool, localization: Localization) -> [String] {
+        guard includeDetails else { return [] }
+        return [
             isDirect ? "➡️  \(localization.text(.direct))" : nil,
             isShortest ? "⚡ \(localization.text(.shortest))" : nil,
         ].compactMap(\.self)
     }
 
-    func markdownLabel(localization: Localization) -> String {
-        let labels = labels(localization: localization)
+    func labelPrefix(includeDetails: Bool, localization: Localization) -> String {
+        let labels = labels(includeDetails: includeDetails, localization: localization)
         return labels.isEmpty ? "" : "\(labels.joined(separator: " · ")) — "
     }
 
     func summaryLine(number: Int, includeDetails: Bool, localization: Localization) -> String {
-        let labels = labels(localization: localization)
+        let prefix = labelPrefix(includeDetails: includeDetails, localization: localization)
         let summary = localizedSummaryLine(
             number: number,
             includeDetails: includeDetails,
             localization: localization
         )
-        guard !labels.isEmpty else {
+        guard !prefix.isEmpty else {
             return summary
         }
 
         let numberPrefix = "\(number). "
-        return "\(numberPrefix)\(labels.joined(separator: " · ")) — \(summary.dropFirst(numberPrefix.count))"
+        return "\(numberPrefix)\(prefix)\(summary.dropFirst(numberPrefix.count))"
     }
 
     /// Recreates the library summary with localized labels and a semantic marker on every information row.

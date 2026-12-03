@@ -265,6 +265,7 @@ enum LocalizationKey: String, CaseIterable {
     case helpTravelOptions = "help.travelOptions"
     case helpStationTimetableOptions = "help.stationTimetableOptions"
     case helpOutputOptions = "help.outputOptions"
+    case helpConnectionVerboseLabels = "help.connectionVerboseLabels"
     case helpAliasLocation = "help.aliasLocation"
     case helpTimetableFiltersHint = "help.timetableFiltersHint"
     case helpTimetableFiltersReference = "help.timetableFiltersReference"

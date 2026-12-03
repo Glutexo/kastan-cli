@@ -389,9 +389,9 @@ swift run kastan-cli timetables --format json
 
 Text retains IDOS line colors as ANSI colors. Markdown and HTML retain them as portable inline styles. All
 three human-readable formats use transport and status emoji and emphasize times; HTML escapes values received
-from IDOS before placing them in the document. Connection headings identify direct and shortest displayed
-results. `--verbose` adds IDs, tariff zones, platforms, carriers, and delay information when IDOS supplies
-them. Human-readable connection rows use semantic markers for their time summary, identifiers, carrier, delay
+from IDOS before placing them in the document. `--verbose` marks direct and shortest displayed connections
+and adds IDs, tariff zones, platforms, carriers, and delay information when IDOS supplies them.
+Human-readable connection rows use semantic markers for their time summary, identifiers, carrier, delay
 status, and transport mode; an unknown transport mode uses a generic route marker. Text output expands a compact
 railway value such as `2/3` to localized `platform 2 track 3`, while JSON, Markdown, and HTML retain the original
 compact value in their structured fields or table cells. Known Czech and English
