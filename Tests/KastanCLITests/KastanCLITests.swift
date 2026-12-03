@@ -168,7 +168,7 @@ func connectionHelpShowsOnlyFiltersAndModesFromTheSelectedTimetable(arguments: [
     #expect(output.contains("--direct"))
     #expect(output.contains("--transport-mode <only|exclude>:<mode>"))
     #expect(output.contains("--line <only|exclude>:<name>"))
-    #expect(output.contains("Dostupné dopravní prostředky"))
+    #expect(output.contains("\n    Dostupné dopravní prostředky (mode)\n"))
     #expect(output.contains("      city-tram — tramvaj"))
     #expect(output.contains("      city-metro — metro"))
     #expect(output.contains("      only — Povolí jen zadané hodnoty"))

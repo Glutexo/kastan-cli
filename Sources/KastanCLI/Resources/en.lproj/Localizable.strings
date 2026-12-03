@@ -163,7 +163,7 @@
 "help.timetableFiltersHint" = "List the filters available for a timetable.\n{command} connections --help --timetable <id>";
 "help.timetableFilters" = "🔎 Connection filters for {0} ({1})";
 "help.noTimetableFilters" = "No connection filters available.";
-"help.timetableTransportModes" = "Available transport modes";
+"help.timetableTransportModes" = "Available transport modes (mode)";
 "help.filterOperationValues" = "Filter operations\nonly\tAllow only the listed values\nexclude\tExclude the listed values";
 "help.accommodationValues" = "Bed and couchette values\nno-limitation\tNo accommodation restrictions\nuse\tRequire a bed or couchette\ndo-not-use\tRequire travel without a bed or couchette";
 "help.languageValues" = "Output languages\ncs\tCzech\nen\tEnglish";

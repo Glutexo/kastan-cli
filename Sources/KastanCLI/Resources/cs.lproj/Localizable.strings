@@ -163,7 +163,7 @@
 "help.timetableFiltersHint" = "Příkaz pro zobrazení dostupných filtrů jízdního řádu\n{command} connections --help --timetable <id>";
 "help.timetableFilters" = "🔎 Filtry spojení pro jízdní řád {0} ({1})";
 "help.noTimetableFilters" = "Pro tento jízdní řád nejsou k dispozici žádné filtry.";
-"help.timetableTransportModes" = "Dostupné dopravní prostředky";
+"help.timetableTransportModes" = "Dostupné dopravní prostředky (mode)";
 "help.filterOperationValues" = "Operace filtru\nonly\tPovolí jen zadané hodnoty\nexclude\tVyloučí zadané hodnoty";
 "help.accommodationValues" = "Hodnoty pro lůžka a lehátka\nno-limitation\tBez omezení\nuse\tVyžaduje lůžko nebo lehátko\ndo-not-use\tVyžaduje cestu bez lůžka nebo lehátka";
 "help.languageValues" = "Jazyky výstupu\ncs\tčeština\nen\tangličtina";
