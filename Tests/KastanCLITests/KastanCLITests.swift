@@ -231,6 +231,20 @@ func connectionHelpShowsOnlyUsageAndOptionsForConnections(arguments: [String], l
     #expect(!help.contains("--to 'Veřovice (obec)'"))
 }
 
+@Test(arguments: ["cs", "en"], [40, 80])
+func departureHelpShowsTheStationTypeExample(language: String, width: Int) async throws {
+    let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
+    let help = await runner.output(for: ["departures", "--help", "--language", language])
+    let station = language == "cs" ? "stanice" : "station"
+    let example = "--station 'Frýdek-Místek (\(station))'"
+
+    let line = try #require(help.split(separator: "\n").first {
+        $0.trimmingCharacters(in: .whitespaces) == example
+    })
+    #expect(line.count <= width)
+    #expect(help.contains("--from 'Frýdek-Místek (\(station))'"))
+}
+
 @Test(arguments: [
     ["connections", "--help", "--timetable", "pid"],
     ["-h", "connections", "-T=pid"],

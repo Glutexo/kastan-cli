@@ -272,6 +272,7 @@ use a separate invocation. A data source without connection details reports an e
 Search a station board by departures or arrivals:
 
 ```sh
+swift run kastan-cli departures --station 'Frýdek-Místek (stanice)' --timetable vlaky
 swift run kastan-cli departures --station "Ostrava,Hrabůvka,Benzina" --timetable odis --time 16:00
 swift run kastan-cli departures --station "Ostrava,Hrabůvka,Benzina" --timetable odis --arrival
 swift run kastan-cli "Ostrava,Hrabůvka,Benzina" --timetable odis --time 16:00

@@ -484,9 +484,12 @@ struct CommandRunner {
             ("--from", "Frýdek-Místek", .station),
             ("--to", "Veřovice", .municipality),
             ("--via", "Frýdlant n.Ostr.", .station),
+            ("--station", "Frýdek-Místek", .station),
         ]
         return Dictionary(uniqueKeysWithValues: examples.map { option, place, kind in
-            (option, "\(heading)\n      \(option) '\(place) (\(localization.text(kind.label)))'")
+            let example = "\(option) '\(place) (\(localization.text(kind.label)))'"
+            let indent = example.count + 6 <= layout.width ? "      " : "    "
+            return (option, "\(heading)\n\(indent)\(example)")
         })
     }
 
