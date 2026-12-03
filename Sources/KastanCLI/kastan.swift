@@ -108,7 +108,10 @@ extension TransitConnectionTransportMode {
 struct KastanApp {
     static func main() async {
         let runner = CommandRunner(dataSourceRegistry: .builtIn)
-        switch await runner.run(CommandLine.arguments.dropFirst()) {
+        switch await runner.run(
+            CommandLine.arguments.dropFirst(),
+            executableName: ProcessInfo.processInfo.processName
+        ) {
         case .success(let output):
             print(output)
         case .failure(let message):
@@ -216,16 +219,19 @@ struct CommandRunner {
         }
     }
 
-    func run<S: Sequence<String>>(_ arguments: S) async -> CommandResult {
+    func run<S: Sequence<String>>(_ arguments: S, executableName: String = "kastan") async -> CommandResult {
         let originalArguments = CommandOptions.normalized(Array(arguments))
-        var localization = Localization(language: AppLanguage.preferred(
-            languageIdentifiers: preferredLanguageIdentifiers,
-            environment: environment
-        ))
+        var localization = Localization(
+            language: AppLanguage.preferred(
+                languageIdentifiers: preferredLanguageIdentifiers,
+                environment: environment
+            ),
+            executableName: executableName
+        )
         var arguments = originalArguments
 
         do {
-            let invocation = try localizedInvocation(arguments)
+            let invocation = try localizedInvocation(arguments, executableName: executableName)
             localization = invocation.localization
             arguments = invocation.arguments
 
@@ -398,7 +404,10 @@ struct CommandRunner {
     }
 
     /// Removes global language options before command parsing and resolves the invocation's output language.
-    private func localizedInvocation(_ arguments: [String]) throws -> (arguments: [String], localization: Localization) {
+    private func localizedInvocation(
+        _ arguments: [String],
+        executableName: String
+    ) throws -> (arguments: [String], localization: Localization) {
         var remaining: [String] = []
         var requestedLanguage: AppLanguage?
         var index = 0
@@ -445,7 +454,7 @@ struct CommandRunner {
             languageIdentifiers: preferredLanguageIdentifiers,
             environment: environment
         )
-        return (remaining, Localization(language: language))
+        return (remaining, Localization(language: language, executableName: executableName))
     }
 
     /// Translates product and library errors while preserving useful platform-provided error details.

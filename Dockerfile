@@ -19,12 +19,12 @@ COPY Tests ./Tests
 RUN swift build \
         --configuration release \
         --force-resolved-versions \
-        --product kastan \
+        --product kastan-cli \
         --static-swift-stdlib \
     && bin_path="$(swift build --configuration release --show-bin-path)" \
     && mkdir -p /artifacts \
-    && cp "${bin_path}/kastan" /artifacts/ \
-    && cp -R "${bin_path}/kastan-cli_KastanCLI.resources" /artifacts/
+    && cp "${bin_path}/kastan-cli" /artifacts/kastan \
+    && cp -R "${bin_path}/kastan-cli_KastanCommandLine.resources" /artifacts/
 
 FROM ubuntu:24.04 AS runtime
 

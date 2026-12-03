@@ -1,7 +1,7 @@
 import Foundation
 import Kastan
 import Testing
-@testable import KastanCLI
+@testable import KastanCommandLine
 
 @Test func defaultOutputNamesApplication() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(for: [])

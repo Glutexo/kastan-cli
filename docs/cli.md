@@ -2,7 +2,8 @@
 
 [← Documentation](README.md)
 
-The `kastan` executable provides personal, low-frequency IDOS queries from a terminal. It supports macOS,
+Kaštan CLI provides personal, low-frequency IDOS queries from a terminal. Swift builds an executable named
+`kastan-cli`, and the container runs it as `kastan`. It supports macOS,
 Windows, and Linux, with the exception of direct calendar opening, which is available only on macOS.
 
 ## Requirements and Building
@@ -40,9 +41,9 @@ swift --version
 git --version
 git clone https://github.com/Glutexo/kastan-cli.git
 cd kastan-cli
-swift build -c release
+swift build -c release --product kastan-cli
 swift test
-"$(swift build -c release --show-bin-path)/kastan" --help
+"$(swift build -c release --show-bin-path)/kastan-cli" --help
 ```
 
 The package declares macOS 12 as its minimum deployment target.
@@ -68,10 +69,10 @@ swift --version
 git --version
 git clone https://github.com/Glutexo/kastan-cli.git
 Set-Location kastan-cli
-swift build -c release
+swift build -c release --product kastan-cli
 swift test
 $binPath = swift build -c release --show-bin-path
-& "$binPath\kastan.exe" --help
+& "$binPath\kastan-cli.exe" --help
 ```
 
 ### Linux
@@ -102,9 +103,9 @@ swift --version
 git --version
 git clone https://github.com/Glutexo/kastan-cli.git
 cd kastan-cli
-swift build -c release
+swift build -c release --product kastan-cli
 swift test
-"$(swift build -c release --show-bin-path)/kastan" --help
+"$(swift build -c release --show-bin-path)/kastan-cli" --help
 ```
 
 All query, alias, and output-format commands build on all three platforms. On Windows and Linux, use
@@ -115,7 +116,7 @@ All query, alias, and output-format commands build on all three platforms. On Wi
 Ask the executable for the complete current command reference:
 
 ```sh
-swift run kastan --help
+swift run kastan-cli --help
 ```
 
 ### Places and Stations
@@ -123,10 +124,10 @@ swift run kastan --help
 Suggest any IDOS place or search stations only:
 
 ```sh
-swift run kastan suggest Praha
-swift run kastan suggest Svinov --timetable ostrava
-swift run kastan stations Praha
-swift run kastan stations Svinov -T ostrava -l 5
+swift run kastan-cli suggest Praha
+swift run kastan-cli suggest Svinov --timetable ostrava
+swift run kastan-cli stations Praha
+swift run kastan-cli stations Svinov -T ostrava -l 5
 ```
 
 ### Connections
@@ -134,28 +135,28 @@ swift run kastan stations Svinov -T ostrava -l 5
 Search with named options, positional endpoints, or a route expression:
 
 ```sh
-swift run kastan connections --from Praha --to Brno --time 12:00
-swift run kastan connections --from "Frýdek-Místek" --to Ostrava --timetable odis
-swift run kastan connections Praha Brno --time 12:00
-swift run kastan connections "Praha → Brno"
-swift run kastan Praha→Brno
+swift run kastan-cli connections --from Praha --to Brno --time 12:00
+swift run kastan-cli connections --from "Frýdek-Místek" --to Ostrava --timetable odis
+swift run kastan-cli connections Praha Brno --time 12:00
+swift run kastan-cli connections "Praha → Brno"
+swift run kastan-cli Praha→Brno
 ```
 
 Connection searches support the complete library journey-option contract. For example:
 
 ```sh
-swift run kastan connections Praha Brno --direct
-swift run kastan connections Praha Brno --via Pardubice --via Olomouc
-swift run kastan connections Praha Brno --time 15:00 --arrival
-swift run kastan connections Praha Brno --max-transfers 0
-swift run kastan connections Praha Brno --min-transfer-time -1 --max-transfer-time 360
-swift run kastan connections Praha Brno --transport-mode only:regional-train --transport-mode only:long-distance-bus
-swift run kastan connections 'Nemocnice Motol' Bořislavka --timetable pid --transport-mode only:city-metro
-swift run kastan connections Praha Brno --carrier 'only:České dráhy' --carrier only:RegioJet --line exclude:R19
-swift run kastan connections Praha Brno --wheelchair-accessible-connections-only true
-swift run kastan connections Praha Košice --timetable vlaky --bed-or-couchette-preference use
-swift run kastan connections Praha Brno --timetable vlaky --trains-without-compulsory-reservation-only true
-swift run kastan connections Praha Brno --limit 3
+swift run kastan-cli connections Praha Brno --direct
+swift run kastan-cli connections Praha Brno --via Pardubice --via Olomouc
+swift run kastan-cli connections Praha Brno --time 15:00 --arrival
+swift run kastan-cli connections Praha Brno --max-transfers 0
+swift run kastan-cli connections Praha Brno --min-transfer-time -1 --max-transfer-time 360
+swift run kastan-cli connections Praha Brno --transport-mode only:regional-train --transport-mode only:long-distance-bus
+swift run kastan-cli connections 'Nemocnice Motol' Bořislavka --timetable pid --transport-mode only:city-metro
+swift run kastan-cli connections Praha Brno --carrier 'only:České dráhy' --carrier only:RegioJet --line exclude:R19
+swift run kastan-cli connections Praha Brno --wheelchair-accessible-connections-only true
+swift run kastan-cli connections Praha Košice --timetable vlaky --bed-or-couchette-preference use
+swift run kastan-cli connections Praha Brno --timetable vlaky --trains-without-compulsory-reservation-only true
+swift run kastan-cli connections Praha Brno --limit 3
 ```
 
 Every library option has a stable English CLI spelling:
@@ -210,9 +211,9 @@ Kaštan asks IDOS for later connections until the requested limit is reached or 
 Search a station board by departures or arrivals:
 
 ```sh
-swift run kastan departures --station "Ostrava,Hrabůvka,Benzina" --timetable odis --time 16:00
-swift run kastan departures --station "Ostrava,Hrabůvka,Benzina" --timetable odis --arrival
-swift run kastan "Ostrava,Hrabůvka,Benzina" --timetable odis --time 16:00
+swift run kastan-cli departures --station "Ostrava,Hrabůvka,Benzina" --timetable odis --time 16:00
+swift run kastan-cli departures --station "Ostrava,Hrabůvka,Benzina" --timetable odis --arrival
+swift run kastan-cli "Ostrava,Hrabůvka,Benzina" --timetable odis --time 16:00
 ```
 
 ### Station Timetables
@@ -220,10 +221,10 @@ swift run kastan "Ostrava,Hrabůvka,Benzina" --timetable odis --time 16:00
 Search the third IDOS mode, **Station Timetables**, for an MHD or integrated-transport line and direction:
 
 ```sh
-swift run kastan station-timetables --line 154 --from "Strašnická" --to "Sídliště Libuš" --timetable pid
-swift run kastan station-timetables -L "Bus 154" -f "Strašnická" -t "Sídliště Libuš" -T pid
-swift run kastan station-timetables -L "Bus 154" -f "Strašnická" -t "Sídliště Libuš" -T pid --whole-week
-swift run kastan station-timetables -L "Bus 301" -f "Řepiště,,U kříže" -t "Místek,Riviéra" -T odis -u "Frýdek-Místek"
+swift run kastan-cli station-timetables --line 154 --from "Strašnická" --to "Sídliště Libuš" --timetable pid
+swift run kastan-cli station-timetables -L "Bus 154" -f "Strašnická" -t "Sídliště Libuš" -T pid
+swift run kastan-cli station-timetables -L "Bus 154" -f "Strašnická" -t "Sídliště Libuš" -T pid --whole-week
+swift run kastan-cli station-timetables -L "Bus 301" -f "Řepiště,,U kříže" -t "Místek,Riviéra" -T odis -u "Frýdek-Místek"
 ```
 
 `--from` selects the stop whose departures are displayed, while `--to` selects the line direction. The result
@@ -258,9 +259,9 @@ Load a complete route using a service ID from verbose connection or departure ou
 `<service-id>` with the complete value shown for the service:
 
 ```sh
-swift run kastan departures --station Praha --verbose
-swift run kastan service '<service-id>'
-swift run kastan service '<service-id>' --format json
+swift run kastan-cli departures --station Praha --verbose
+swift run kastan-cli service '<service-id>'
+swift run kastan-cli service '<service-id>' --format json
 ```
 
 Quote the ID because it contains a space. Current IDs contain their timetable; `--timetable` remains available
@@ -289,15 +290,15 @@ use it as a rich message body. Connections also support `ics` for the first retu
 either calendar form follows the selected CLI language.
 
 ```sh
-swift run kastan suggest Praha --format json
-swift run kastan connections Praha Brno --format markdown
-swift run kastan connections Praha Brno --format html > connections.html
-swift run kastan connections Praha Brno --verbose
-swift run kastan connections Praha Brno --format ics > connection.ics
-swift run kastan connections Praha Brno --add-to-calendar
-swift run kastan departures --station Praha --format json
-swift run kastan station-timetables -L 154 -f "Strašnická" -t "Sídliště Libuš" -T pid --format markdown
-swift run kastan timetables --format json
+swift run kastan-cli suggest Praha --format json
+swift run kastan-cli connections Praha Brno --format markdown
+swift run kastan-cli connections Praha Brno --format html > connections.html
+swift run kastan-cli connections Praha Brno --verbose
+swift run kastan-cli connections Praha Brno --format ics > connection.ics
+swift run kastan-cli connections Praha Brno --add-to-calendar
+swift run kastan-cli departures --station Praha --format json
+swift run kastan-cli station-timetables -L 154 -f "Strašnická" -t "Sídliště Libuš" -T pid --format markdown
+swift run kastan-cli timetables --format json
 ```
 
 Text retains IDOS line colors as ANSI colors. Markdown and HTML retain them as portable inline styles. All
@@ -319,7 +320,7 @@ errors contain an `error` field, while iCalendar export errors use plain text. T
 a file or pipe it to another command while keeping diagnostics separate.
 
 ```sh
-swift run kastan connections Praha Brno --format json > connections.json
+swift run kastan-cli connections Praha Brno --format json > connections.json
 ```
 
 ## Common Options
@@ -346,8 +347,8 @@ Human-readable text, Markdown, help, and errors are available in English and Cze
 system language and falls back to English. Override it with `--language en`, `--language cs`, or `--lang`:
 
 ```sh
-swift run kastan --language cs --help
-swift run kastan connections Praha Brno --lang en
+swift run kastan-cli --language cs --help
+swift run kastan-cli connections Praha Brno --lang en
 ```
 
 Regional identifiers such as `en-US`, `cs-CZ`, and `cs_CZ.UTF-8` are accepted. Command and option names, JSON
@@ -359,19 +360,19 @@ other names and status details received from IDOS remain in the form supplied by
 Store personal station aliases together with their timetable:
 
 ```sh
-swift run kastan aliases add home --station "Frýdek,Na Veselé" --timetable odis
-swift run kastan aliases add work --station "Ostrava,Hrabůvka,Benzina" --timetable odis
-swift run kastan aliases list
-swift run kastan aliases remove home
-swift run kastan aliases path
+swift run kastan-cli aliases add home --station "Frýdek,Na Veselé" --timetable odis
+swift run kastan-cli aliases add work --station "Ostrava,Hrabůvka,Benzina" --timetable odis
+swift run kastan-cli aliases list
+swift run kastan-cli aliases remove home
+swift run kastan-cli aliases path
 ```
 
 Use aliases as endpoints and via places in `connections`, as the station in `departures`, or as the
 stop and direction in `station-timetables`:
 
 ```sh
-swift run kastan connections home→work --time 16:00
-swift run kastan departures --station work --time 16:00
+swift run kastan-cli connections home→work --time 16:00
+swift run kastan-cli departures --station work --time 16:00
 ```
 
 When all aliases use the same timetable, Kaštan selects it automatically. An explicit `--timetable` must match
@@ -385,9 +386,9 @@ The default is `vlakyautobusymhdvse`, called **All timetables** by English IDOS.
 catalog name, or custom IDOS URL slug with `--timetable`:
 
 ```sh
-swift run kastan connections Praha Beroun --timetable pid
-swift run kastan connections Ostrava "Frýdek-Místek" --timetable odis
-swift run kastan timetables
+swift run kastan-cli connections Praha Beroun --timetable pid
+swift run kastan-cli connections Ostrava "Frýdek-Místek" --timetable odis
+swift run kastan-cli timetables
 ```
 
 The built-in catalog includes 118 IDOS timetables, including 104 standalone Urban Public Transport city catalogs.
@@ -400,8 +401,8 @@ Select a registered provider by its stable ID with the global `--source` option.
 are accepted, and the option may appear before or after the command:
 
 ```sh
-swift run kastan --source idos connections Praha Beroun
-swift run kastan timetables --source=idos
+swift run kastan-cli --source idos connections Praha Beroun
+swift run kastan-cli timetables --source=idos
 ```
 
 When the registry contains one regular provider, `--source` is optional and Kaštan uses that provider by default.
@@ -414,7 +415,7 @@ list, never becomes the default, and does not make `--source` mandatory while ID
 Tests can select it explicitly without making a network request:
 
 ```sh
-swift run kastan --source mock timetables --format json
+swift run kastan-cli --source mock timetables --format json
 ```
 
 An unknown ID or a missing option value produces a localized error that lists the regular provider IDs.

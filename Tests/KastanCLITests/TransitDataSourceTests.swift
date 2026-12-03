@@ -1,7 +1,7 @@
 import Foundation
 import Kastan
 import Testing
-@testable import KastanCLI
+@testable import KastanCommandLine
 
 /// Proves that the CLI consumes a provider-owned timetable catalog and suggestions through the neutral contract.
 @Test func commandRunnerUsesACustomTransitDataSourceCatalogAndSuggestions() async throws {

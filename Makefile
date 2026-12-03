@@ -11,7 +11,7 @@ CONTAINER_REVISION ?= $(shell $(GIT) rev-parse --verify HEAD 2>/dev/null || prin
 .PHONY: build test container-images test-container-images
 
 build:
-	$(SWIFT) build --force-resolved-versions
+	$(SWIFT) build --force-resolved-versions --product kastan-cli
 
 test:
 	$(SWIFT) test --force-resolved-versions

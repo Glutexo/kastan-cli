@@ -36,9 +36,11 @@ jobs:
 
       - name: Test CLI output streams and exit status
         run: |
-          bin="$(swift build --force-resolved-versions --show-bin-path)/kastan"
+          bin="$(swift build --force-resolved-versions --show-bin-path)/kastan-cli"
           captures="$(mktemp -d)"
           trap 'rm -rf "$captures"' EXIT
+
+          "$bin" --language en --help | grep -F 'kastan-cli connections'
 
           "$bin" --source mock timetables --format json >"$captures/out" 2>"$captures/err"
           grep -F '"slug" : "mock"' "$captures/out"

@@ -9,20 +9,21 @@ let package = Package(
         .macOS(.v12),
     ],
     products: [
-        .executable(name: "kastan", targets: ["KastanCLI"]),
+        .executable(name: "kastan-cli", targets: ["KastanCommandLine"]),
     ],
     dependencies: [
         .package(url: "https://github.com/Glutexo/kastan.git", .upToNextMinor(from: "0.10.1")),
     ],
     targets: [
         .executableTarget(
-            name: "KastanCLI",
+            name: "KastanCommandLine",
             dependencies: [.product(name: "Kastan", package: "kastan")],
+            path: "Sources/KastanCLI",
             resources: [.process("Resources")]
         ),
         .testTarget(
             name: "KastanCLITests",
-            dependencies: ["KastanCLI", .product(name: "Kastan", package: "kastan")]
+            dependencies: ["KastanCommandLine", .product(name: "Kastan", package: "kastan")]
         ),
     ],
     swiftLanguageModes: [.v6]

@@ -222,8 +222,11 @@ struct Localization {
 
     private let bundle: Bundle
 
-    init(language: AppLanguage) {
+    private let executableName: String
+
+    init(language: AppLanguage, executableName: String = "kastan") {
         self.language = language
+        self.executableName = executableName
 
         if let path = Bundle.module.path(forResource: language.rawValue, ofType: "lproj"),
            let localizedBundle = Bundle(path: path)
@@ -234,7 +237,7 @@ struct Localization {
         }
     }
 
-    /// Looks up a localized template and replaces ordered `{0}` placeholders.
+    /// Looks up a localized template and replaces the command name and ordered arguments.
     func text(_ key: LocalizationKey, _ arguments: String...) -> String {
         let template = bundle.localizedString(forKey: key.rawValue, value: key.rawValue, table: nil)
         var result = ""
@@ -249,7 +252,9 @@ struct Localization {
 
             let numberStart = template.index(after: openingBrace)
             let placeholder = template[numberStart..<closingBrace]
-            if let index = Int(placeholder), arguments.indices.contains(index) {
+            if placeholder == "command" {
+                result += executableName
+            } else if let index = Int(placeholder), arguments.indices.contains(index) {
                 result += arguments[index]
             } else {
                 result += template[openingBrace...closingBrace]
