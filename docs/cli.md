@@ -225,8 +225,9 @@ Kaštan asks IDOS for later connections until the requested limit is reached or 
 #### Filters for a Timetable
 
 Use `connections --help` with `--timetable` or `-T` to see which filters the selected timetable supports and
-which values it accepts for `--transport-mode`. This view uses the same groups and option descriptions as the
-main help, including how omitted options are handled. Each listed transport-mode value has a localized description.
+which values it accepts for `--transport-mode`. This view uses the same group headings with emoji and option
+descriptions as the main help, including how omitted options are handled. Each listed transport-mode value has a
+localized description.
 
 ```sh
 swift run kastan-cli connections --help --timetable pid

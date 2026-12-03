@@ -114,9 +114,13 @@ func helpGroupsOptionsAndWrapsLongEntries(width: Int, language: String) async {
     let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
     let help = await runner.output(for: ["--help", "--language", language])
     let lines = help.split(separator: "\n")
-    let groups = language == "cs"
-        ? ["Filtry spojení", "Přestupy a chůze", "Přístupnost", "Výstup a kalendář"]
-        : ["Connection filters", "Transfers and walking", "Accessibility", "Output and calendar"]
+    let groups = language == "cs" ? [
+        "⚙️ Obecné volby", "📍 Místo, datum a čas", "🎛️ Filtry spojení", "🚶 Přestupy a chůze",
+        "♿ Přístupnost", "🎒 Předvolby cestování", "🚏 Zastávkové jízdní řády", "📋 Výstup a kalendář",
+    ] : [
+        "⚙️ General options", "📍 Places, date, and time", "🎛️ Connection filters", "🚶 Transfers and walking",
+        "♿ Accessibility", "🎒 Travel preferences", "🚏 Station Timetables", "📋 Output and calendar",
+    ]
     let defaults = language == "cs" ? [
         "Formát výsledků (výchozí: text)",
         "(výchozí: 8 pro suggest a stations, 5 pro connections, 10 pro departures)",
@@ -162,8 +166,8 @@ func connectionHelpShowsOnlyFiltersAndModesFromTheSelectedTimetable(arguments: [
     let unwrapped = output.split(whereSeparator: \.isWhitespace).joined(separator: " ")
 
     #expect(output.contains("🔎 Filtry spojení pro jízdní řád Praha + PID (pid)"))
-    #expect(output.contains("\n\nFiltry spojení\n"))
-    #expect(output.contains("\n\nPřestupy a chůze\n  -M, --min-transfer-time <minutes>\n    Nejkratší doba"))
+    #expect(output.contains("\n\n🎛️ Filtry spojení\n"))
+    #expect(output.contains("\n\n🚶 Přestupy a chůze\n  -M, --min-transfer-time <minutes>\n    Nejkratší doba"))
     #expect(unwrapped.contains("Hodnota -1 výslovně zvolí standard jízdního řádu."))
     #expect(output.contains("--direct"))
     #expect(output.contains("--transport-mode <only|exclude>:<mode>"))
@@ -175,7 +179,7 @@ func connectionHelpShowsOnlyFiltersAndModesFromTheSelectedTimetable(arguments: [
     #expect(!output.contains("regional-train"))
     #expect(!output.contains("--carrier"))
     #expect(!output.contains("--via"))
-    #expect(!output.contains("\nPřístupnost\n"))
+    #expect(!output.contains("♿ Přístupnost"))
     #expect(output.split(separator: "\n").allSatisfy { $0.count <= width })
 }
 
@@ -244,7 +248,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     let missingSource = await runner.output(for: arguments)
 
     #expect(selected.contains("Connection filters for Regional network (shared)"))
-    #expect(selected.contains("\n\nTransfers and walking\n  -M, --min-transfer-time <minutes>\n    Minimum transfer time"))
+    #expect(selected.contains("\n\n🚶 Transfers and walking\n  -M, --min-transfer-time <minutes>\n    Minimum transfer time"))
     #expect(!selected.contains("--transport-mode"))
     #expect(missingSource.contains("More than one data source is available."))
 }
