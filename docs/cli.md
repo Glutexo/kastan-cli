@@ -206,6 +206,19 @@ command reports which option or mode the timetable does not support.
 
 Kaštan asks IDOS for later connections until the requested limit is reached or no more results are available.
 
+#### Filters for a Timetable
+
+Use `connections --help` with `--timetable` or `-T` to see which filters the selected timetable supports and
+which values it accepts for `--transport-mode`. Filter names and values use the same spelling as in searches.
+
+```sh
+swift run kastan-cli connections --help --timetable pid
+swift run kastan-cli connections -h -T vlaky --language cs
+```
+
+For IDOS, Kaštan reads the timetable's current search form. The command needs no endpoints and only loads the
+filter information. For full usage and descriptions of all options, run `connections --help`.
+
 #### Connection Details
 
 Add `--details` to show basic fares by itinerary section, traffic restrictions with links, and other notes

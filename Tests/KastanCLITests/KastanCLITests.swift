@@ -102,10 +102,85 @@ func queryCommandsRequirePositiveLimits(command: [String], value: String) async 
     #expect(!output.contains("--jr"))
     #expect(output.contains("--version"))
     #expect(output.contains("--source"))
+    #expect(output.contains("connections --help --timetable <id>"))
     #expect(output.contains("available: idos; default: idos"))
     #expect(output.contains("Timetable identifier supplied by the selected data source"))
     #expect(output.contains("Default timetable for IDOS is All timetables (vlakyautobusymhdvse)."))
     #expect(!output.contains("IDOS URL slug"))
+}
+
+@Test(arguments: [
+    ["connections", "--help", "--timetable", "pid"],
+    ["-h", "connections", "-T=pid"],
+])
+func connectionHelpShowsOnlyFiltersAndModesFromTheSelectedTimetable(arguments: [String]) async {
+    let runner = englishCommandRunner(client: MockIDOSClient(loadConnectionSearchOptions: { timetable, language in
+        #expect(timetable.identifier == "pid")
+        #expect(language == .czech)
+        return TransitConnectionSearchOptions(
+            options: [.onlyDirect, .transportModeFilters, .lineFilter],
+            transportModes: [.cityTram, .cityMetro]
+        )
+    }))
+
+    let output = await runner.output(for: arguments + ["--language", "cs"])
+
+    #expect(output.contains("🔎 Filtry spojení pro jízdní řád Praha + PID (pid)"))
+    #expect(output.contains("--direct"))
+    #expect(output.contains("--transport-mode <only|exclude>:<mode>"))
+    #expect(output.contains("--line <only|exclude>:<name>"))
+    #expect(output.contains("Dostupné dopravní prostředky"))
+    #expect(output.contains("city-tram"))
+    #expect(output.contains("city-metro"))
+    #expect(!output.contains("regional-train"))
+    #expect(!output.contains("--carrier"))
+    #expect(!output.contains("--via"))
+}
+
+@Test func connectionHelpUsesTheSelectedProvidersKnownOptions() async throws {
+    let registry = try TransitDataSourceRegistry(dataSources: [
+        CLIRoutingDataSource(id: .idos, timetableName: "IDOS timetable", capabilities: [.connections]),
+        CLIRoutingDataSource(
+            id: "regional",
+            timetableName: "Regional network",
+            capabilities: [.connections],
+            connectionOptions: [.minimumTransferTime]
+        ),
+    ], defaultDataSourceID: .idos)
+    let runner = CommandRunner(dataSourceRegistry: registry, preferredLanguageIdentifiers: ["en"], environment: [:])
+    let arguments = ["connections", "--help", "-T", "shared"]
+
+    let selected = await runner.output(for: arguments + ["--source", "regional"])
+    let missingSource = await runner.output(for: arguments)
+
+    #expect(selected.contains("Connection filters for Regional network (shared)"))
+    #expect(selected.contains("--min-transfer-time, -M <minutes>"))
+    #expect(!selected.contains("--transport-mode"))
+    #expect(missingSource.contains("More than one data source is available."))
+}
+
+@Test func connectionHelpReportsMissingTimetableAndTimetablesWithoutFilters() async {
+    let runner = CommandRunner(dataSourceRegistry: .builtIn, preferredLanguageIdentifiers: ["en"], environment: [:])
+    let missing = await runner.output(for: ["connections", "--help", "-T"])
+    let empty = await runner.output(for: ["connections", "--help", "-T", "mock", "--source", "mock"])
+
+    #expect(missing == "❌ Error: Missing value for -T.")
+    #expect(empty.contains("Connection filters for Mock Network (mock)"))
+    #expect(empty.contains("No connection filters available."))
+}
+
+@Test func connectionHelpReportsFormLoadingFailures() async throws {
+    let runner = englishCommandRunner(client: MockIDOSClient(loadConnectionSearchOptions: { _, _ in
+        throw IDOSError.networkUnavailable("")
+    }))
+    guard case .failure(let output) = await runner.run([
+        "connections", "--help", "-T", "vlaky", "--format", "json",
+    ]) else {
+        Issue.record("Expected an error when the form could not be loaded")
+        return
+    }
+
+    #expect(try jsonDictionary(output)["error"] as? String == "Network request failed. Check your internet connection.")
 }
 
 @Test func cliMapsEveryLibraryConnectionOptionToDistinctEnglishNames() {
@@ -2189,7 +2264,23 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding {
     var expectedStationTimetableTo = "Sídliště Libuš"
     var expectedStationTimetableLanguage: IDOSLanguage = .english
     var expectedCalendarLanguage: IDOSLanguage = .english
+    var loadConnectionSearchOptions: (@Sendable (TransitTimetable, TransitLanguage) throws -> TransitConnectionSearchOptions)?
     var loadConnectionDetail: (@Sendable (TransitConnection, TransitTimetable, TransitLanguage) throws -> TransitConnectionDetail)?
+
+    func knownConnectionSearchOptions(for timetable: TransitTimetable) -> TransitConnectionSearchOptions? {
+        nil
+    }
+
+    func connectionSearchOptions(
+        for timetable: TransitTimetable,
+        language: TransitLanguage
+    ) async throws -> TransitConnectionSearchOptions {
+        guard let loadConnectionSearchOptions else {
+            Issue.record("Unexpected connection search options request")
+            return TransitConnectionSearchOptions(options: [])
+        }
+        return try loadConnectionSearchOptions(timetable, language)
+    }
 
     func suggest(prefix: String, limit: Int, timetable: IDOSTimetable) async throws -> [IDOSSuggestion] {
         if let suggestions = suggestionResultsByPrefix[prefix] {

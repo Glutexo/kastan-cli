@@ -60,6 +60,33 @@ extension TransitConnectionOption {
     var connectionCommandTakesValue: Bool {
         self != .onlyDirect
     }
+
+    var connectionCommandHelp: String {
+        let names = connectionCommandNames.sorted().joined(separator: ", ")
+        let operations = TransitConnectionFilterOperation.allCases.map(\.rawValue).joined(separator: "|")
+        let value = switch self {
+        case .onlyDirect:
+            ""
+        case .via:
+            "<place>"
+        case .transportModeFilters:
+            "<\(operations)>:<mode>"
+        case .carrierFilter, .lineFilter:
+            "<\(operations)>:<name>"
+        case .maximumTransfers:
+            "<count>"
+        case .minimumTransferTime, .maximumTransferTime, .maximumWalkingTime, .maximumCityWalkingTime:
+            "<minutes>"
+        case .bedOrCouchettePreference:
+            "<no-limitation|use|do-not-use>"
+        case .walkToNearbyStops, .sameNameWalkingTransfersOnly, .wheelchairAccessibleConnectionsOnly,
+             .lowFloorConnectionsOnly, .preferTrainsOverBuses, .trainConnectionsForWheelchairPassengers,
+             .trainConnectionsForPassengersWithChildren, .connectionsForPassengersWithBicycles,
+             .preferBusyRoutes, .trainsWithoutCompulsoryReservationOnly:
+            "<true|false>"
+        }
+        return value.isEmpty ? names : "\(names) \(value)"
+    }
 }
 
 extension TransitConnectionTransportMode {
@@ -136,7 +163,11 @@ struct CommandRunner {
     let preferredLanguageIdentifiers: [String]
     let environment: [String: String]
 
-    private static let connectionOptionFlags = Set(
+    private static let timetableOptions: Set<String> = ["--timetable", "-T"]
+    private static let connectionFlags = Set([
+        "--arrival", "-a", "--departure", "-p", "--add-to-calendar", "-c",
+        "--verbose", "-v", "--details",
+    ]).union(
         TransitConnectionOption.allCases
             .filter { !$0.connectionCommandTakesValue }
             .flatMap(\.connectionCommandNames)
@@ -146,6 +177,10 @@ struct CommandRunner {
             .filter(\.connectionCommandTakesValue)
             .flatMap(\.connectionCommandNames)
     )
+    private static let connectionValueOptions = Set([
+        "--from", "-f", "--to", "-t", "--date", "-d", "--time", "-m",
+        "--format", "-o", "--limit", "-l",
+    ]).union(timetableOptions).union(connectionOptionValueOptions)
 
     init(
         dataSource: any TransitDataSource = IDOSDataSource(),
@@ -239,10 +274,20 @@ struct CommandRunner {
             arguments = sourceInvocation.arguments
 
             if arguments.contains("--help") || arguments.contains("-h") {
+                let command = arguments.drop(while: { $0 == "--help" || $0 == "-h" })
+                let options = CommandOptions(Array(command.dropFirst()))
+                let wantsTimetableFilters = command.first == "connections"
+                    && options.firstOption(named: Self.timetableOptions) != nil
                 guard let dataSource = sourceInvocation.dataSource else {
+                    if wantsTimetableFilters {
+                        throw CommandError.sourceRequired(availableDataSourceIDs)
+                    }
                     return .success(help(localization: localization, includesSelectedDataSource: false))
                 }
                 let activeRunner = CommandRunner(activeDataSource: dataSource, copying: self)
+                if wantsTimetableFilters {
+                    return .success(try await activeRunner.connectionFilterHelp(options, localization: localization))
+                }
                 return .success(activeRunner.help(localization: localization))
             }
 
@@ -400,7 +445,46 @@ struct CommandRunner {
             of: transferOptionsMarker,
             with: localization.text(.helpTransportMode) + localization.text(.helpNameFilters) +
                 localization.text(.helpReservationFilter) + transferOptionsMarker
+        ) + "\n" + localization.text(.helpTimetableFiltersHint)
+    }
+
+    private func connectionFilterHelp(_ options: CommandOptions, localization: Localization) async throws -> String {
+        try requireCapability(.connections)
+        try options.rejectUnknownOptions(
+            allowedFlags: Self.connectionFlags.union(["--help", "-h"]),
+            allowedValueOptions: Self.connectionValueOptions
         )
+        let timetable = try options.timetable(dataSource: dataSource)
+        let available: TransitConnectionSearchOptions
+        if let known = dataSource.knownConnectionSearchOptions(for: timetable) {
+            available = known
+        } else {
+            available = try await dataSource.connectionSearchOptions(
+                for: timetable, language: localization.language.idosLanguage
+            )
+        }
+        let filters = TransitConnectionOption.allCases.filter { option in
+            available.options.contains(option)
+                && dataSource.descriptor.supports(option)
+                && dataSource.supportsConnectionOption(option, for: timetable)
+        }
+        var lines = [
+            localization.text(.helpTimetableFilters, localization.timetableName(timetable), timetable.identifier)
+        ]
+        if filters.isEmpty {
+            lines.append("  \(localization.text(.helpNoTimetableFilters))")
+        }
+        for filter in filters {
+            lines.append("  \(filter.connectionCommandHelp)")
+            if filter == .transportModeFilters, !available.transportModes.isEmpty {
+                lines.append("    \(localization.text(.helpTimetableTransportModes))")
+                lines += TransitConnectionTransportMode.allCases
+                    .filter { available.transportModes.contains($0) }
+                    .map { "      \($0.connectionCommandValue)" }
+            }
+        }
+        lines += ["", localization.text(.helpAllConnectionOptions)]
+        return lines.joined(separator: "\n")
     }
 
     /// Removes global language options before command parsing and resolves the invocation's output language.
@@ -599,14 +683,8 @@ struct CommandRunner {
         try requireCapability(.connections)
         let options = CommandOptions(arguments)
         try options.rejectUnknownOptions(
-            allowedFlags: Set([
-                "--arrival", "-a", "--departure", "-p", "--add-to-calendar", "-c",
-                "--verbose", "-v", "--details",
-            ]).union(Self.connectionOptionFlags),
-            allowedValueOptions: Set([
-                "--from", "-f", "--to", "-t", "--timetable", "-T", "--date", "-d",
-                "--time", "-m", "--format", "-o", "--limit", "-l",
-            ]).union(Self.connectionOptionValueOptions)
+            allowedFlags: Self.connectionFlags,
+            allowedValueOptions: Self.connectionValueOptions
         )
         let format = try options.outputFormat(for: "connections")
         let addToCalendar = options.contains("--add-to-calendar", short: "-c")

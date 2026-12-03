@@ -218,6 +218,11 @@ enum LocalizationKey: String, CaseIterable {
     case helpTransportMode = "help.transportMode"
     case helpNameFilters = "help.nameFilters"
     case helpReservationFilter = "help.reservationFilter"
+    case helpTimetableFiltersHint = "help.timetableFiltersHint"
+    case helpTimetableFilters = "help.timetableFilters"
+    case helpNoTimetableFilters = "help.noTimetableFilters"
+    case helpTimetableTransportModes = "help.timetableTransportModes"
+    case helpAllConnectionOptions = "help.allConnectionOptions"
 }
 
 /// Provides localized product text without changing command names, option names, or JSON keys.
