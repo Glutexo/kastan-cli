@@ -1521,7 +1521,7 @@ func ambiguousPlaceDescriptionsFollowTheSearchLanguage(language: String) async {
     let municipality = language == "cs" ? "obec, okres \(name)" : "municipality, \(district)"
     let qualifier = language == "cs" ? "stanice" : "station"
 
-    #expect(output.contains("1. \(name) - \(station)\n   --from='\(name) (\(qualifier))'"))
+    #expect(output.contains("1. \(name) - \(station)\n   --from '\(name) (\(qualifier))'"))
     #expect(output.contains("2. \(name) - \(municipality)\n"))
 }
 
@@ -1552,7 +1552,7 @@ func connectionCommandAcceptsEachPrintedChoiceForPlacesWithTheSameName(option: S
     #expect(output.contains("1. Frýdek-Místek - station"))
     #expect(output.contains("2. Frýdek-Místek - municipality"))
 
-    let prefix = "   \(option)='"
+    let prefix = "   \(option) '"
     let values = output.split(separator: "\n").filter { $0.hasPrefix(prefix) && $0.hasSuffix("'") }
         .map { String($0.dropFirst(prefix.count).dropLast()) }
     try #require(values.count == suggestions.count)
@@ -1569,10 +1569,26 @@ func connectionCommandAcceptsEachPrintedChoiceForPlacesWithTheSameName(option: S
             expectedViaSelections: option == "--via" ? [nil, selection] : nil,
             suggestionResultsByPrefix: [name: suggestions]
         )
-        guard case .success = await englishCommandRunner(client: client).run(arguments + ["\(option)=\(value)"]) else {
+        guard case .success = await englishCommandRunner(client: client).run(arguments + [option, value]) else {
             Issue.record("The printed choice did not work for \(option): \(value)")
             continue
         }
+    }
+}
+
+@Test func placeChoiceKeepsAValueStartingWithAHyphenAttached() async {
+    let station = TransitSuggestion(timetableIdentifier: "vlaky", text: "-Výhon", description: "station", value: "100003", value2: "123")
+    let otherStation = TransitSuggestion(timetableIdentifier: "vlaky", text: "Výhonek", description: "station", value: "100003", value2: "456")
+    let client = MockIDOSClient(expectedFrom: "-Výhon", expectedFromSelection: TransitPlaceSelection(suggestion: station),
+                                suggestionResultsByPrefix: ["Výh": [station, otherStation]])
+    let runner = englishCommandRunner(client: client)
+    let arguments = ["connections", "-T", "vlaky", "--to", "Brno"]
+    let output = await runner.output(for: arguments + ["--from", "Výh"])
+    let choice = "--from='-Výhon @place:idos/vlaky/100003%1F123'"
+    #expect(output.contains(choice))
+    guard case .success = await runner.run(arguments + [choice.replacingOccurrences(of: "'", with: "")]) else {
+        Issue.record("Expected the attached choice to accept a place starting with a hyphen")
+        return
     }
 }
 
@@ -1632,8 +1648,8 @@ func connectionCommandAcceptsNaturalStationQualifiers(suffix: String) async {
     let client = MockIDOSClient(suggestionResultsByPrefix: [name: suggestions])
     let output = await englishCommandRunner(client: client).output(for: ["connections", "-T", "vlaky", "--from", "\(name) (station)", "--to", "Brno"])
 
-    #expect(output.contains("--from='\(name) @place:idos/vlaky/100003%1F9802'"))
-    #expect(output.contains("--from='\(name) @place:idos/vlaky/100003%1F1234'"))
+    #expect(output.contains("--from '\(name) @place:idos/vlaky/100003%1F9802'"))
+    #expect(output.contains("--from '\(name) @place:idos/vlaky/100003%1F1234'"))
     #expect(!output.contains("1%1F2242"))
 }
 
@@ -2142,7 +2158,7 @@ func connectionCommandAcceptsNaturalStationQualifiers(suffix: String) async {
     #expect(output.contains("1. Sídliště Petrovice - stop (Praha)"))
     #expect(output.contains("2. Sídliště Petřiny - stop (Praha)"))
     let value = "Sídliště Petrovice @place:idos/pid/301003%1F6362"
-    #expect(output.contains("--station='\(value)'"))
+    #expect(output.contains("--station '\(value)'"))
 
     let suggestion = try #require(suggestions.first)
     let client = MockIDOSClient(
@@ -2150,7 +2166,7 @@ func connectionCommandAcceptsNaturalStationQualifiers(suffix: String) async {
         expectedStation: "Sídliště Petrovice",
         expectedStationSelection: TransitPlaceSelection(suggestion: suggestion)
     )
-    let selected = await englishCommandRunner(client: client).output(for: ["departures", "-T", "pid", "--station=\(value)"])
+    let selected = await englishCommandRunner(client: client).output(for: ["departures", "-T", "pid", "--station", value])
     #expect(selected.contains("🚏 Departures Sídliště Petrovice"))
 }
 
@@ -2299,7 +2315,7 @@ func connectionCommandAcceptsNaturalStationQualifiers(suffix: String) async {
     #expect(output.contains("❌ Error: Ambiguous station name: sí pe (Prague + PID)."))
     #expect(output.contains("1. Sídliště Petrovice - stop (Praha)"))
     #expect(output.contains("2. Sídliště Petřiny - stop (Praha)"))
-    #expect(output.contains("--station='Sídliště Petrovice'"))
+    #expect(output.contains("--station 'Sídliště Petrovice'"))
 }
 
 @Test func aliasesCommandPrintsDatabasePath() async {

@@ -165,10 +165,10 @@ In IDOS, you can qualify a place with its type. For example, `Frýdek-Místek (s
 `Frýdek-Místek, stanice`, and `Frýdek-Místek s` select the railway station. The qualifier accepts Czech and English
 labels, including `stanice` / `station`, `zastávka` / `stop`, and `obec` / `municipality`.
 
-When a place name is ambiguous, copy the `--from`, `--to`, or `--via` argument shown under the intended result.
-Kaštan shows the type when it distinguishes the place. If several places have the same name and type, it shows
-values for the individual matches. Keep the same `--source` and `--timetable`. With positional arguments,
-replace the ambiguous name with the quoted value.
+When a place name is ambiguous, copy the option and value shown under the intended result, for example
+`--from 'Frýdek-Místek (stanice)'`. Kaštan shows the type when it distinguishes the place. If several places
+have the same name and type, it shows values for the individual matches. Keep the same `--source` and
+`--timetable`. With positional arguments, replace the ambiguous name with the quoted value.
 
 Connection searches support the complete library journey-option contract. For example:
 

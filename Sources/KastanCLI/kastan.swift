@@ -3190,7 +3190,8 @@ private struct PlaceAmbiguity {
             let title = "\(index + 1). \(suggestion.text)\(detail.isEmpty ? "" : " - \(detail)")"
             guard let value else { return "\(title)\n   \(localization.text(.placeChoiceUnavailable))" }
             let escaped = value.replacingOccurrences(of: "'", with: "'\\''")
-            return "\(title)\n   \(argument.flag)='\(escaped)'"
+            let separator = value.hasPrefix("-") ? "=" : " "
+            return "\(title)\n   \(argument.flag)\(separator)'\(escaped)'"
         }
 
         let hint = localization.text(values.contains { $0 != nil } ? .chooseOne : .placeMatches)
