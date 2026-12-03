@@ -132,6 +132,8 @@ Ask the executable for the complete current command reference:
 swift run kastan-cli --help
 ```
 
+Help groups options by purpose and wraps at 80 columns by default. Set `COLUMNS` to fit a different terminal width.
+
 ### Places and Stations
 
 Suggest any IDOS place or search stations only:

@@ -409,6 +409,10 @@ struct CommandRunner {
         dataSourceRegistry.descriptors.map(\.id.rawValue).joined(separator: ", ")
     }
 
+    private var helpLayout: HelpLayout {
+        HelpLayout(width: max(40, environment["COLUMNS"].flatMap(Int.init) ?? 80))
+    }
+
     /// Adds the live registry catalog to localized usage text so provider IDs remain discoverable.
     private func help(
         localization: Localization,
@@ -423,29 +427,37 @@ struct CommandRunner {
         } else {
             localization.text(.helpSourceRequired, availableDataSourceIDs)
         }
-        let selectedDataSourceDescription: String
+        let layout = helpLayout
+        let usage = localization.text(.helpUsage).split(separator: "\n").enumerated().map { index, line in
+            index == 0 ? String(line) : layout.synopsis(line)
+        }.joined(separator: "\n")
+        let optionGroups = [
+            localization.text(.helpGeneralOptions, sourceDescription),
+            localization.text(.helpSearchOptions),
+            localization.text(.helpConnectionOptions),
+            localization.text(.helpTransferOptions),
+            localization.text(.helpAccessibilityOptions),
+            localization.text(.helpTravelOptions),
+            localization.text(.helpStationTimetableOptions),
+            localization.text(.helpOutputOptions),
+        ].map(layout.section)
+
+        var notes: [String] = []
         if includesSelectedDataSource {
             let defaultTimetable = dataSource.defaultTimetable
-            selectedDataSourceDescription = localization.text(
+            notes.append(localization.text(
                 .helpDefaultTimetable,
                 dataSource.descriptor.displayName,
                 localization.timetableName(defaultTimetable),
                 defaultTimetable.identifier
-            ) + "\n"
-        } else {
-            selectedDataSourceDescription = ""
+            ))
         }
-        let help = localization.text(
-            .help,
-            sourceDescription,
-            selectedDataSourceDescription
-        )
-        let transferOptionsMarker = "  -X, --max-transfers"
-        return help.replacingOccurrences(
-            of: transferOptionsMarker,
-            with: localization.text(.helpTransportMode) + localization.text(.helpNameFilters) +
-                localization.text(.helpReservationFilter) + transferOptionsMarker
-        ) + "\n" + localization.text(.helpTimetableFiltersHint)
+        notes.append(localization.text(.helpAliasLocation))
+        let footer = notes.map { layout.paragraph($0) }.joined(separator: "\n\n")
+        let filterHint = localization.text(.helpTimetableFiltersHint).split(separator: "\n").enumerated().map { index, line in
+            index == 0 ? layout.paragraph(String(line)) : layout.synopsis(line)
+        }.joined(separator: "\n")
+        return ([usage] + optionGroups + [footer, filterHint]).joined(separator: "\n\n")
     }
 
     private func connectionFilterHelp(_ options: CommandOptions, localization: Localization) async throws -> String {
@@ -468,14 +480,15 @@ struct CommandRunner {
                 && dataSource.descriptor.supports(option)
                 && dataSource.supportsConnectionOption(option, for: timetable)
         }
-        var lines = [
+        let layout = helpLayout
+        var lines = [layout.paragraph(
             localization.text(.helpTimetableFilters, localization.timetableName(timetable), timetable.identifier)
-        ]
+        )]
         if filters.isEmpty {
-            lines.append("  \(localization.text(.helpNoTimetableFilters))")
+            lines.append(layout.paragraph(localization.text(.helpNoTimetableFilters), indent: 2))
         }
         for filter in filters {
-            lines.append("  \(filter.connectionCommandHelp)")
+            lines.append(layout.paragraph(filter.connectionCommandHelp, indent: 2, continuationIndent: 4))
             if filter == .transportModeFilters, !available.transportModes.isEmpty {
                 lines.append("    \(localization.text(.helpTimetableTransportModes))")
                 lines += TransitConnectionTransportMode.allCases
@@ -483,7 +496,7 @@ struct CommandRunner {
                     .map { "      \($0.connectionCommandValue)" }
             }
         }
-        lines += ["", localization.text(.helpAllConnectionOptions)]
+        lines += ["", layout.paragraph(localization.text(.helpAllConnectionOptions))]
         return lines.joined(separator: "\n")
     }
 

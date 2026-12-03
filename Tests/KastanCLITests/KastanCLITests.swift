@@ -102,11 +102,29 @@ func queryCommandsRequirePositiveLimits(command: [String], value: String) async 
     #expect(!output.contains("--jr"))
     #expect(output.contains("--version"))
     #expect(output.contains("--source"))
-    #expect(output.contains("connections --help --timetable <id>"))
+    #expect(output.contains("\n  kastan connections --help --timetable <id>"))
     #expect(output.contains("available: idos; default: idos"))
     #expect(output.contains("Timetable identifier supplied by the selected data source"))
     #expect(output.contains("Default timetable for IDOS is All timetables (vlakyautobusymhdvse)."))
     #expect(!output.contains("IDOS URL slug"))
+}
+
+@Test(arguments: [60, 80], ["cs", "en"])
+func helpGroupsOptionsAndWrapsLongEntries(width: Int, language: String) async {
+    let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
+    let help = await runner.output(for: ["--help", "--language", language])
+    let lines = help.split(separator: "\n")
+    let groups = language == "cs"
+        ? ["Filtry spojení", "Přestupy a chůze", "Přístupnost", "Výstup a kalendář"]
+        : ["Connection filters", "Transfers and walking", "Accessibility", "Output and calendar"]
+
+    for group in groups {
+        #expect(help.contains("\n\n\(group)\n  "))
+    }
+    let reservationOption = "  --trains-without-compulsory-reservation-only <true|false>"
+    #expect(help.contains("\n\(reservationOption)\n    "))
+    #expect(!help.contains("[-m\n"))
+    #expect(lines.allSatisfy { $0.count <= width })
 }
 
 @Test(arguments: [
@@ -255,14 +273,14 @@ func connectionHelpShowsOnlyFiltersAndModesFromTheSelectedTimetable(arguments: [
     #expect(try timetableName(in: sourceBeforeCommand) == "Alternate shared timetable")
     #expect(try timetableName(in: sourceAfterCommand) == "Alternate shared timetable")
     #expect(try timetableName(in: sourceWithEquals) == "Alternate shared timetable")
-    #expect(alternateHelp.contains(
+    #expect(alternateHelp.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(
         "Default timetable for Alternate shared timetable is Alternate shared timetable (shared)."
     ))
     #expect(alternateHelp.contains("Required data source ID (available: alternate, idos)"))
-    #expect(alternateCzechHelp.contains(
+    #expect(alternateCzechHelp.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(
         "Výchozí jízdní řád zdroje Alternate shared timetable je Alternate shared timetable (shared)."
     ))
-    #expect(alternateUnknownCommand.contains(
+    #expect(alternateUnknownCommand.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(
         "Default timetable for Alternate shared timetable is Alternate shared timetable (shared)."
     ))
     #expect(genericHelp.contains("Required data source ID (available: alternate, idos)"))
@@ -403,7 +421,7 @@ func connectionHelpShowsOnlyFiltersAndModesFromTheSelectedTimetable(arguments: [
     ).output(for: ["--help"])
 
     #expect(output.contains("🌰 Použití:"))
-    #expect(output.contains("⚙️ Možnosti:"))
+    #expect(output.contains("Obecné volby"))
     #expect(output.contains("--language, --lang"))
     #expect(fallback.contains("🌰 Usage:"))
 }
