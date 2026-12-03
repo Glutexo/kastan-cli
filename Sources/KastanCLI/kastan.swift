@@ -438,7 +438,7 @@ struct CommandRunner {
         return defaults.mapValues { localization.text(.helpDefaultValue, $0) }
     }
 
-    /// Adds the live registry catalog to localized usage text so provider IDs remain discoverable.
+    /// Shows provider IDs and the selected provider's timetable catalog in the localized option groups.
     private func help(
         localization: Localization,
         includesSelectedDataSource: Bool = true
@@ -455,6 +455,21 @@ struct CommandRunner {
         var additions = journeyHelpAdditions(localization: localization, layout: layout)
         additions["--language"] = layout.valueList(localization.text(.helpLanguageValues))
         additions["--format"] = layout.valueList(localization.text(.helpOutputFormatValues))
+        additions["--help"] = localization.text(.helpTimetableFiltersHint).split(separator: "\n")
+            .enumerated().map { index, line in
+                let indent = index == 0 ? 4 : 6
+                return layout.paragraph(String(line), indent: indent, continuationIndent: indent + 2)
+            }.joined(separator: "\n")
+        var timetableHelp = [layout.paragraph(localization.text(.helpTimetableFiltersReference), indent: 4)]
+        if includesSelectedDataSource {
+            let entries = dataSource.timetables.map { ($0.identifier, localization.timetableName($0)) }
+            if !entries.isEmpty {
+                timetableHelp.append(layout.valueList(heading: localization.text(.helpTimetableValues), entries: entries))
+            }
+        } else {
+            timetableHelp.append(layout.paragraph(localization.text(.helpTimetableSelectSource), indent: 4))
+        }
+        additions["--timetable"] = timetableHelp.joined(separator: "\n")
         let usage = localization.text(.helpUsage).split(separator: "\n").enumerated().map { index, line in
             index == 0 ? String(line) : layout.synopsis(line)
         }.joined(separator: "\n")
@@ -467,10 +482,7 @@ struct CommandRunner {
         ]).compactMap { layout.section($0, defaultNotes: defaults, additions: additions) }
 
         let footer = layout.paragraph(localization.text(.helpAliasLocation))
-        let filterHint = localization.text(.helpTimetableFiltersHint).split(separator: "\n").enumerated().map { index, line in
-            index == 0 ? layout.paragraph(String(line)) : layout.synopsis(line)
-        }.joined(separator: "\n")
-        return ([usage] + optionGroups + [footer, filterHint]).joined(separator: "\n\n")
+        return ([usage] + optionGroups + [footer]).joined(separator: "\n\n")
     }
 
     private func connectionFilterHelp(_ options: CommandOptions, localization: Localization) async throws -> String {

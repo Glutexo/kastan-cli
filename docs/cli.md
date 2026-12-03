@@ -133,7 +133,8 @@ swift run kastan-cli --help
 ```
 
 Help groups options by purpose and wraps at 80 columns by default. Set `COLUMNS` to fit a different terminal width.
-Lists of values pair each command-line spelling with a description.
+Lists of values pair each command-line spelling with a description. The `--timetable` entry lists the selected
+source's known timetable IDs and their names. The `--help` entry shows how to list the filters for one of those IDs.
 
 ### Places and Stations
 

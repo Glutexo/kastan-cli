@@ -102,7 +102,7 @@ func queryCommandsRequirePositiveLimits(command: [String], value: String) async 
     #expect(!output.contains("--jr"))
     #expect(output.contains("--version"))
     #expect(output.contains("--source"))
-    #expect(output.contains("\n  kastan connections --help --timetable <id>"))
+    #expect(output.contains("\n      kastan connections --help --timetable <id>\n  --version"))
     #expect(output.contains("Available sources are idos. (default: idos)"))
     #expect(output.contains("Timetable identifier supplied by the selected data source"))
     #expect(output.contains("(default: vlakyautobusymhdvse)"))
@@ -130,8 +130,10 @@ func helpGroupsOptionsAndWrapsLongEntries(width: Int, language: String) async {
     ]
 
     let valueDescriptions = language == "cs"
-        ? ["cs — čeština", "only — Povolí jen zadané hodnoty", "use — Vyžaduje lůžko nebo lehátko"]
-        : ["cs — Czech", "only — Allow only the listed values", "use — Require a bed or couchette"]
+        ? ["cs — čeština", "only — Povolí jen zadané hodnoty", "use — Vyžaduje lůžko nebo lehátko",
+           "Známé jízdní řády (id) vlakyautobusymhdvse — Všechny jízdní řády", "pid — Praha + PID"]
+        : ["cs — Czech", "only — Allow only the listed values", "use — Require a bed or couchette",
+           "Known timetables (id) vlakyautobusymhdvse — All timetables", "pid — Prague + PID"]
     for group in groups {
         #expect(help.contains("\n\n\(group)\n  "))
     }
@@ -351,9 +353,13 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     #expect(try timetableName(in: sourceWithEquals) == "Alternate shared timetable")
     #expect(alternateHelp.contains("(default: shared)"))
     #expect(alternateHelp.contains("Required data source ID (available: alternate, idos)"))
+    #expect(alternateHelp.contains("\n      shared — Alternate shared timetable\n"))
+    #expect(!alternateHelp.contains("IDOS shared timetable"))
     #expect(alternateCzechHelp.contains("(výchozí: shared)"))
     #expect(alternateUnknownCommand.contains("(default: shared)"))
     #expect(genericHelp.contains("Required data source ID (available: alternate, idos)"))
+    #expect(genericHelp.contains("Use --help --source <source-id> to see the list."))
+    #expect(!genericHelp.contains("Known timetables (id)"))
     #expect(!genericHelp.contains("default: idos"))
     #expect(!genericHelp.contains("(default: shared)"))
     #expect(genericCzechHelp.contains("Povinné ID zdroje dat (dostupné: alternate, idos)"))
