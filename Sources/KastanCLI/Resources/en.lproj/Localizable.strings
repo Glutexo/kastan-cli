@@ -159,6 +159,16 @@
 "timetable.trainsBuses" = "Trains + Buses";
 "timetable.praguePID" = "Prague + PID";
 "timetable.mhd" = "Urban Public Transport {0}";
+"placeDescription.station" = "station";
+"placeDescription.stop" = "stop";
+"placeDescription.municipality" = "municipality";
+"placeDescription.borough" = "borough";
+"placeDescription.address" = "address";
+"placeDescription.accessibleEntrance" = "access for disabled";
+"placeDescription.district" = "district {0}";
+"placeDescription.trains" = "trains";
+"placeDescription.buses" = "buses";
+"placeDescription.urbanTransit" = "PT";
 "help.sourceOptional" = "Data source ID. Available sources are {0}.";
 "help.sourceRequired" = "Required data source ID (available: {0})";
 "help.defaultValue" = "(default: {0})";

@@ -230,6 +230,16 @@ enum LocalizationKey: String, CaseIterable {
     case timetableTrainsBuses = "timetable.trainsBuses"
     case timetablePraguePID = "timetable.praguePID"
     case timetableMHD = "timetable.mhd"
+    case placeDescriptionStation = "placeDescription.station"
+    case placeDescriptionStop = "placeDescription.stop"
+    case placeDescriptionMunicipality = "placeDescription.municipality"
+    case placeDescriptionBorough = "placeDescription.borough"
+    case placeDescriptionAddress = "placeDescription.address"
+    case placeDescriptionAccessibleEntrance = "placeDescription.accessibleEntrance"
+    case placeDescriptionDistrict = "placeDescription.district"
+    case placeDescriptionTrains = "placeDescription.trains"
+    case placeDescriptionBuses = "placeDescription.buses"
+    case placeDescriptionUrbanTransit = "placeDescription.urbanTransit"
     case helpSourceOptional = "help.sourceOptional"
     case helpSourceRequired = "help.sourceRequired"
     case helpDefaultValue = "help.defaultValue"
@@ -263,6 +273,19 @@ enum LocalizationKey: String, CaseIterable {
 /// Provides localized product text without changing command names, option names, or JSON keys.
 struct Localization {
     let language: AppLanguage
+
+    private static let idosPlaceDescriptionLabels: [String: LocalizationKey] = [
+        "station": .placeDescriptionStation,
+        "stop": .placeDescriptionStop,
+        "municipality": .placeDescriptionMunicipality,
+        "borough": .placeDescriptionBorough,
+        "address": .placeDescriptionAddress,
+        "access for disabled": .placeDescriptionAccessibleEntrance,
+        "trains": .placeDescriptionTrains,
+        "buses": .placeDescriptionBuses,
+        "PT": .placeDescriptionUrbanTransit,
+        "urban public transport": .placeDescriptionUrbanTransit,
+    ]
 
     private let bundle: Bundle
 
@@ -341,6 +364,20 @@ struct Localization {
             }
             return timetable.displayName
         }
+    }
+
+    /// Localizes IDOS autocomplete labels while keeping place names and free-form descriptions intact.
+    func placeDescription(_ value: String, dataSourceID: TransitDataSourceID) -> String {
+        guard language == .czech, dataSourceID == .idos else { return value }
+        let districtPrefix = "district "
+        return value.components(separatedBy: ", ").map { part in
+            if part.hasPrefix(districtPrefix) {
+                return text(.placeDescriptionDistrict, String(part.dropFirst(districtPrefix.count)))
+            }
+            let qualifier = part.range(of: " (")?.lowerBound ?? part.endIndex
+            guard let label = Self.idosPlaceDescriptionLabels[String(part[..<qualifier])] else { return part }
+            return text(label) + part[qualifier...]
+        }.joined(separator: ", ")
     }
 
     /// Localizes stable Czech or English IDOS punctuality states while retaining other details verbatim.

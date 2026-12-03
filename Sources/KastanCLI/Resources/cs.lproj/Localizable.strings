@@ -159,6 +159,16 @@
 "timetable.trainsBuses" = "Vlaky + autobusy";
 "timetable.praguePID" = "Praha + PID";
 "timetable.mhd" = "MHD {0}";
+"placeDescription.station" = "stanice";
+"placeDescription.stop" = "zastávka";
+"placeDescription.municipality" = "obec";
+"placeDescription.borough" = "část obce";
+"placeDescription.address" = "adresa";
+"placeDescription.accessibleEntrance" = "bezbariérový vstup";
+"placeDescription.district" = "okres {0}";
+"placeDescription.trains" = "vlaky";
+"placeDescription.buses" = "autobusy";
+"placeDescription.urbanTransit" = "MHD";
 "help.sourceOptional" = "ID zdroje dat. Dostupné zdroje jsou {0}.";
 "help.sourceRequired" = "Povinné ID zdroje dat (dostupné: {0})";
 "help.defaultValue" = "(výchozí: {0})";

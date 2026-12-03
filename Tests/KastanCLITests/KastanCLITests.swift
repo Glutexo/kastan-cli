@@ -1505,6 +1505,33 @@ func connectionCommandRendersDetailsInHumanReadableFormats(format: String) async
     #expect(output.contains("2. Sídliště Petřiny - stop (Praha)"))
 }
 
+@Test(arguments: ["cs", "en"])
+func ambiguousPlaceDescriptionsFollowTheSearchLanguage(language: String) async {
+    let name = "Frýdek-Místek"
+    let district = "district \(name)"
+    let suggestions = [
+        TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "station, \(district)",
+                          region: district, value: "100003", value2: "9802"),
+        TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "municipality, \(district)",
+                          region: district, value: "1", value2: "2242"),
+    ]
+    let runner = englishCommandRunner(client: MockIDOSClient(suggestionResultsByPrefix: [name: suggestions]))
+    let output = await runner.output(for: ["connections", "-T", "vlaky", "--from", name, "--to", "Veřovice", "--lang", language])
+    let station = language == "cs" ? "stanice, okres \(name)" : "station, \(district)"
+    let municipality = language == "cs" ? "obec, okres \(name)" : "municipality, \(district)"
+
+    #expect(output.contains("1. \(name) - \(station)\n   --from='\(name) @place:idos/vlaky/100003%1F9802'"))
+    #expect(output.contains("2. \(name) - \(municipality)\n"))
+}
+
+@Test func placeDescriptionsPreserveProviderSpecificNames() {
+    let localization = Localization(language: .czech)
+    let detail = "stop (Praha), district Praha, trains, PT, Infocentrum DP"
+
+    #expect(localization.placeDescription(detail, dataSourceID: .idos) == "zastávka (Praha), okres Praha, vlaky, MHD, Infocentrum DP")
+    #expect(localization.placeDescription(detail, dataSourceID: "regional") == detail)
+}
+
 @Test(arguments: ["--from", "--to", "--via"])
 func connectionCommandAcceptsEachPrintedChoiceForPlacesWithTheSameName(option: String) async throws {
     let name = "Frýdek-Místek"

@@ -1654,7 +1654,7 @@ private enum OutputFormat: String {
             }
 
             return (["🔎 \(title) (\(localization.timetableName(output.timetable))):"] + output.suggestions.enumerated().map { index, suggestion in
-                let detail = suggestionDetails(suggestion).joined(separator: ", ")
+                let detail = suggestionDetails(suggestion, localization: localization).joined(separator: ", ")
                 return "\(index + 1). \(suggestion.text)\(detail.isEmpty ? "" : " - \(detail)")"
             }).joined(separator: "\n")
         case .markdown:
@@ -1663,7 +1663,8 @@ private enum OutputFormat: String {
             }
 
             let rows = output.suggestions.enumerated().map { index, suggestion in
-                "| \(index + 1) | \(Markdown.escape(suggestion.text)) | \(Markdown.escape(suggestionDetails(suggestion).joined(separator: ", "))) |"
+                let detail = suggestionDetails(suggestion, localization: localization).joined(separator: ", ")
+                return "| \(index + 1) | \(Markdown.escape(suggestion.text)) | \(Markdown.escape(detail)) |"
             }.joined(separator: "\n")
 
             return """
@@ -1684,7 +1685,7 @@ private enum OutputFormat: String {
                     [
                         HTML.escape(String(index + 1)),
                         HTML.escape(suggestion.text),
-                        HTML.escape(suggestionDetails(suggestion).joined(separator: ", ")),
+                        HTML.escape(suggestionDetails(suggestion, localization: localization).joined(separator: ", ")),
                     ]
                 }
                 content = HTML.table(
@@ -1720,7 +1721,7 @@ private enum OutputFormat: String {
             }
 
             return (["🚏 \(title) (\(localization.timetableName(output.timetable))):"] + output.stations.enumerated().map { index, station in
-                let detail = suggestionDetails(station).joined(separator: ", ")
+                let detail = suggestionDetails(station, localization: localization).joined(separator: ", ")
                 return "\(index + 1). \(station.text)\(detail.isEmpty ? "" : " - \(detail)")"
             }).joined(separator: "\n")
         case .markdown:
@@ -1729,7 +1730,8 @@ private enum OutputFormat: String {
             }
 
             let rows = output.stations.enumerated().map { index, station in
-                "| \(index + 1) | \(Markdown.escape(station.text)) | \(Markdown.escape(suggestionDetails(station).joined(separator: ", "))) |"
+                let detail = suggestionDetails(station, localization: localization).joined(separator: ", ")
+                return "| \(index + 1) | \(Markdown.escape(station.text)) | \(Markdown.escape(detail)) |"
             }.joined(separator: "\n")
 
             return """
@@ -1750,7 +1752,7 @@ private enum OutputFormat: String {
                     [
                         HTML.escape(String(index + 1)),
                         HTML.escape(station.text),
-                        HTML.escape(suggestionDetails(station).joined(separator: ", ")),
+                        HTML.escape(suggestionDetails(station, localization: localization).joined(separator: ", ")),
                     ]
                 }
                 content = HTML.table(
@@ -3151,7 +3153,7 @@ private struct PlaceAmbiguity {
         let values = candidates.map(copyableValue)
         let rows = zip(candidates, values).enumerated().map { index, entry in
             let (suggestion, value) = entry
-            let detail = suggestionDetails(suggestion).joined(separator: ", ")
+            let detail = suggestionDetails(suggestion, localization: localization).joined(separator: ", ")
             let title = "\(index + 1). \(suggestion.text)\(detail.isEmpty ? "" : " - \(detail)")"
             guard let value else { return "\(title)\n   \(localization.text(.placeChoiceUnavailable))" }
             let escaped = value.replacingOccurrences(of: "'", with: "'\\''")
@@ -3267,11 +3269,12 @@ private func suggestion(_ suggestion: TransitSuggestion, matches value: String) 
         .contains { normalizedSuggestionText($0) == expected }
 }
 
-private func suggestionDetails(_ suggestion: TransitSuggestion) -> [String] {
+private func suggestionDetails(_ suggestion: TransitSuggestion, localization: Localization) -> [String] {
     var details: [String] = []
     for value in [suggestion.description, suggestion.region].compactMap(\.self) where !value.isEmpty {
-        if !details.contains(where: { $0.localizedCaseInsensitiveContains(value) }) {
-            details.append(value)
+        let detail = localization.placeDescription(value, dataSourceID: suggestion.dataSourceID)
+        if !details.contains(where: { $0.localizedCaseInsensitiveContains(detail) }) {
+            details.append(detail)
         }
     }
     return details

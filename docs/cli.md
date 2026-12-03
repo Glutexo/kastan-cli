@@ -413,8 +413,9 @@ swift run kastan-cli connections Praha Brno --lang en
 ```
 
 Regional identifiers such as `en-US`, `cs-CZ`, and `cs_CZ.UTF-8` are accepted. Command and option names, JSON
-keys, and domain values remain language-independent. Human-readable iCalendar text follows the selected language;
-other names and status details received from IDOS remain in the form supplied by IDOS.
+keys, and domain values remain language-independent. The selected language also applies to iCalendar text and
+recognized labels in IDOS place descriptions, such as the type of place and district. Place names and other free-form
+descriptions are displayed as supplied by IDOS.
 
 ## Stop Aliases
 
