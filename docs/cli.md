@@ -234,7 +234,8 @@ swift run kastan-cli connections -h -T vlaky --language cs
 ```
 
 For IDOS, Kaštan reads the timetable's current search form. The command needs no endpoints and only loads the
-filter information. For full usage and options for other commands, run `connections --help`.
+filter information. It shows published defaults in parentheses for transfer and walking limits and the bed or
+couchette preference where available. For full usage and options for other commands, run `connections --help`.
 
 #### Connection Details
 
@@ -388,8 +389,8 @@ In IDOS, the default search starts at the current date and time and looks for de
 format is `text`.
 `--limit` / `-l` accepts a positive integer. Its defaults are 8 for `suggest` and `stations`, 5 for
 `connections`, and 10 for `departures`.
-Run `--help` for option defaults. For filters whose values depend on the timetable, the help indicates that
-omitting the option uses the default published by the data source.
+General help shows concrete defaults in parentheses. Use timetable-specific help to see the defaults IDOS
+publishes for that timetable.
 
 ## Language
 

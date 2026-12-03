@@ -44,6 +44,7 @@ struct HelpLayout {
     func section(
         _ text: String,
         including optionNames: Set<String>? = nil,
+        defaultNotes: [String: String] = [:],
         additions: [String: String] = [:]
     ) -> String? {
         let rows = text.split(separator: "\n")
@@ -56,7 +57,9 @@ struct HelpLayout {
             if let optionNames, !names.contains(where: optionNames.contains) {
                 return nil
             }
-            return ([option(syntax, description: String(columns[1]))] + names.compactMap { additions[$0] })
+            let defaultNote = names.lazy.compactMap { defaultNotes[$0] }.first
+            return ([option(syntax, description: String(columns[1]), defaultNote: defaultNote)]
+                + names.compactMap { additions[$0] })
                 .joined(separator: "\n")
         }
         guard !entries.isEmpty else { return nil }
@@ -81,13 +84,20 @@ struct HelpLayout {
         return ([paragraph(heading, indent: 4)] + lines).joined(separator: "\n")
     }
 
-    private func option(_ syntax: String, description: String) -> String {
+    private func option(_ syntax: String, description: String, defaultNote: String?) -> String {
         let label = "  " + syntax
         let descriptionColumn = 28
-        if label.count + 2 <= descriptionColumn && descriptionColumn + description.count <= width {
-            return label + String(repeating: " ", count: descriptionColumn - label.count) + description
+        let body = [description, defaultNote].compactMap { $0 }.joined(separator: " ")
+        if label.count + 2 <= descriptionColumn && descriptionColumn + body.count <= width {
+            return label + String(repeating: " ", count: descriptionColumn - label.count) + body
+        }
+        var words = description.split(whereSeparator: \.isWhitespace)
+        if let defaultNote {
+            words += defaultNote.count <= width - 4
+                ? [defaultNote[...]]
+                : defaultNote.split(whereSeparator: \.isWhitespace)
         }
         return paragraph(syntax, indent: 2, continuationIndent: 4) + "\n" +
-            paragraph(description, indent: 4)
+            wrap(words, indent: 4, continuationIndent: nil)
     }
 }

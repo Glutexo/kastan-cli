@@ -391,12 +391,11 @@ struct CommandRunner {
     }
 
     private func journeyHelpSections(localization: Localization) -> [String] {
-        let inheritedDefault = localization.text(.helpInheritedFilterDefault)
-        return [
-            localization.text(.helpConnectionOptions, inheritedDefault),
-            localization.text(.helpTransferOptions, inheritedDefault),
-            localization.text(.helpAccessibilityOptions, inheritedDefault),
-            localization.text(.helpTravelOptions, inheritedDefault),
+        [
+            localization.text(.helpConnectionOptions),
+            localization.text(.helpTransferOptions),
+            localization.text(.helpAccessibilityOptions),
+            localization.text(.helpTravelOptions),
         ]
     }
 
@@ -407,32 +406,51 @@ struct CommandRunner {
         ]
     }
 
+    private func generalHelpDefaults(
+        localization: Localization, includesSelectedDataSource: Bool
+    ) -> [String: String] {
+        let preferredLanguage = AppLanguage.preferred(
+            languageIdentifiers: preferredLanguageIdentifiers,
+            environment: environment
+        )
+        var defaults = [
+            "--language": preferredLanguage.rawValue,
+            "--limit": localization.text(
+                .helpDefaultLimits,
+                String(Self.defaultPlaceLimit),
+                String(Self.defaultConnectionLimit),
+                String(Self.defaultDepartureLimit)
+            ),
+            "--format": OutputFormat.defaultFormat.rawValue,
+            "--departure": localization.text(.departure).lowercased(),
+            "--whole-week": localization.text(.helpDefaultSelectedDay),
+        ]
+        if dataSourceRegistry.descriptors.count == 1 {
+            defaults["--source"] = dataSourceRegistry.defaultDataSourceID.rawValue
+        }
+        if includesSelectedDataSource {
+            defaults["--timetable"] = dataSource.defaultTimetable.identifier
+            if dataSource.descriptor.id == .idos {
+                defaults["--date"] = localization.text(.helpDefaultToday)
+                defaults["--time"] = localization.text(.helpDefaultNow)
+            }
+        }
+        return defaults.mapValues { localization.text(.helpDefaultValue, $0) }
+    }
+
     /// Adds the live registry catalog to localized usage text so provider IDs remain discoverable.
     private func help(
         localization: Localization,
         includesSelectedDataSource: Bool = true
     ) -> String {
         let sourceDescription = if dataSourceRegistry.descriptors.count == 1 {
-            localization.text(
-                .helpSourceOptional,
-                availableDataSourceIDs,
-                dataSourceRegistry.defaultDataSourceID.rawValue
-            )
+            localization.text(.helpSourceOptional, availableDataSourceIDs)
         } else {
             localization.text(.helpSourceRequired, availableDataSourceIDs)
         }
-        let timetableDescription: String
-        if includesSelectedDataSource {
-            let defaultTimetable = dataSource.defaultTimetable
-            timetableDescription = localization.text(
-                .helpDefaultTimetable,
-                dataSource.descriptor.displayName,
-                localization.timetableName(defaultTimetable),
-                defaultTimetable.identifier
-            )
-        } else {
-            timetableDescription = localization.text(.helpTimetableBySource)
-        }
+        let defaults = generalHelpDefaults(
+            localization: localization, includesSelectedDataSource: includesSelectedDataSource
+        )
         let layout = helpLayout
         var additions = journeyHelpAdditions(localization: localization, layout: layout)
         additions["--language"] = layout.valueList(localization.text(.helpLanguageValues))
@@ -442,17 +460,11 @@ struct CommandRunner {
         }.joined(separator: "\n")
         let optionGroups = ([
             localization.text(.helpGeneralOptions, sourceDescription),
-            localization.text(.helpSearchOptions, timetableDescription),
+            localization.text(.helpSearchOptions),
         ] + journeyHelpSections(localization: localization) + [
             localization.text(.helpStationTimetableOptions),
-            localization.text(
-                .helpOutputOptions,
-                OutputFormat.defaultFormat.rawValue,
-                String(Self.defaultPlaceLimit),
-                String(Self.defaultConnectionLimit),
-                String(Self.defaultDepartureLimit)
-            ),
-        ]).compactMap { layout.section($0, additions: additions) }
+            localization.text(.helpOutputOptions),
+        ]).compactMap { layout.section($0, defaultNotes: defaults, additions: additions) }
 
         let footer = layout.paragraph(localization.text(.helpAliasLocation))
         let filterHint = localization.text(.helpTimetableFiltersHint).split(separator: "\n").enumerated().map { index, line in
@@ -468,12 +480,17 @@ struct CommandRunner {
             allowedValueOptions: Self.connectionValueOptions
         )
         let timetable = try options.timetable(dataSource: dataSource)
+        let language = localization.language.idosLanguage
+        let idosBaseURL = (dataSource as? IDOSDataSource)?.baseURL
+        async let publishedDefaults = IDOSHelpDefaults.fetch(
+            from: idosBaseURL, timetable: timetable, language: language
+        )
         let available: TransitConnectionSearchOptions
         if let known = dataSource.knownConnectionSearchOptions(for: timetable) {
             available = known
         } else {
             available = try await dataSource.connectionSearchOptions(
-                for: timetable, language: localization.language.idosLanguage
+                for: timetable, language: language
             )
         }
         let filters = TransitConnectionOption.allCases.filter { option in
@@ -497,8 +514,9 @@ struct CommandRunner {
             additions["--transport-mode", default: ""] += "\n" + modeDescriptions
         }
         let optionNames = Set(filters.flatMap(\.connectionCommandNames))
+        let defaults = await publishedDefaults.mapValues { localization.text(.helpDefaultValue, $0) }
         let groups = journeyHelpSections(localization: localization).compactMap {
-            layout.section($0, including: optionNames, additions: additions)
+            layout.section($0, including: optionNames, defaultNotes: defaults, additions: additions)
         }
         let content = groups.isEmpty
             ? [layout.paragraph(localization.text(.helpNoTimetableFilters), indent: 2)]

@@ -103,10 +103,9 @@ func queryCommandsRequirePositiveLimits(command: [String], value: String) async 
     #expect(output.contains("--version"))
     #expect(output.contains("--source"))
     #expect(output.contains("\n  kastan connections --help --timetable <id>"))
-    #expect(output.contains("available: idos; default: idos"))
+    #expect(output.contains("Available sources are idos. (default: idos)"))
     #expect(output.contains("Timetable identifier supplied by the selected data source"))
-    #expect(output.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        .contains("Default timetable for IDOS is All timetables (vlakyautobusymhdvse)."))
+    #expect(output.contains("(default: vlakyautobusymhdvse)"))
     #expect(!output.contains("IDOS URL slug"))
 }
 
@@ -119,13 +118,11 @@ func helpGroupsOptionsAndWrapsLongEntries(width: Int, language: String) async {
         ? ["Filtry spojení", "Přestupy a chůze", "Přístupnost", "Výstup a kalendář"]
         : ["Connection filters", "Transfers and walking", "Accessibility", "Output and calendar"]
     let defaults = language == "cs" ? [
-        "Výchozí formát je text.",
-        "Výchozí limity jsou 8 pro suggest a stations, 5 pro connections a 10 pro departures.",
-        "Výchozí hodnotu určuje zdroj dat a jízdní řád.",
+        "Formát výsledků (výchozí: text)",
+        "(výchozí: 8 pro suggest a stations, 5 pro connections, 10 pro departures)",
     ] : [
-        "The default is text.",
-        "Defaults to 8 for suggest and stations, 5 for connections, and 10 for departures.",
-        "The data source supplies the default for the timetable.",
+        "Format of the results (default: text)",
+        "(default: 8 for suggest and stations, 5 for connections, 10 for departures)",
     ]
 
     let valueDescriptions = language == "cs"
@@ -141,6 +138,8 @@ func helpGroupsOptionsAndWrapsLongEntries(width: Int, language: String) async {
     let reservationOption = "  --trains-without-compulsory-reservation-only <true|false>"
     #expect(help.contains("\n\(reservationOption)\n    "))
     #expect(!help.contains("[-m\n"))
+    #expect(!unwrappedHelp.contains("Výchozí hodnotu určuje zdroj dat a jízdní řád."))
+    #expect(!unwrappedHelp.contains("The data source supplies the default for the timetable."))
     #expect(lines.allSatisfy { $0.count <= width })
 }
 
@@ -166,7 +165,6 @@ func connectionHelpShowsOnlyFiltersAndModesFromTheSelectedTimetable(arguments: [
     #expect(output.contains("\n\nFiltry spojení\n"))
     #expect(output.contains("\n\nPřestupy a chůze\n  -M, --min-transfer-time <minutes>\n    Nejkratší doba"))
     #expect(unwrapped.contains("Hodnota -1 výslovně zvolí standard jízdního řádu."))
-    #expect(unwrapped.contains("Výchozí hledání povoluje i přestupy."))
     #expect(output.contains("--direct"))
     #expect(output.contains("--transport-mode <only|exclude>:<mode>"))
     #expect(output.contains("--line <only|exclude>:<name>"))
@@ -179,6 +177,44 @@ func connectionHelpShowsOnlyFiltersAndModesFromTheSelectedTimetable(arguments: [
     #expect(!output.contains("--via"))
     #expect(!output.contains("\nPřístupnost\n"))
     #expect(output.split(separator: "\n").allSatisfy { $0.count <= width })
+}
+
+@Test func idosHelpReadsConcreteDefaultsFromSelectControls() {
+    let html = """
+        <select name="AdvancedForm.MaxChange">
+          <option value="4">4</option>
+          <option value="7" selected="selected">7</option>
+        </select>
+        <select name='AdvancedForm.MinTime'>
+          <option value='-1' selected>standardní</option>
+          <option value='5'>5 minut</option>
+        </select>
+        <select name="AdvancedForm.MaxTime">
+          <option value="120" selected>2 hodiny</option>
+        </select>
+        <select name="AdvancedForm.MaxArcLength">
+          <option value="0" disabled>nedostupná hodnota</option>
+          <option value="30">30 minut</option>
+          <option value="60">1 hodina</option>
+        </select>
+        <select name="AdvancedForm.MaxArcLengthCity">
+          <option value="-1" selected>neplatné</option>
+        </select>
+        <select name="AdvancedForm.UseBeds">
+          <option selected value="2">bez lůžka</option>
+        </select>
+        <select name="Unrelated">
+          <option value="500" selected>jiná hodnota</option>
+        </select>
+        """
+
+    #expect(IDOSHelpDefaults.values(in: html) == [
+        "--max-transfers": "7",
+        "--min-transfer-time": "-1",
+        "--max-transfer-time": "120",
+        "--max-walking-time": "30",
+        "--bed-or-couchette-preference": "do-not-use",
+    ])
 }
 
 @Test(arguments: AppLanguage.allCases)
@@ -309,22 +345,16 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     #expect(try timetableName(in: sourceBeforeCommand) == "Alternate shared timetable")
     #expect(try timetableName(in: sourceAfterCommand) == "Alternate shared timetable")
     #expect(try timetableName(in: sourceWithEquals) == "Alternate shared timetable")
-    #expect(alternateHelp.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(
-        "Default timetable for Alternate shared timetable is Alternate shared timetable (shared)."
-    ))
+    #expect(alternateHelp.contains("(default: shared)"))
     #expect(alternateHelp.contains("Required data source ID (available: alternate, idos)"))
-    #expect(alternateCzechHelp.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(
-        "Výchozí jízdní řád zdroje Alternate shared timetable je Alternate shared timetable (shared)."
-    ))
-    #expect(alternateUnknownCommand.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(
-        "Default timetable for Alternate shared timetable is Alternate shared timetable (shared)."
-    ))
+    #expect(alternateCzechHelp.contains("(výchozí: shared)"))
+    #expect(alternateUnknownCommand.contains("(default: shared)"))
     #expect(genericHelp.contains("Required data source ID (available: alternate, idos)"))
     #expect(!genericHelp.contains("default: idos"))
-    #expect(!genericHelp.contains("Default timetable for"))
+    #expect(!genericHelp.contains("(default: shared)"))
     #expect(genericCzechHelp.contains("Povinné ID zdroje dat (dostupné: alternate, idos)"))
     #expect(!genericCzechHelp.contains("výchozí: idos"))
-    #expect(!genericCzechHelp.contains("Výchozí jízdní řád zdroje"))
+    #expect(!genericCzechHelp.contains("(výchozí: shared)"))
     #expect(versionWithoutSource == "0.10.0")
 }
 
@@ -374,7 +404,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
 
     #expect(try timetableName(in: implicitOutput) == "IDOS shared timetable")
     #expect(try timetableName(in: mockOutput) == "Mock shared timetable")
-    #expect(help.contains("available: idos; default: idos"))
+    #expect(help.contains("Available sources are idos. (default: idos)"))
     #expect(!help.contains("mock"))
     #expect(unknown == "❌ Error: Unknown data source: missing. Available sources: idos.")
 }
@@ -397,10 +427,9 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     #expect(connection["id"] as? String == "mock:connection:1")
     #expect(connection["departureTime"] as? String == "08:00")
     #expect(connection["arrivalTime"] as? String == "08:42")
-    #expect(ordinaryHelp.contains("available: idos; default: idos"))
+    #expect(ordinaryHelp.contains("Available sources are idos. (default: idos)"))
     #expect(!ordinaryHelp.contains("mock"))
-    #expect(help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        .contains("Default timetable for Kaštan Mock is Mock Network (mock)."))
+    #expect(help.contains("(default: mock)"))
 }
 
 @Test func connectionOptionsAreRejectedBeforeAnUnsupportedProviderRequest() async throws {
