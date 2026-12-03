@@ -510,7 +510,8 @@ struct CommandRunner {
             heading: localization.text(.helpPlaceTypes),
             entries: IDOSPlaceType.allCases.map { ($0.rawValue, localization.text($0.helpDescription)) }
         )
-        return [operations, types, "      \(Self.placeTypeOption) only:station"].joined(separator: "\n")
+        let example = placeTypeHelpExample("\(Self.placeTypeOption) only:station", localization: localization, layout: layout)
+        return [operations, types, example].joined(separator: "\n")
     }
 
     private func helpDefaults(

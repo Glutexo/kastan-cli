@@ -202,6 +202,7 @@ func connectionHelpShowsOnlyUsageAndOptionsForConnections(arguments: [String], l
     let defaultLimit = language == "cs" ? "(výchozí: 5)" : "(default: 5)"
     let station = language == "cs" ? "stanice" : "station"
     let municipality = language == "cs" ? "obec" : "municipality"
+    let exampleHeading = language == "cs" ? "Příklad upřesnění typu místa v IDOSu" : "Example of a place type in IDOS"
 
     #expect(usage.contains("\n  kastan connections "))
     #expect(!usage.contains("  kastan departures "))
@@ -214,6 +215,7 @@ func connectionHelpShowsOnlyUsageAndOptionsForConnections(arguments: [String], l
     #expect(help.contains("--line <only|exclude>:<name>"))
     #expect(help.contains("--place-type <only|exclude>:<type>"))
     #expect(help.contains(language == "cs" ? "station — Železniční stanice" : "station — Railway station"))
+    #expect(help.contains("\n    \(exampleHeading)\n      --place-type only:station"))
     #expect(help.contains("\n      --from 'Frýdek-Místek (\(station))'"))
     #expect(help.contains("\n      --to 'Veřovice (\(municipality))'"))
     #expect(help.contains("\n      --via 'Frýdlant n.Ostr. (\(station))'"))
