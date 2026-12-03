@@ -184,7 +184,7 @@ Every library option has a stable English CLI spelling:
 | `--carrier` | `only:<name>` or `exclude:<name>`; repeat it to list multiple carriers. |
 | `--line` | `only:<name>` or `exclude:<name>`; repeat it to list multiple line numbers or names. |
 | `--max-transfers`, `-X` | Non-negative maximum number of transfers, including zero. |
-| `--min-transfer-time`, `-M` | Minimum transfer time in minutes; `-1` selects the timetable standard. |
+| `--min-transfer-time`, `-M` | Minimum transfer time in minutes. Use `-1` to explicitly select the timetable standard. Omit the option to use the IDOS form default, which may be the standard or a fixed number of minutes. |
 | `--max-transfer-time` | Non-negative maximum transfer time in minutes. |
 | `--max-walking-time` | Non-negative walking-transfer limit in minutes. |
 | `--max-city-walking-time` | Separate non-negative walking-transfer limit where Urban Public Transport is available. |
