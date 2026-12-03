@@ -2036,19 +2036,15 @@ private enum OutputFormat: String {
                 | \(localization.text(.line)) | \(localization.text(.from)) | \(localization.text(.departure)) | \(localization.text(.to)) | \(localization.text(.arrival)) |
                 | --- | --- | --- | --- | --- |
                 """
-                let metadata = [
-                    "⏱️ \(localization.text(.duration)): **\(Markdown.escape(connection.duration))**",
-                    output.verbose
-                        ? "🆔 **\(localization.text(.identifier)):** `\(Markdown.escape(connection.id))`"
-                        : nil,
-                ].compactMap(\.self).joined(separator: "\n")
+                let metadata = output.verbose
+                    ? "🆔 **\(localization.text(.identifier)):** `\(Markdown.escape(connection.id))`\n\n"
+                    : ""
+                let heading = item.heading(emphasizeTime: Markdown.bold, escape: Markdown.escape)
 
                 return """
-                ### \(index + 1). \(item.labelPrefix(includeDetails: output.verbose, localization: localization))🕒 \(Markdown.bold(connection.departureTime)) \(Markdown.escape(connection.departureStation)) → \(Markdown.bold(connection.arrivalTime)) \(Markdown.escape(connection.arrivalStation))
+                ### \(index + 1). \(item.labelPrefix(includeDetails: output.verbose, localization: localization))\(heading)
 
-                \(metadata)
-
-                \(tableHeader)
+                \(metadata)\(tableHeader)
                 \(legs)\(renderConnectionDetail(item.detail, localization: localization))
                 """
             }.joined(separator: "\n\n")
@@ -2086,17 +2082,11 @@ private enum OutputFormat: String {
                     let badgePrefix = badges.isEmpty
                         ? ""
                         : "<span class=\"badges\">\(HTML.escape(badges.joined(separator: " · ")))</span> — "
-                    let heading = """
-                    <h2>\(index + 1). \(badgePrefix)🕒 \(HTML.strong(connection.departureTime)) \(HTML.escape(connection.departureStation)) → \(HTML.strong(connection.arrivalTime)) \(HTML.escape(connection.arrivalStation))</h2>
-                    """
-                    let details = [
-                        connection.duration.isEmpty
-                            ? nil
-                            : "<p>⏱️ <strong>\(HTML.escape(localization.text(.duration))):</strong> \(HTML.escape(connection.duration))</p>",
-                        output.verbose
-                            ? "<p>🆔 <strong>\(HTML.escape(localization.text(.identifier))):</strong> \(HTML.code(connection.id))</p>"
-                            : nil,
-                    ].compactMap(\.self).joined(separator: "\n")
+                    let summary = item.heading(emphasizeTime: HTML.strong, escape: HTML.escape)
+                    let heading = "<h2>\(index + 1). \(badgePrefix)\(summary)</h2>"
+                    let details = output.verbose
+                        ? "<p>🆔 <strong>\(HTML.escape(localization.text(.identifier))):</strong> \(HTML.code(connection.id))</p>\n"
+                        : ""
                     let rows = connection.legs.map { leg in
                         if output.verbose {
                             return [
@@ -2138,7 +2128,7 @@ private enum OutputFormat: String {
                             localization.text(.arrival),
                         ]
                     let connectionDetail = renderConnectionDetail(item.detail, localization: localization)
-                    return "<section>\n\(heading)\n\(details)\n\(HTML.table(headers: headers, rows: rows))\(connectionDetail)\n</section>"
+                    return "<section>\n\(heading)\n\(details)\(HTML.table(headers: headers, rows: rows))\(connectionDetail)\n</section>"
                 }.joined(separator: "\n")
             }
 
@@ -3054,32 +3044,24 @@ private struct ConnectionOutput: Encodable {
         return labels.isEmpty ? "" : "\(labels.joined(separator: " · ")) — "
     }
 
-    func summaryLine(number: Int, includeDetails: Bool, localization: Localization) -> String {
-        let prefix = labelPrefix(includeDetails: includeDetails, localization: localization)
-        let summary = localizedSummaryLine(
-            number: number,
-            includeDetails: includeDetails,
-            localization: localization
-        )
-        guard !prefix.isEmpty else {
-            return summary
+    func heading(emphasizeTime: (String) -> String, escape: (String) -> String) -> String {
+        var departure = emphasizeTime(connection.departureTime)
+        var arrival = emphasizeTime(connection.arrivalTime)
+
+        // Match the desktop app: keep the route if the leg rows don't already show both endpoints.
+        if connection.legs.first?.fromStation != connection.departureStation ||
+            connection.legs.last?.toStation != connection.arrivalStation {
+            departure += " \(escape(connection.departureStation))"
+            arrival += " \(escape(connection.arrivalStation))"
         }
 
-        let numberPrefix = "\(number). "
-        return "\(numberPrefix)\(prefix)\(summary.dropFirst(numberPrefix.count))"
+        let duration = connection.duration.isEmpty ? "" : " (\(escape(connection.duration)))"
+        return "🕒 \(departure) → \(arrival)\(duration)"
     }
 
-    /// Recreates the library summary with localized labels and a semantic marker on every information row.
-    private func localizedSummaryLine(
-        number: Int,
-        includeDetails: Bool,
-        localization: Localization
-    ) -> String {
-        var result = "\(number). 🕒 \(Terminal.bold(connection.departureTime)) \(connection.departureStation) → \(Terminal.bold(connection.arrivalTime)) \(connection.arrivalStation)"
-
-        if !connection.duration.isEmpty {
-            result += " (\(connection.duration))"
-        }
+    func summaryLine(number: Int, includeDetails: Bool, localization: Localization) -> String {
+        let prefix = labelPrefix(includeDetails: includeDetails, localization: localization)
+        var result = "\(number). \(prefix)\(heading(emphasizeTime: Terminal.bold, escape: { $0 }))"
 
         if includeDetails {
             result += "\n   🆔 \(localization.text(.identifier)): \(connection.id)"

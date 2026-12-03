@@ -922,8 +922,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     )
 
     #expect(output.contains("🧭 Connections Praha → Brno (Trains)"))
-    #expect(output.contains("1. 🕒"))
-    #expect(output.contains("\u{001B}[1m12:04\u{001B}[0m Praha hl.n. → \u{001B}[1m15:44\u{001B}[0m Brno hl.n."))
+    #expect(output.contains("1. 🕒 \u{001B}[1m12:04\u{001B}[0m → \u{001B}[1m15:44\u{001B}[0m (3 hod 40 min)\n"))
     #expect(output.contains("🚆"))
     #expect(output.contains("R9"))
     #expect(!output.contains("ID: 396829589"))
@@ -1078,6 +1077,29 @@ func connectionBadgesAppearOnlyInVerboseOutput(format: String) async {
         #expect(verbose.contains(label))
     }
     #expect(concise.contains("🕒"))
+}
+
+@Test(arguments: ["text", "markdown", "html"])
+func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String) async {
+    let withLegs = connectionResult(id: "1", duration: "4 h", legNames: ["R 1", "R 2"])
+    var differentDeparture = withLegs
+    differentDeparture.id = "2"
+    differentDeparture.legs[0].fromStation = "Praha-Libeň"
+    var differentArrival = withLegs
+    differentArrival.id = "3"
+    differentArrival.legs[1].toStation = "Brno-Židenice"
+    let withoutLegs = connectionResult(id: "4", duration: "", legNames: [])
+    let runner = englishCommandRunner(client: MockIDOSClient(connectionResults: [
+        withLegs, differentDeparture, differentArrival, withoutLegs,
+    ]))
+
+    let output = await runner.output(for: ["connections", "Praha", "Brno", "-T", "vlaky", "-l", "4", "-o", format])
+    let headings = output.split(separator: "\n").filter { $0.contains("🕒") }
+
+    #expect(headings.map { $0.contains("Praha hl.n.") && $0.contains("Brno hl.n.") } == [false, true, true, true])
+    #expect(headings.map { $0.contains("(4 h)") } == [true, true, true, false])
+    #expect(headings.allSatisfy { !$0.contains("()") })
+    #expect(output.contains("Pardubice hl.n."))
 }
 
 @Test func connectionCommandPassesLimitToIDOSRequest() async {
@@ -1286,8 +1308,8 @@ func connectionBadgesAppearOnlyInVerboseOutput(format: String) async {
     )
 
     #expect(output.contains("## 🧭 Connections"))
-    #expect(output.contains("### 1. 🕒 **12:04** Praha hl.n. → **15:44** Brno hl.n."))
-    #expect(output.contains("⏱️ Duration: **3 hod 40 min**"))
+    #expect(output.contains("### 1. 🕒 **12:04** → **15:44** (3 hod 40 min)\n"))
+    #expect(!output.contains("⏱️ Duration:"))
     #expect(output.contains("| Line | From | Departure | To | Arrival |"))
     #expect(output.contains("| 🚆 <span style=\"color: #008000\">R9 (R 981 Vysočina)</span> | Praha hl.n. | **12:04** | Brno hl.n. | **15:44** |"))
     #expect(output.contains(#"🚆 <span style="color: #008000">R9 (R 981 Vysočina)</span>"#))
@@ -1320,6 +1342,8 @@ func connectionBadgesAppearOnlyInVerboseOutput(format: String) async {
     #expect(output.contains("<html lang=\"cs\">"))
     #expect(output.contains("<h1>🧭 Spojení</h1>"))
     #expect(output.contains("➡️  Přímý · ⚡ Nejrychlejší"))
+    #expect(output.contains("🕒 <strong>12:04</strong> → <strong>15:44</strong> (3 hod 40 min)</h2>"))
+    #expect(!output.contains("⏱️ <strong>Doba jízdy:"))
     #expect(output.contains("<span style=\"color: #008000\">R9 (R 981 Vysočina)</span>"))
     #expect(output.contains("<th scope=\"col\">ID spoje</th>"))
     #expect(output.contains("<code>vlaky:0-74552-18.06.2026 12:04:00</code>"))

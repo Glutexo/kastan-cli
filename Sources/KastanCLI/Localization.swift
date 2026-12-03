@@ -183,7 +183,6 @@ enum LocalizationKey: String, CaseIterable {
     case from = "label.from"
     case to = "label.to"
     case via = "label.via"
-    case duration = "label.duration"
     case line = "label.line"
     case hour = "label.hour"
     case minutes = "label.minutes"

@@ -117,7 +117,6 @@
 "label.from" = "Odkud";
 "label.to" = "Kam";
 "label.via" = "Přes";
-"label.duration" = "Doba jízdy";
 "label.line" = "Linka";
 "label.hour" = "Hodina";
 "label.minutes" = "Minuty";
