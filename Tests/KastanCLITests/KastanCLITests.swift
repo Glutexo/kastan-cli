@@ -908,13 +908,6 @@ func connectionCommandRendersDetailsInHumanReadableFormats(format: String) async
     }
 }
 
-@Test(arguments: [["-o", "ics"], ["--add-to-calendar"]])
-func connectionCommandRejectsDetailsWithCalendarExport(export: [String]) async {
-    let runner = englishCommandRunner(client: MockIDOSClient())
-    let output = await runner.output(for: ["connections", "Praha", "Brno", "--details"] + export)
-    #expect(output.contains("Conflicting options: --details and"))
-}
-
 @Test func connectionCommandRejectsUnsupportedDetailSource() async {
     let runner = CommandRunner(dataSourceRegistry: .builtIn)
     let output = await runner.output(for: ["connections", "Praha", "Brno", "--details", "--source", "mock", "--language", "en"])
@@ -1367,17 +1360,6 @@ func connectionCommandRejectsDetailsWithCalendarExport(export: [String]) async {
     #expect((json["connection"] as? [String: Any])?["id"] as? String == "396829589")
 }
 
-@Test func connectionCommandRejectsCalendarImportWithICSOutput() async {
-    let output = await englishCommandRunner(client: MockIDOSClient()).output(
-        for: [
-            "connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky",
-            "--add-to-calendar", "--format", "ics",
-        ]
-    )
-
-    #expect(output.contains("Conflicting options: --add-to-calendar and --format ics"))
-}
-
 @Test func connectionCommandPrintsJSONWithVia() async throws {
     let output = await englishCommandRunner(client: MockIDOSClient(expectedVia: ["Pardubice"])).output(
         for: [
@@ -1416,14 +1398,6 @@ func connectionCommandRejectsDetailsWithCalendarExport(export: [String]) async {
 
     #expect(output.contains("🧭 Connections Praha → Brno (Trains)"))
     #expect(output.contains("R9"))
-}
-
-@Test func connectionCommandRejectsConflictingTimeModes() async {
-    let output = await englishCommandRunner(client: MockIDOSClient()).output(
-        for: ["connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky", "--time", "15:00", "--arrival", "--departure"]
-    )
-
-    #expect(output.contains("❌ Error: Conflicting options: --arrival and --departure. Use only one."))
 }
 
 @Test func connectionCommandRejectsUnknownOptions() async {
@@ -1531,36 +1505,6 @@ func connectionCommandRejectsDetailsWithCalendarExport(export: [String]) async {
     #expect(output.contains("❌ Error: Invalid --transport-mode: prefer:train."))
     #expect(output.contains("only:highest-quality-train"))
     #expect(output.contains("exclude:city-trolleybus"))
-}
-
-@Test func connectionCommandRejectsMutuallyExclusiveTransportModeOperations() async {
-    let output = await englishCommandRunner(client: MockIDOSClient()).output(
-        for: [
-            "connections", "Praha", "Brno",
-            "--transport-mode", "only:regional-train",
-            "--transport-mode", "exclude:city-trolleybus",
-        ]
-    )
-
-    #expect(
-        output
-            == "❌ Error: Conflicting options: --transport-mode only and --transport-mode exclude. Use only one."
-    )
-}
-
-@Test(arguments: ["--carrier", "--line"], [
-    ["only:First", "exclude:Second"],
-    ["exclude:First", "only:Second"],
-])
-func connectionCommandRejectsMutuallyExclusiveNameFilterOperations(option: String, values: [String]) async {
-    let arguments = ["connections", "Praha", "Brno"] + values.flatMap { [option, $0] }
-    let runner = englishCommandRunner(client: MockIDOSClient())
-    guard case .failure(let output) = await runner.run(arguments) else {
-        Issue.record("Expected an error for conflicting \(option) operations")
-        return
-    }
-
-    #expect(output == "❌ Error: Conflicting options: \(option) only and \(option) exclude. Use only one.")
 }
 
 @Test func connectionCommandRejectsInvalidBedOrCouchettePreference() async {
@@ -1925,21 +1869,6 @@ func connectionCommandRejectsMutuallyExclusiveNameFilterOperations(option: Strin
     #expect(output.contains("\u{001B}[1m16:03\u{001B}[0m"))
 }
 
-@Test(arguments: [
-    ["-a", "-p"], ["-p", "-a"], ["-ap"],
-    ["--arrival", "--departure"], ["--arrival", "-p"], ["-a", "--departure"],
-])
-func departuresCommandRejectsConflictingTimeModes(flags: [String]) async {
-    let arguments = ["departures", "Ostrava,Hrabůvka,Benzina", "-T", "odis"] + flags
-    let runner = englishCommandRunner(client: MockIDOSClient())
-    guard case .failure(let output) = await runner.run(arguments) else {
-        Issue.record("Expected an error for conflicting time modes \(flags)")
-        return
-    }
-
-    #expect(output == "❌ Error: Conflicting options: --arrival and --departure. Use only one.")
-}
-
 @Test func rootCommandWithOnePlacePrintsDepartures() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(
         for: ["Ostrava,Hrabůvka,Benzina", "--timetable", "odis", "--time", "16:00", "--limit", "1"]
@@ -2290,6 +2219,107 @@ func departuresCommandRejectsConflictingTimeModes(flags: [String]) async {
     )
 
     #expect(output.contains("❌ Error: Stop aliases use conflicting timetables: ODIS and Trains."))
+}
+
+private let connectionInvocations = [
+    ["connections", "Praha", "Brno", "-T", "vlaky"],
+    ["Praha", "Brno", "-T", "vlaky"],
+    ["Praha→Brno", "-T", "vlaky"],
+    ["-f", "Praha", "-t", "Brno", "-T", "vlaky"],
+]
+
+private let connectionAndDepartureInvocations = connectionInvocations + [
+    ["departures", "Praha", "-T", "pid"],
+    ["Praha", "-T", "pid"],
+]
+
+@Test(arguments: connectionAndDepartureInvocations, [
+    ["--arrival", "--departure"], ["--departure", "--arrival"],
+    ["--arrival", "-p"], ["-p", "--arrival"],
+    ["-a", "--departure"], ["--departure", "-a"],
+    ["-a", "-p"], ["-p", "-a"], ["-ap"], ["-pa"],
+])
+func journeyCommandsRejectConflictingTimeModes(invocation: [String], flags: [String]) async {
+    await expectOptionConflict(invocation + flags, "--arrival and --departure")
+}
+
+@Test(arguments: connectionInvocations, ["--add-to-calendar", "-c"])
+func connectionInvocationsRejectDetailsWithCalendarImport(invocation: [String], calendarFlag: String) async {
+    for flags in [["--details", calendarFlag], [calendarFlag, "--details"]] {
+        await expectOptionConflict(invocation + flags, "--details and --add-to-calendar")
+    }
+}
+
+@Test(arguments: connectionInvocations, ["ics", "ical", "calendar"])
+func connectionInvocationsRejectCalendarOutputWithDetailsOrImport(invocation: [String], format: String) async {
+    let formatOptions = [["--format", format], ["-o", format], ["--format=\(format)"], ["-o=\(format)"]]
+    let conflictingFlags = [
+        ("--details", "--details"),
+        ("--add-to-calendar", "--add-to-calendar"),
+        ("-c", "--add-to-calendar"),
+    ]
+    for formatOption in formatOptions {
+        for (flag, name) in conflictingFlags {
+            let conflict = "\(name) and --format ics"
+            await expectOptionConflict(invocation + [flag] + formatOption, conflict)
+            await expectOptionConflict(invocation + formatOption + [flag], conflict)
+        }
+    }
+    await expectOptionConflict(invocation + ["-co", format], "--add-to-calendar and --format ics")
+}
+
+@Test(arguments: connectionInvocations)
+func connectionInvocationsRejectDetailsWithBothCalendarModes(invocation: [String]) async {
+    await expectOptionConflict(
+        invocation + ["--details", "--add-to-calendar", "--format", "ics"],
+        "--details and --format ics"
+    )
+}
+
+private struct ConflictingFilterOperations: Sendable {
+    let option: String
+    let only: String
+    let exclude: String
+}
+
+@Test(arguments: connectionInvocations, [
+    ConflictingFilterOperations(option: "--transport-mode", only: "regional-train", exclude: "city-trolleybus"),
+    ConflictingFilterOperations(option: "--carrier", only: "RegioJet", exclude: "LEO Express"),
+    ConflictingFilterOperations(option: "--line", only: "R19", exclude: "Ex3"),
+])
+private func connectionInvocationsRejectConflictingFilterOperations(
+    invocation: [String], filter: ConflictingFilterOperations
+) async {
+    let onlyValue = "only:\(filter.only)"
+    let excludeValue = "exclude:\(filter.exclude)"
+    let onlyOptions = [[filter.option, onlyValue], ["\(filter.option)=\(onlyValue)"]]
+    let excludeOptions = [[filter.option, excludeValue], ["\(filter.option)=\(excludeValue)"]]
+    let conflict = "\(filter.option) only and \(filter.option) exclude"
+    for only in onlyOptions {
+        for exclude in excludeOptions {
+            await expectOptionConflict(invocation + only + exclude, conflict)
+            await expectOptionConflict(invocation + exclude + only, conflict)
+        }
+    }
+}
+
+private func expectOptionConflict(
+    _ arguments: [String], _ conflictingOptions: String, sourceLocation: SourceLocation = #_sourceLocation
+) async {
+    let runner = englishCommandRunner(
+        client: MockIDOSClient(),
+        aliasFile: temporaryAliasFile(),
+        calendarImporter: MockCalendarImporter(path: "/tmp/kastan-test.ics")
+    )
+    guard case .failure(let output) = await runner.run(arguments) else {
+        Issue.record("Expected an option conflict for \(arguments)", sourceLocation: sourceLocation)
+        return
+    }
+    #expect(
+        output == "❌ Error: Conflicting options: \(conflictingOptions). Use only one.",
+        "Arguments: \(arguments)",
+        sourceLocation: sourceLocation
+    )
 }
 
 private func englishCommandRunner(
