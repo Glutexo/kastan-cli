@@ -1542,6 +1542,21 @@ func connectionCommandRejectsDetailsWithCalendarExport(export: [String]) async {
     )
 }
 
+@Test(arguments: ["--carrier", "--line"], [
+    ["only:First", "exclude:Second"],
+    ["exclude:First", "only:Second"],
+])
+func connectionCommandRejectsMutuallyExclusiveNameFilterOperations(option: String, values: [String]) async {
+    let arguments = ["connections", "Praha", "Brno"] + values.flatMap { [option, $0] }
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    guard case .failure(let output) = await runner.run(arguments) else {
+        Issue.record("Expected an error for conflicting \(option) operations")
+        return
+    }
+
+    #expect(output == "❌ Error: Conflicting options: \(option) only and \(option) exclude. Use only one.")
+}
+
 @Test func connectionCommandRejectsInvalidBedOrCouchettePreference() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(
         for: ["connections", "Praha", "Brno", "--bed-or-couchette-preference", "sometimes"]
@@ -1902,6 +1917,21 @@ func connectionCommandRejectsDetailsWithCalendarExport(export: [String]) async {
 
     #expect(output.contains("🚏 Departures Ostrava,Hrabůvka,Benzina (ODIS)"))
     #expect(output.contains("\u{001B}[1m16:03\u{001B}[0m"))
+}
+
+@Test(arguments: [
+    ["-a", "-p"], ["-p", "-a"], ["-ap"],
+    ["--arrival", "--departure"], ["--arrival", "-p"], ["-a", "--departure"],
+])
+func departuresCommandRejectsConflictingTimeModes(flags: [String]) async {
+    let arguments = ["departures", "Ostrava,Hrabůvka,Benzina", "-T", "odis"] + flags
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    guard case .failure(let output) = await runner.run(arguments) else {
+        Issue.record("Expected an error for conflicting time modes \(flags)")
+        return
+    }
+
+    #expect(output == "❌ Error: Conflicting options: --arrival and --departure. Use only one.")
 }
 
 @Test func rootCommandWithOnePlacePrintsDepartures() async {
