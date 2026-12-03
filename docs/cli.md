@@ -430,6 +430,7 @@ descriptions are displayed as supplied by IDOS.
 Store personal station aliases together with their timetable:
 
 ```sh
+swift run kastan-cli aliases add frydek --station 'Frýdek-Místek (stanice)' --timetable vlaky
 swift run kastan-cli aliases add home --station "Frýdek,Na Veselé" --timetable odis
 swift run kastan-cli aliases add work --station "Ostrava,Hrabůvka,Benzina" --timetable odis
 swift run kastan-cli aliases list
@@ -445,6 +446,7 @@ swift run kastan-cli connections home→work --time 16:00
 swift run kastan-cli departures --station work --time 16:00
 ```
 
+When you qualify a place with its type, Kaštan saves the exact station selection for `connections` and `departures`.
 When all aliases use the same timetable, Kaštan selects it automatically. An explicit `--timetable` must match
 every used alias. Each persisted alias remains bound to its data source and stable timetable identifier; Kaštan
 refreshes its display name from the active catalog and refuses to send an alias to another source. The default

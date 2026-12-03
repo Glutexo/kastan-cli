@@ -555,7 +555,7 @@ struct CommandRunner {
             var timetableHelp: [String] = []
             let showsIDOSExamples = includesSelectedDataSource ? dataSource.descriptor.id == .idos
                 : dataSourceRegistry.descriptors.contains { $0.id == .idos }
-            if showsIDOSExamples, command == .connections || command == .departures {
+            if showsIDOSExamples, command == .connections || command == .departures || command == .aliases {
                 additions.merge(placeTypeHelpExamples(localization: localization, layout: layout)) { _, example in example }
             }
             if command == .connections {
@@ -893,7 +893,7 @@ struct CommandRunner {
         let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? Self.defaultConnectionLimit
         let isArrival = try options.isArrivalTimeMode()
 
-        let aliasDatabase = try aliasFile.load()
+        let aliasDatabase = try aliasFile.loadWithSelections()
 
         let endpoints = try connectionEndpoints(
             from: options.value(for: "--from", short: "-f"),
@@ -1044,7 +1044,7 @@ struct CommandRunner {
         let format = try options.outputFormat(for: "departures")
         let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? Self.defaultDepartureLimit
         let isArrival = try options.isArrivalTimeMode()
-        let aliasDatabase = try aliasFile.load()
+        let aliasDatabase = try aliasFile.loadWithSelections()
 
         guard let station = departureStation(in: options), !station.isEmpty else {
             throw CommandError.usage(.usageDepartures)
@@ -1092,7 +1092,7 @@ struct CommandRunner {
             allowedValueOptions: Self.stationTimetableValueOptions
         )
         let format = try options.outputFormat(for: "station-timetables")
-        let aliasDatabase = try aliasFile.load()
+        let aliasDatabase = try aliasFile.loadWithSelections()
         guard let line = options.value(for: "--line", short: "-L")?
             .trimmingCharacters(in: .whitespacesAndNewlines),
             !line.isEmpty,
@@ -1203,7 +1203,7 @@ struct CommandRunner {
             let format = try options.outputFormat(for: "aliases")
             return try format.renderStopAliases(
                 StopAliasesOutput(
-                    aliases: aliasFile.load().aliases,
+                    aliases: aliasFile.loadWithSelections().aliases,
                     path: aliasFile.fileURL.path
                 ),
                 localization: localization
@@ -1224,12 +1224,12 @@ struct CommandRunner {
             }
 
             let timetable = try dataSource.resolveTimetable(timetableValue)
-            try await rejectAmbiguousPlace(station, argument: .aliasStation, timetable: timetable)
-            var database = try aliasFile.load()
+            let selection = try await placeSelection(for: ResolvedPlace(station: station), argument: .station, timetable: timetable)
+            var database = try aliasFile.loadWithSelections()
             let action = database.alias(named: name) == nil ? "added" : "updated"
-            let alias = StopAlias(name: name, station: station, timetable: timetable)
-            try database.upsert(alias)
-            try aliasFile.save(database)
+            let alias = StopAlias(name: name, station: selection?.text ?? station, timetable: timetable)
+            try database.upsert(alias, stationSelection: selection)
+            try aliasFile.saveWithSelections(database)
 
             return try format.renderStopAliasMutation(
                 StopAliasMutationOutput(
@@ -1248,9 +1248,9 @@ struct CommandRunner {
                 throw CommandError.usage(.usageAliasesRemove)
             }
 
-            var database = try aliasFile.load()
+            var database = try aliasFile.loadWithSelections()
             let alias = try database.remove(name: name)
-            try aliasFile.save(database)
+            try aliasFile.saveWithSelections(database)
 
             return try format.renderStopAliasMutation(
                 StopAliasMutationOutput(
@@ -1274,27 +1274,26 @@ struct CommandRunner {
         }
     }
 
-    private func resolvePlace(_ value: String, in database: StopAliasDatabase) -> ResolvedPlace {
+    private func resolvePlace(_ value: String, in database: CLIStopAliasDatabase) -> ResolvedPlace {
         guard let alias = database.alias(named: value) else {
-            return ResolvedPlace(station: value, alias: nil)
+            return ResolvedPlace(station: value)
         }
 
-        return ResolvedPlace(station: alias.station, alias: alias)
+        return ResolvedPlace(station: alias.station, alias: alias, stationSelection: database.stationSelection(for: alias))
     }
 
     private func placeSelection(
         for place: ResolvedPlace, argument: PlaceArgument, timetable: TransitTimetable
     ) async throws -> TransitPlaceSelection? {
+        if let selection = place.stationSelection {
+            return try checkedPlaceSelection(selection, argument: argument, timetable: timetable)
+        }
         guard place.alias == nil else { return nil }
         if place.station.contains(CLIPlaceSelection.marker) {
-            guard let selection = CLIPlaceSelection.parse(place.station),
-                  let identifier = selection.timetableIdentifier else {
+            guard let selection = CLIPlaceSelection.parse(place.station) else {
                 throw CommandError.invalidPlaceSelection(argument.flag)
             }
-            guard selection.dataSourceID == timetable.dataSourceID, identifier == timetable.identifier else {
-                throw CommandError.placeSelectionContext(argument.flag, selection.dataSourceID.rawValue, identifier)
-            }
-            return selection
+            return try checkedPlaceSelection(selection, argument: argument, timetable: timetable)
         }
 
         let matches = try await matchingPlaces(place.station, argument: argument, timetable: timetable)
@@ -1317,13 +1316,16 @@ struct CommandRunner {
         return nil
     }
 
-    private func rejectAmbiguousPlace(
-        _ value: String,
-        argument: PlaceArgument,
-        timetable: TransitTimetable
-    ) async throws {
-        let matches = try await matchingPlaces(value, argument: argument, timetable: timetable)
-        try requireUnambiguousPlace(value, argument: argument, timetable: timetable, matches: matches)
+    private func checkedPlaceSelection(
+        _ selection: TransitPlaceSelection, argument: PlaceArgument, timetable: TransitTimetable
+    ) throws -> TransitPlaceSelection {
+        guard let identifier = selection.timetableIdentifier else {
+            throw CommandError.invalidPlaceSelection(argument.flag)
+        }
+        guard selection.dataSourceID == timetable.dataSourceID, identifier == timetable.identifier else {
+            throw CommandError.placeSelectionContext(argument.flag, selection.dataSourceID.rawValue, identifier)
+        }
+        return selection
     }
 
     private func matchingPlaces(
@@ -3139,21 +3141,22 @@ private struct StopAliasPathOutput: Codable {
 private struct ResolvedPlace {
     var station: String
     var alias: StopAlias?
+    var stationSelection: TransitPlaceSelection?
 }
 
 private enum PlaceArgument {
-    case from, to, via, station, aliasStation
+    case from, to, via, station
 
     var flag: String {
         switch self {
         case .from: "--from"
         case .to: "--to"
         case .via: "--via"
-        case .station, .aliasStation: "--station"
+        case .station: "--station"
         }
     }
 
-    var stationOnly: Bool { self == .station || self == .aliasStation }
+    var stationOnly: Bool { self == .station }
 }
 
 /// Keeps the provider's exact place identity alongside the label in a reusable CLI value.
@@ -3223,7 +3226,7 @@ private struct PlaceAmbiguity {
 
     private func copyableValue(for candidate: TransitSuggestion, localization: Localization) -> String? {
         let text = candidate.selectedText ?? candidate.text
-        if argument != .aliasStation, let exact = CLIPlaceSelection.value(for: candidate, timetable: timetable) {
+        if let exact = CLIPlaceSelection.value(for: candidate, timetable: timetable) {
             if normalizedSuggestionText(text) == normalizedSuggestionText(input),
                let kind = IDOSPlaceType(suggestion: candidate),
                candidates.filter({ IDOSPlaceType(suggestion: $0) == kind }).count == 1 {

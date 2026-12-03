@@ -245,6 +245,15 @@ func departureHelpShowsTheStationTypeExample(language: String, width: Int) async
     #expect(help.contains("--from 'Frýdek-Místek (\(station))'"))
 }
 
+@Test(arguments: ["cs", "en"])
+func aliasAddHelpShowsTheStationTypeExample(language: String) async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let help = await runner.output(for: ["aliases", "add", "--help", "--language", language])
+    let station = language == "cs" ? "stanice" : "station"
+
+    #expect(help.contains("\n      --station 'Frýdek-Místek (\(station))'"))
+}
+
 @Test(arguments: [
     ["connections", "--help", "--timetable", "pid"],
     ["-h", "connections", "-T=pid"],
@@ -2346,7 +2355,42 @@ func connectionCommandAcceptsNaturalStationQualifiers(suffix: String) async {
     #expect(output.contains("❌ Error: Ambiguous station name: sí pe (Prague + PID)."))
     #expect(output.contains("1. Sídliště Petrovice - stop (Praha)"))
     #expect(output.contains("2. Sídliště Petřiny - stop (Praha)"))
-    #expect(output.contains("--station 'Sídliště Petrovice'"))
+    #expect(output.contains("--station 'Sídliště Petrovice @place:idos/pid/301003%1F6362'"))
+}
+
+@Test func aliasAddPersistsAQualifiedStationForLaterSearches() async throws {
+    let name = "Frýdek-Místek"
+    let aliasFile = temporaryAliasFile()
+    let station = TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "station", value: "100003", value2: "9802")
+    let stop = TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "stop", value: "301003", value2: "987")
+    let selection = try #require(TransitPlaceSelection(suggestion: station))
+    let creator = englishCommandRunner(
+        client: MockIDOSClient(stationResultsByPrefix: [name: [stop, station]]), aliasFile: aliasFile
+    )
+    let add = await creator.output(for: ["aliases", "add", "fm", "--station", "\(name) (stanice)", "-T", "vlaky"])
+    #expect(add.contains("🌰 Alias added: fm → \(name) (Trains)"))
+
+    // Older readers still see a usable station name and timetable.
+    let alias = try #require(try aliasFile.load().alias(named: "fm"))
+    #expect(alias.station == name)
+    #expect(alias.timetable.identifier == "vlaky")
+
+    let client = MockIDOSClient(
+        expectedFrom: name, expectedFromSelection: selection,
+        expectedDepartureTimetable: "vlaky", expectedStation: name, expectedStationSelection: selection
+    )
+    let reader = englishCommandRunner(client: client, aliasFile: aliasFile)
+    let departures = await reader.output(for: ["departures", "--station", "FM"])
+    let connections = await reader.output(for: ["connections", "--from", "fm", "--to", "Brno"])
+    #expect(departures.contains("🚏 Departures \(name)"))
+    #expect(connections.contains("🧭 Connections \(name) → Brno"))
+
+    let update = await creator.output(for: ["aliases", "add", "FM", "--station", "Praha", "-T", "vlaky"])
+    #expect(update.contains("🌰 Alias updated: FM → Praha (Trains)"))
+    let updated = try aliasFile.loadWithSelections()
+    let updatedAlias = try #require(updated.alias(named: "fm"))
+    #expect(updatedAlias.station == "Praha")
+    #expect(updated.stationSelection(for: updatedAlias) == nil)
 }
 
 @Test func aliasesCommandPrintsDatabasePath() async {
