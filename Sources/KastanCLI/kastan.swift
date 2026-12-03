@@ -60,33 +60,6 @@ extension TransitConnectionOption {
     var connectionCommandTakesValue: Bool {
         self != .onlyDirect
     }
-
-    var connectionCommandHelp: String {
-        let names = connectionCommandNames.sorted().joined(separator: ", ")
-        let operations = TransitConnectionFilterOperation.allCases.map(\.rawValue).joined(separator: "|")
-        let value = switch self {
-        case .onlyDirect:
-            ""
-        case .via:
-            "<place>"
-        case .transportModeFilters:
-            "<\(operations)>:<mode>"
-        case .carrierFilter, .lineFilter:
-            "<\(operations)>:<name>"
-        case .maximumTransfers:
-            "<count>"
-        case .minimumTransferTime, .maximumTransferTime, .maximumWalkingTime, .maximumCityWalkingTime:
-            "<minutes>"
-        case .bedOrCouchettePreference:
-            "<no-limitation|use|do-not-use>"
-        case .walkToNearbyStops, .sameNameWalkingTransfersOnly, .wheelchairAccessibleConnectionsOnly,
-             .lowFloorConnectionsOnly, .preferTrainsOverBuses, .trainConnectionsForWheelchairPassengers,
-             .trainConnectionsForPassengersWithChildren, .connectionsForPassengersWithBicycles,
-             .preferBusyRoutes, .trainsWithoutCompulsoryReservationOnly:
-            "<true|false>"
-        }
-        return value.isEmpty ? names : "\(names) \(value)"
-    }
 }
 
 extension TransitConnectionTransportMode {
@@ -417,6 +390,16 @@ struct CommandRunner {
         HelpLayout(width: max(40, environment["COLUMNS"].flatMap(Int.init) ?? 80))
     }
 
+    private func journeyHelpSections(localization: Localization) -> [String] {
+        let inheritedDefault = localization.text(.helpInheritedFilterDefault)
+        return [
+            localization.text(.helpConnectionOptions, inheritedDefault),
+            localization.text(.helpTransferOptions, inheritedDefault),
+            localization.text(.helpAccessibilityOptions, inheritedDefault),
+            localization.text(.helpTravelOptions, inheritedDefault),
+        ]
+    }
+
     /// Adds the live registry catalog to localized usage text so provider IDs remain discoverable.
     private func help(
         localization: Localization,
@@ -443,18 +426,14 @@ struct CommandRunner {
         } else {
             timetableDescription = localization.text(.helpTimetableBySource)
         }
-        let inheritedDefault = localization.text(.helpInheritedFilterDefault)
         let layout = helpLayout
         let usage = localization.text(.helpUsage).split(separator: "\n").enumerated().map { index, line in
             index == 0 ? String(line) : layout.synopsis(line)
         }.joined(separator: "\n")
-        let optionGroups = [
+        let optionGroups = ([
             localization.text(.helpGeneralOptions, sourceDescription),
             localization.text(.helpSearchOptions, timetableDescription),
-            localization.text(.helpConnectionOptions, inheritedDefault),
-            localization.text(.helpTransferOptions, inheritedDefault),
-            localization.text(.helpAccessibilityOptions, inheritedDefault),
-            localization.text(.helpTravelOptions, inheritedDefault),
+        ] + journeyHelpSections(localization: localization) + [
             localization.text(.helpStationTimetableOptions),
             localization.text(
                 .helpOutputOptions,
@@ -463,7 +442,7 @@ struct CommandRunner {
                 String(Self.defaultConnectionLimit),
                 String(Self.defaultDepartureLimit)
             ),
-        ].map(layout.section)
+        ]).compactMap { layout.section($0) }
 
         let footer = layout.paragraph(localization.text(.helpAliasLocation))
         let filterHint = localization.text(.helpTimetableFiltersHint).split(separator: "\n").enumerated().map { index, line in
@@ -493,26 +472,26 @@ struct CommandRunner {
                 && dataSource.supportsConnectionOption(option, for: timetable)
         }
         let layout = helpLayout
-        var lines = [layout.paragraph(
+        let heading = layout.paragraph(
             localization.text(.helpTimetableFilters, localization.timetableName(timetable), timetable.identifier)
-        )]
-        if filters.isEmpty {
-            lines.append(layout.paragraph(localization.text(.helpNoTimetableFilters), indent: 2))
+        )
+        let modes = TransitConnectionTransportMode.allCases
+            .filter { available.transportModes.contains($0) }
+            .map { "      \($0.connectionCommandValue)" }
+        var additions: [String: String] = [:]
+        if !modes.isEmpty {
+            let modeHeading = layout.paragraph(localization.text(.helpTimetableTransportModes), indent: 4)
+            additions["--transport-mode"] = ([modeHeading] + modes).joined(separator: "\n")
         }
-        for filter in filters {
-            lines.append(layout.paragraph(filter.connectionCommandHelp, indent: 2, continuationIndent: 4))
-            if filter == .transportModeFilters, !available.transportModes.isEmpty {
-                lines.append("    \(localization.text(.helpTimetableTransportModes))")
-                lines += TransitConnectionTransportMode.allCases
-                    .filter { available.transportModes.contains($0) }
-                    .map { "      \($0.connectionCommandValue)" }
-            }
+        let optionNames = Set(filters.flatMap(\.connectionCommandNames))
+        let groups = journeyHelpSections(localization: localization).compactMap {
+            layout.section($0, including: optionNames, additions: additions)
         }
-        if !filters.isEmpty {
-            lines += ["", layout.paragraph(localization.text(.helpTimetableFilterDefaults))]
-        }
-        lines += ["", layout.paragraph(localization.text(.helpAllConnectionOptions))]
-        return lines.joined(separator: "\n")
+        let content = groups.isEmpty
+            ? [layout.paragraph(localization.text(.helpNoTimetableFilters), indent: 2)]
+            : groups
+        let footer = layout.paragraph(localization.text(.helpAllConnectionOptions))
+        return ([heading] + content + [footer]).joined(separator: "\n\n")
     }
 
     /// Removes global language options before command parsing and resolves the invocation's output language.

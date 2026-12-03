@@ -217,7 +217,6 @@ enum LocalizationKey: String, CaseIterable {
     case helpDefaultTimetable = "help.defaultTimetable"
     case helpTimetableBySource = "help.timetableBySource"
     case helpInheritedFilterDefault = "help.inheritedFilterDefault"
-    case helpTimetableFilterDefaults = "help.timetableFilterDefaults"
     case helpGeneralOptions = "help.generalOptions"
     case helpSearchOptions = "help.searchOptions"
     case helpConnectionOptions = "help.connectionOptions"

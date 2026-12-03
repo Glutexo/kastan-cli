@@ -41,19 +41,35 @@ struct HelpLayout {
     }
 
     /// Localized sections contain a heading followed by tab-separated option names and descriptions.
-    func section(_ text: String) -> String {
-        text.split(separator: "\n").map { row in
+    func section(
+        _ text: String,
+        including optionNames: Set<String>? = nil,
+        additions: [String: String] = [:]
+    ) -> String? {
+        let rows = text.split(separator: "\n")
+        guard let heading = rows.first else { return nil }
+        let entries = rows.dropFirst().compactMap { row -> String? in
             let columns = row.split(separator: "\t", maxSplits: 1)
-            guard columns.count == 2 else { return paragraph(String(row)) }
-
-            let option = "  " + columns[0]
-            let description = String(columns[1])
-            let descriptionColumn = 28
-            if option.count + 2 <= descriptionColumn && descriptionColumn + description.count <= width {
-                return option + String(repeating: " ", count: descriptionColumn - option.count) + description
+            guard columns.count == 2 else { return nil }
+            let syntax = String(columns[0])
+            let names = syntax.split { $0 == "," || $0.isWhitespace }.map(String.init)
+            if let optionNames, !names.contains(where: optionNames.contains) {
+                return nil
             }
-            return paragraph(String(columns[0]), indent: 2, continuationIndent: 4) + "\n" +
-                paragraph(description, indent: 4)
-        }.joined(separator: "\n")
+            return ([option(syntax, description: String(columns[1]))] + names.compactMap { additions[$0] })
+                .joined(separator: "\n")
+        }
+        guard !entries.isEmpty else { return nil }
+        return ([paragraph(String(heading))] + entries).joined(separator: "\n")
+    }
+
+    private func option(_ syntax: String, description: String) -> String {
+        let label = "  " + syntax
+        let descriptionColumn = 28
+        if label.count + 2 <= descriptionColumn && descriptionColumn + description.count <= width {
+            return label + String(repeating: " ", count: descriptionColumn - label.count) + description
+        }
+        return paragraph(syntax, indent: 2, continuationIndent: 4) + "\n" +
+            paragraph(description, indent: 4)
     }
 }
