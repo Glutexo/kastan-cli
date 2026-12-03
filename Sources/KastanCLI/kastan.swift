@@ -199,6 +199,7 @@ struct CommandRunner {
 
     private static let timetableOptions: Set<String> = ["--timetable", "-T"]
     private static let formatOptions: Set<String> = ["--format", "-o"]
+    private static let appearanceOptions: Set<String> = ["--no-color", "--no-emoji"]
     private static let limitOptions: Set<String> = ["--limit", "-l"]
     private static let placeTypeOption = "--place-type"
     private static let serviceValueOptions = timetableOptions.union(formatOptions)
@@ -304,17 +305,25 @@ struct CommandRunner {
 
     func run<S: Sequence<String>>(_ arguments: S, executableName: String = "kastan") async -> CommandResult {
         let originalArguments = CommandOptions.normalized(Array(arguments))
+        let usesColor = !originalArguments.contains("--no-color")
+        let hidesEmoji = originalArguments.contains("--no-emoji")
+        var arguments = originalArguments.filter { !Self.appearanceOptions.contains($0) }
         var localization = Localization(
             language: AppLanguage.preferred(
                 languageIdentifiers: preferredLanguageIdentifiers,
                 environment: environment
             ),
-            executableName: executableName
+            executableName: executableName,
+            usesColor: usesColor
         )
-        var arguments = originalArguments
+
+        func present(_ output: String, as format: OutputFormat = .text) -> String {
+            guard hidesEmoji, format != .json, format != .ics else { return output }
+            return removingEmoji(from: output)
+        }
 
         do {
-            let invocation = try localizedInvocation(arguments, executableName: executableName)
+            let invocation = try localizedInvocation(arguments, localization: localization)
             localization = invocation.localization
             arguments = invocation.arguments
 
@@ -331,15 +340,16 @@ struct CommandRunner {
                     if wantsTimetableFilters {
                         throw CommandError.sourceRequired(availableDataSourceIDs)
                     }
-                    return .success(help(
+                    return .success(present(help(
                         localization: localization, command: command, includesSelectedDataSource: false
-                    ))
+                    )))
                 }
                 let activeRunner = CommandRunner(activeDataSource: dataSource, copying: self)
                 if wantsTimetableFilters {
-                    return .success(try await activeRunner.connectionFilterHelp(options, localization: localization))
+                    let output = try await activeRunner.connectionFilterHelp(options, localization: localization)
+                    return .success(present(output))
                 }
-                return .success(activeRunner.help(localization: localization, command: command))
+                return .success(present(activeRunner.help(localization: localization, command: command)))
             }
 
             if arguments.contains("--version") {
@@ -350,17 +360,18 @@ struct CommandRunner {
                 throw CommandError.sourceRequired(availableDataSourceIDs)
             }
             let activeRunner = CommandRunner(activeDataSource: dataSource, copying: self)
-            return .success(try await activeRunner.commandOutput(for: arguments, localization: localization))
+            let output = try await activeRunner.commandOutput(for: arguments, localization: localization)
+            return .success(present(output, as: OutputFormat.requested(in: arguments)))
         } catch {
-            let format = OutputFormat.preferredErrorFormat(in: originalArguments)
+            let format = OutputFormat.requested(in: arguments)
             let message = format.renderError(
                 Self.errorMessage(for: error, localization: localization),
                 localization: localization
             )
             if format == .text, case .unknownCommand(_, let usage)? = error as? CommandError {
-                return .failure("\(message)\n\n\(usage)")
+                return .failure(present("\(message)\n\n\(usage)"))
             }
-            return .failure(message)
+            return .failure(present(message, as: format == .ics ? .text : format))
         }
     }
 
@@ -635,6 +646,7 @@ struct CommandRunner {
         additions["--format"] = layout.valueList(formatValues)
         sections.append(localization.text(.helpOutputOptions))
         var optionNames = Self.formatOptions.union(command?.optionNames ?? [])
+            .union(Self.appearanceOptions)
             .union(["--help", "--version", "--language", "--source"])
         if !showsIDOSExamples {
             optionNames.remove(Self.placeTypeOption)
@@ -709,7 +721,7 @@ struct CommandRunner {
     /// Removes global language options before command parsing and resolves the invocation's output language.
     private func localizedInvocation(
         _ arguments: [String],
-        executableName: String
+        localization: Localization
     ) throws -> (arguments: [String], localization: Localization) {
         var remaining: [String] = []
         var requestedLanguage: AppLanguage?
@@ -753,11 +765,7 @@ struct CommandRunner {
             index += 1
         }
 
-        let language = requestedLanguage ?? AppLanguage.preferred(
-            languageIdentifiers: preferredLanguageIdentifiers,
-            environment: environment
-        )
-        return (remaining, Localization(language: language, executableName: executableName))
+        return (remaining, requestedLanguage.map(localization.selectingLanguage) ?? localization)
     }
 
     /// Translates product and library errors while preserving useful platform-provided error details.
@@ -1823,7 +1831,7 @@ private enum OutputFormat: String {
         }
     }
 
-    static func preferredErrorFormat(in arguments: [String]) -> OutputFormat {
+    static func requested(in arguments: [String]) -> OutputFormat {
         let options = CommandOptions(arguments)
         return (try? resolve(options.value(for: "--format", short: "-o"))) ?? .text
     }
@@ -1844,7 +1852,7 @@ private enum OutputFormat: String {
         case .html:
             return HTML.document(
                 title: label,
-                language: localization.language,
+                localization: localization,
                 body: "<h1>❌ \(HTML.escape(label))</h1>\n<p class=\"error\">\(HTML.text(message))</p>"
             )
         case .json:
@@ -1902,7 +1910,7 @@ private enum OutputFormat: String {
             }
             return HTML.document(
                 title: title,
-                language: localization.language,
+                localization: localization,
                 body: """
                 <h1>🔎 \(HTML.escape(title))</h1>
                 \(HTML.definitionList([(
@@ -1969,7 +1977,7 @@ private enum OutputFormat: String {
             }
             return HTML.document(
                 title: title,
-                language: localization.language,
+                localization: localization,
                 body: """
                 <h1>🚏 \(HTML.escape(title))</h1>
                 \(HTML.definitionList([(
@@ -2022,12 +2030,13 @@ private enum OutputFormat: String {
             let sections = output.items.enumerated().map { index, item in
                 let connection = item.connection
                 let legs = connection.legs.map { leg in
+                    let lineName = Markdown.lineName(leg, usesColor: localization.usesColor)
                     if output.verbose {
                         let serviceID = leg.id.map { "`\(Markdown.escape($0))`" } ?? ""
-                        return "| \(Markdown.lineName(leg)) | \(serviceID) | \(Markdown.escape(leg.fromStation)) | \(Markdown.escape(leg.fromTariffZone ?? "")) | \(Markdown.escape(leg.fromPlatform ?? "")) | \(Markdown.bold(leg.departureTime)) | \(Markdown.escape(leg.toStation)) | \(Markdown.escape(leg.toTariffZone ?? "")) | \(Markdown.escape(leg.toPlatform ?? "")) | \(Markdown.bold(leg.arrivalTime)) | \(Markdown.escape(leg.carrier ?? "")) | \(Markdown.escape(localization.delayStatus(leg.delay) ?? "")) |"
+                        return "| \(lineName) | \(serviceID) | \(Markdown.escape(leg.fromStation)) | \(Markdown.escape(leg.fromTariffZone ?? "")) | \(Markdown.escape(leg.fromPlatform ?? "")) | \(Markdown.bold(leg.departureTime)) | \(Markdown.escape(leg.toStation)) | \(Markdown.escape(leg.toTariffZone ?? "")) | \(Markdown.escape(leg.toPlatform ?? "")) | \(Markdown.bold(leg.arrivalTime)) | \(Markdown.escape(leg.carrier ?? "")) | \(Markdown.escape(localization.delayStatus(leg.delay) ?? "")) |"
                     }
 
-                    return "| \(Markdown.lineName(leg)) | \(Markdown.escape(leg.fromStation)) | \(Markdown.bold(leg.departureTime)) | \(Markdown.escape(leg.toStation)) | \(Markdown.bold(leg.arrivalTime)) |"
+                    return "| \(lineName) | \(Markdown.escape(leg.fromStation)) | \(Markdown.bold(leg.departureTime)) | \(Markdown.escape(leg.toStation)) | \(Markdown.bold(leg.arrivalTime)) |"
                 }.joined(separator: "\n")
                 let tableHeader = output.verbose ? """
                 | \(localization.text(.line)) | \(localization.text(.serviceIdentifier)) | \(localization.text(.from)) | \(localization.text(.fromTariffZone)) | \(localization.text(.fromPlatform)) | \(localization.text(.departure)) | \(localization.text(.to)) | \(localization.text(.toTariffZone)) | \(localization.text(.toPlatform)) | \(localization.text(.arrival)) | \(localization.text(.carrier)) | \(localization.text(.delay)) |
@@ -2090,7 +2099,7 @@ private enum OutputFormat: String {
                     let rows = connection.legs.map { leg in
                         if output.verbose {
                             return [
-                                HTML.lineName(leg),
+                                HTML.lineName(leg, usesColor: localization.usesColor),
                                 leg.id.map(HTML.code) ?? "",
                                 HTML.escape(leg.fromStation),
                                 HTML.escape(leg.fromTariffZone ?? ""),
@@ -2106,7 +2115,7 @@ private enum OutputFormat: String {
                         }
 
                         return [
-                            HTML.lineName(leg),
+                            HTML.lineName(leg, usesColor: localization.usesColor),
                             HTML.escape(leg.fromStation),
                             HTML.strong(leg.departureTime),
                             HTML.escape(leg.toStation),
@@ -2134,7 +2143,7 @@ private enum OutputFormat: String {
 
             return HTML.document(
                 title: title,
-                language: localization.language,
+                localization: localization,
                 body: """
                 <h1>🧭 \(HTML.escape(title))</h1>
                 \(HTML.definitionList(requestDetails))
@@ -2223,9 +2232,12 @@ private enum OutputFormat: String {
             ℹ️ \(localization.text(.information)):
             \(service.serviceInformation.map { "   \($0.displayText)" }.joined(separator: "\n"))
             """
+            let name = localization.usesColor
+                ? service.displayName
+                : Terminal.lineName(service.name, mode: service.transportMode)
 
             return """
-            \(service.displayName) · \(localization.text(.service)) (\(localization.timetableName(service.timetable)))
+            \(name) · \(localization.text(.service)) (\(localization.timetableName(service.timetable)))
                🆔 \(localization.text(.serviceIdentifier)): \(service.id)\(date)
             🛤️ \(localization.text(.route)):
             \(stops)\(information)
@@ -2247,7 +2259,7 @@ private enum OutputFormat: String {
             """
 
             return """
-            ## \(Markdown.serviceName(service)) · \(localization.text(.service))
+            ## \(Markdown.serviceName(service, usesColor: localization.usesColor)) · \(localization.text(.service))
 
             🆔 **\(localization.text(.serviceIdentifier)):** `\(Markdown.escape(service.id))`
             \(date)🗂️ **\(localization.text(.timetable)):** \(Markdown.escape(localization.timetableName(service.timetable)))
@@ -2291,9 +2303,9 @@ private enum OutputFormat: String {
             """
             return HTML.document(
                 title: "\(service.name) · \(localization.text(.service))",
-                language: localization.language,
+                localization: localization,
                 body: """
-                <h1>\(HTML.serviceName(service)) · \(HTML.escape(localization.text(.service)))</h1>
+                <h1>\(HTML.serviceName(service, usesColor: localization.usesColor)) · \(HTML.escape(localization.text(.service)))</h1>
                 \(HTML.definitionList(details))
                 <h2>🛤️ \(HTML.escape(localization.text(.route)))</h2>
                 \(HTML.table(
@@ -2336,7 +2348,7 @@ private enum OutputFormat: String {
             let title = localization.text(.calendarImport)
             return HTML.document(
                 title: title,
-                language: localization.language,
+                localization: localization,
                 body: """
                 <h1>📅 \(HTML.escape(title))</h1>
                 <dl>
@@ -2388,11 +2400,12 @@ private enum OutputFormat: String {
             }
 
             let rows = output.departures.enumerated().map { index, departure in
+                let lineName = Markdown.departureLineName(departure, usesColor: localization.usesColor)
                 if output.verbose {
-                    return "| \(index + 1) | \(Markdown.bold(departure.time)) | \(Markdown.departureLineName(departure)) | \(Markdown.escape(departure.destination)) | \(Markdown.escape(departure.tariffZone ?? "")) | \(Markdown.escape(departure.platform ?? "")) | \(Markdown.escape(departure.via ?? "")) | \(Markdown.escape(departure.carrier ?? "")) | \(Markdown.escape(localization.delayStatus(departure.delay) ?? "")) | `\(Markdown.escape(departure.id))` |"
+                    return "| \(index + 1) | \(Markdown.bold(departure.time)) | \(lineName) | \(Markdown.escape(departure.destination)) | \(Markdown.escape(departure.tariffZone ?? "")) | \(Markdown.escape(departure.platform ?? "")) | \(Markdown.escape(departure.via ?? "")) | \(Markdown.escape(departure.carrier ?? "")) | \(Markdown.escape(localization.delayStatus(departure.delay) ?? "")) | `\(Markdown.escape(departure.id))` |"
                 }
 
-                return "| \(index + 1) | \(Markdown.bold(departure.time)) | \(Markdown.departureLineName(departure)) | \(Markdown.escape(departure.destination)) | \(Markdown.escape(departure.via ?? "")) |"
+                return "| \(index + 1) | \(Markdown.bold(departure.time)) | \(lineName) | \(Markdown.escape(departure.destination)) | \(Markdown.escape(departure.via ?? "")) |"
             }.joined(separator: "\n")
             let tableHeader = output.verbose ? """
             | # | \(localization.text(.time)) | \(localization.text(.line)) | \(localization.text(.destination)) | \(localization.text(.tariffZone)) | \(localization.text(.platform)) | \(localization.text(.via)) | \(localization.text(.carrier)) | \(localization.text(.delay)) | \(localization.text(.identifier)) |
@@ -2421,7 +2434,7 @@ private enum OutputFormat: String {
                         return [
                             HTML.escape(String(index + 1)),
                             HTML.strong(departure.time),
-                            HTML.departureLineName(departure),
+                            HTML.departureLineName(departure, usesColor: localization.usesColor),
                             HTML.escape(departure.destination),
                             HTML.escape(departure.tariffZone ?? ""),
                             HTML.escape(departure.platform ?? ""),
@@ -2435,7 +2448,7 @@ private enum OutputFormat: String {
                     return [
                         HTML.escape(String(index + 1)),
                         HTML.strong(departure.time),
-                        HTML.departureLineName(departure),
+                        HTML.departureLineName(departure, usesColor: localization.usesColor),
                         HTML.escape(departure.destination),
                         HTML.escape(departure.via ?? ""),
                     ]
@@ -2456,7 +2469,7 @@ private enum OutputFormat: String {
             }
             return HTML.document(
                 title: title,
-                language: localization.language,
+                localization: localization,
                 body: """
                 <h1>🚏 \(HTML.escape(title))</h1>
                 \(HTML.definitionList([
@@ -2652,7 +2665,7 @@ private enum OutputFormat: String {
             """
             return HTML.document(
                 title: localization.text(.stationTimetable),
-                language: localization.language,
+                localization: localization,
                 body: """
                 <h1>🗓️ \(HTML.escape(localization.text(.stationTimetable)))</h1>
                 \(HTML.definitionList(details))
@@ -2717,7 +2730,7 @@ private enum OutputFormat: String {
                 .replacingOccurrences(of: "--timetable", with: HTML.code("--timetable"))
             return HTML.document(
                 title: title,
-                language: localization.language,
+                localization: localization,
                 body: """
                 <h1>🗂 \(HTML.escape(title))</h1>
                 \(HTML.table(
@@ -2799,7 +2812,7 @@ private enum OutputFormat: String {
             }
             return HTML.document(
                 title: title,
-                language: localization.language,
+                localization: localization,
                 body: """
                 <h1>🌰 \(HTML.escape(title))</h1>
                 \(content)
@@ -2831,7 +2844,7 @@ private enum OutputFormat: String {
             let title = localization.text(.stopAliasMutation, action.capitalized)
             return HTML.document(
                 title: title,
-                language: localization.language,
+                localization: localization,
                 body: """
                 <h1>🌰 \(HTML.escape(title))</h1>
                 \(HTML.definitionList([
@@ -2866,7 +2879,7 @@ private enum OutputFormat: String {
             let title = localization.text(.aliasDatabase)
             return HTML.document(
                 title: title,
-                language: localization.language,
+                localization: localization,
                 body: "<h1>🌰 \(HTML.escape(title))</h1>\n<p>\(HTML.code(output.path))</p>"
             )
         case .json:
@@ -2911,7 +2924,10 @@ private enum OutputFormat: String {
         includeDetails: Bool,
         localization: Localization
     ) -> String {
-        var result = "\(number). \(Terminal.bold(departure.time)) \(departure.displayLineName) → \(departure.destination)"
+        let name = localization.usesColor
+            ? departure.displayLineName
+            : Terminal.lineName(departure.lineName, mode: departure.transportMode)
+        var result = "\(number). \(Terminal.bold(departure.time)) \(name) → \(departure.destination)"
 
         if includeDetails {
             if let tariffZone = departure.tariffZone, !tariffZone.isEmpty {
@@ -3069,8 +3085,11 @@ private struct ConnectionOutput: Encodable {
 
         if !connection.legs.isEmpty {
             let legSummary = connection.legs.map { leg in
+                let name = localization.usesColor
+                    ? leg.displayName
+                    : Terminal.lineName(leg.name, mode: leg.transportMode)
                 let line = [
-                    leg.transportMode == nil ? "🛣️ \(leg.displayName)" : leg.displayName,
+                    leg.transportMode == nil ? "🛣️ \(name)" : name,
                     stationDisplay(
                         name: leg.fromStation,
                         tariffZone: includeDetails ? leg.fromTariffZone : nil,
@@ -3540,6 +3559,30 @@ private enum Terminal {
 
         return "\(boldCode)\(text)\(resetCode)"
     }
+
+    static func lineName(_ name: String, mode: TransitTransportMode?) -> String {
+        [mode?.emoji, name].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+}
+
+/// Removes whole emoji graphemes and their padding while preserving route arrows and list markers.
+private func removingEmoji(from output: String) -> String {
+    var result = ""
+    var skipSpaces = false
+    for character in output {
+        let scalars = character.unicodeScalars
+        let usesEmojiStyle = scalars.contains { $0.value == 0xFE0F || $0.value == 0x20E3 }
+        let isEmoji = scalars.contains {
+            $0.properties.isEmojiPresentation || (usesEmojiStyle && $0.properties.isEmoji)
+        }
+        if isEmoji {
+            skipSpaces = result.last.map { $0.isWhitespace || $0 == ">" } ?? true
+        } else if character != " " || !skipSpaces {
+            result.append(character)
+            skipSpaces = false
+        }
+    }
+    return result
 }
 
 private enum Markdown {
@@ -3564,28 +3607,28 @@ private enum Markdown {
         return "**\(escape(value))**"
     }
 
-    static func lineName(_ leg: TransitConnectionLeg) -> String {
+    static func lineName(_ leg: TransitConnectionLeg, usesColor: Bool) -> String {
         let name = htmlEscape(leg.name)
         let prefix = leg.transportMode.map { "\($0.emoji) " } ?? "🛣️ "
-        guard let color = leg.color, !color.isEmpty else {
+        guard usesColor, let color = leg.color, !color.isEmpty else {
             return "\(prefix)\(escape(leg.name))"
         }
         return "\(prefix)<span style=\"color: \(htmlEscape(color))\">\(name)</span>"
     }
 
-    static func departureLineName(_ departure: TransitDeparture) -> String {
+    static func departureLineName(_ departure: TransitDeparture, usesColor: Bool) -> String {
         let prefix = departure.transportMode.map { "\($0.emoji) " } ?? ""
         let name = htmlEscape(departure.lineName)
-        guard let color = departure.lineColor, !color.isEmpty else {
+        guard usesColor, let color = departure.lineColor, !color.isEmpty else {
             return "\(prefix)\(escape(departure.lineName))"
         }
         return "\(prefix)<span style=\"color: \(htmlEscape(color))\">\(name)</span>"
     }
 
-    static func serviceName(_ service: TransitServiceDetail) -> String {
+    static func serviceName(_ service: TransitServiceDetail, usesColor: Bool) -> String {
         let prefix = service.transportMode.map { "\($0.emoji) " } ?? ""
         let name = htmlEscape(service.name)
-        guard let color = service.color, !color.isEmpty else {
+        guard usesColor, let color = service.color, !color.isEmpty else {
             return "\(prefix)\(escape(service.name))"
         }
         return "\(prefix)<span style=\"color: \(htmlEscape(color))\">\(name)</span>"
@@ -3615,17 +3658,17 @@ private enum HTML {
         return ([escapingText(note.text)] + links).joined(separator: " · ")
     }
 
-    static func document(title: String, language: AppLanguage, body: String) -> String {
-        """
+    static func document(title: String, localization: Localization, body: String) -> String {
+        let palette = localization.usesColor ? colorStyles : ""
+        return """
         <!doctype html>
-        <html lang="\(language.rawValue)">
+        <html lang="\(localization.language.rawValue)">
         <head>
           <meta charset="utf-8">
           <meta name="viewport" content="width=device-width, initial-scale=1">
           <title>\(escape(title))</title>
           <style>
-            :root { color-scheme: light dark; }
-            body { color: #24292f; background: #ffffff; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 32px auto; max-width: 1040px; padding: 0 20px; }
+            body { font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 32px auto; max-width: 1040px; padding: 0 20px; }
             h1, h2 { line-height: 1.25; margin: 24px 0 12px; }
             h1 { font-size: 1.6em; }
             h2 { font-size: 1.25em; }
@@ -3634,18 +3677,12 @@ private enum HTML {
             dt { font-weight: 600; }
             dd { margin: 0; }
             table { border-collapse: collapse; margin: 12px 0 24px; width: 100%; }
-            th, td { border: 1px solid #d0d7de; padding: 6px 10px; text-align: left; vertical-align: top; }
-            th { background: #f6f8fa; font-weight: 600; }
-            code { background: #f6f8fa; border-radius: 4px; padding: 0.15em 0.35em; overflow-wrap: anywhere; }
-            .error, .warning { border-left: 4px solid #cf222e; padding-left: 12px; }
+            th, td { border: 1px solid; padding: 6px 10px; text-align: left; vertical-align: top; }
+            th { font-weight: 600; }
+            code { border-radius: 4px; padding: 0.15em 0.35em; overflow-wrap: anywhere; }
+            .error, .warning { border-left: 4px solid; padding-left: 12px; }
             .badges { font-weight: 600; }
-            .muted { color: #57606a; }
-            @media (prefers-color-scheme: dark) {
-              body { color: #f0f6fc; background: #0d1117; }
-              th, td { border-color: #30363d; }
-              th, code { background: #161b22; }
-              .muted { color: #8b949e; }
-            }
+        \(palette)
           </style>
         </head>
         <body>
@@ -3654,6 +3691,21 @@ private enum HTML {
         </html>
         """
     }
+
+    private static let colorStyles = """
+        :root { color-scheme: light dark; }
+        body { color: #24292f; background: #ffffff; }
+        th, td { border-color: #d0d7de; }
+        th, code { background: #f6f8fa; }
+        .error, .warning { border-left-color: #cf222e; }
+        .muted { color: #57606a; }
+        @media (prefers-color-scheme: dark) {
+          body { color: #f0f6fc; background: #0d1117; }
+          th, td { border-color: #30363d; }
+          th, code { background: #161b22; }
+          .muted { color: #8b949e; }
+        }
+    """
 
     static func escape(_ value: String) -> String {
         value
@@ -3700,27 +3752,27 @@ private enum HTML {
         return "<dl>\n\(rows)\n</dl>"
     }
 
-    static func lineName(_ leg: TransitConnectionLeg) -> String {
+    static func lineName(_ leg: TransitConnectionLeg, usesColor: Bool) -> String {
         styledName(
             leg.name,
             prefix: leg.transportMode.map { "\($0.emoji) " } ?? "🛣️ ",
-            color: leg.color
+            color: usesColor ? leg.color : nil
         )
     }
 
-    static func departureLineName(_ departure: TransitDeparture) -> String {
+    static func departureLineName(_ departure: TransitDeparture, usesColor: Bool) -> String {
         styledName(
             departure.lineName,
             prefix: departure.transportMode.map { "\($0.emoji) " } ?? "",
-            color: departure.lineColor
+            color: usesColor ? departure.lineColor : nil
         )
     }
 
-    static func serviceName(_ service: TransitServiceDetail) -> String {
+    static func serviceName(_ service: TransitServiceDetail, usesColor: Bool) -> String {
         styledName(
             service.name,
             prefix: service.transportMode.map { "\($0.emoji) " } ?? "",
-            color: service.color
+            color: usesColor ? service.color : nil
         )
     }
 

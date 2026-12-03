@@ -379,6 +379,7 @@ either calendar form follows the selected CLI language.
 swift run kastan-cli suggest Praha --format json
 swift run kastan-cli connections Praha Brno --format markdown
 swift run kastan-cli connections Praha Brno --format html > connections.html
+swift run kastan-cli connections Praha Brno --no-color --no-emoji
 swift run kastan-cli connections Praha Brno --verbose
 swift run kastan-cli connections Praha Brno --format ics > connection.ics
 swift run kastan-cli connections Praha Brno --add-to-calendar
@@ -387,12 +388,15 @@ swift run kastan-cli station-timetables -L 154 -f "Strašnická" -t "Sídliště
 swift run kastan-cli timetables --format json
 ```
 
-Text retains IDOS line colors as ANSI colors. Markdown and HTML retain them as portable inline styles. All
-three human-readable formats use transport and status emoji and emphasize times; HTML escapes values received
-from IDOS before placing them in the document. Each connection heading shows its departure time, arrival time,
-and duration when available. It includes the route's stop names when the first and last legs don't already show
-both endpoints. `--verbose` marks direct and shortest displayed connections and adds IDs, tariff zones,
-platforms, carriers, and delay information when IDOS supplies them.
+Text retains IDOS line colors as ANSI colors. Markdown and HTML retain them as portable inline styles. Use
+`--no-color` to omit line colors and use the browser's default colors in HTML. Use `--no-emoji` to omit emoji
+from the results, help, and error messages. Both flags apply to all commands and can be used together. Times
+retain their emphasis and JSON and iCalendar exports retain their data.
+
+HTML escapes values received from IDOS before placing them in the document. Each connection heading shows
+its departure time, arrival time, and duration when available. It includes the route's stop names when the
+first and last legs don't already show both endpoints. `--verbose` marks direct and shortest displayed
+connections and adds IDs, tariff zones, platforms, carriers, and delay information when IDOS supplies them.
 Human-readable connection rows use semantic markers for their time summary, identifiers, carrier, delay
 status, and transport mode; an unknown transport mode uses a generic route marker. Text output expands a compact
 railway value such as `2/3` to localized `platform 2 track 3`, while JSON, Markdown, and HTML retain the original

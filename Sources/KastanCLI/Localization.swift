@@ -284,6 +284,7 @@ enum LocalizationKey: String, CaseIterable {
 /// Provides localized product text without changing command names, option names, or JSON keys.
 struct Localization {
     let language: AppLanguage
+    let usesColor: Bool
 
     private static let idosTransportDescriptionLabels: [String: LocalizationKey] = [
         "trains": .placeDescriptionTrains,
@@ -296,8 +297,9 @@ struct Localization {
 
     private let executableName: String
 
-    init(language: AppLanguage, executableName: String = "kastan") {
+    init(language: AppLanguage, executableName: String = "kastan", usesColor: Bool = true) {
         self.language = language
+        self.usesColor = usesColor
         self.executableName = executableName
 
         if let path = Bundle.module.path(forResource: language.rawValue, ofType: "lproj"),
@@ -307,6 +309,10 @@ struct Localization {
         } else {
             bundle = Bundle.module
         }
+    }
+
+    func selectingLanguage(_ language: AppLanguage) -> Self {
+        Self(language: language, executableName: executableName, usesColor: usesColor)
     }
 
     func connectionModeDescription(_ mode: TransitConnectionTransportMode) -> String {

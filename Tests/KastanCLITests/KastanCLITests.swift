@@ -70,7 +70,7 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
     let options = lines.filter { $0.hasPrefix("  -") }.compactMap { line in
         line.split(whereSeparator: \.isWhitespace).first { $0.hasPrefix("--") }
     }
-    #expect(options == ["--help", "--version", "--language,", "--source", "--format"])
+    #expect(options == ["--help", "--version", "--language,", "--source", "--format", "--no-color", "--no-emoji"])
     #expect(!help.contains("ics —"))
     #expect(!help.contains("--timetable"))
     #expect(!help.contains("--details"))
@@ -773,6 +773,99 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["--version"])
 
     #expect(output == "0.10.0")
+}
+
+@Test(arguments: ["text", "markdown", "html"], [[], ["--no-color"], ["--no-emoji"], ["--no-color", "--no-emoji"]])
+func outputAppearanceOptionsAreIndependent(format: String, flags: [String]) async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let output = await runner.output(
+        for: flags + ["connections", "Praha", "Brno", "-T", "vlaky", "-l", "1", "-v", "-o", format, "--lang", "en"]
+    )
+    let hasColor = !flags.contains("--no-color")
+    let hasEmoji = !flags.contains("--no-emoji")
+
+    switch format {
+    case "text":
+        #expect(output.contains("\u{001B}[38;2;0;128;0m") == hasColor)
+        #expect(output.contains("\u{001B}[1m12:04\u{001B}[0m"))
+    case "markdown":
+        #expect(output.contains("style=\"color: #008000\"") == hasColor)
+        #expect(output.contains("**12:04**"))
+    default:
+        #expect(output.contains("style=\"color: #008000\"") == hasColor)
+        #expect(output.contains("color: #24292f") == hasColor)
+        #expect(output.contains("<strong>12:04</strong>"))
+    }
+
+    for emoji in ["🧭", "➡️", "⚡", "🕒", "🚆", "🆔"] {
+        #expect(output.contains(emoji) == hasEmoji)
+    }
+    if !hasEmoji {
+        #expect(!output.unicodeScalars.contains { $0.value == 0xFE0F })
+        #expect(output.contains("Direct · Shortest"))
+    }
+    #expect(output.contains("→"))
+    #expect(output.contains("R9 (R 981 Vysočina)"))
+}
+
+@Test(arguments: ["text", "markdown", "html"])
+func outputAppearanceAppliesToDeparturesAndServiceNotes(format: String) async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let flags = ["-o", format, "--no-color", "--no-emoji"]
+    let departure = await runner.output(
+        for: ["departures", "--station", "Ostrava,Hrabůvka,Benzina", "-T", "odis", "-l", "1"] + flags
+    )
+    let service = await runner.output(for: ["service", "vlaky:0-74552-18.06.2026 12:04:00"] + flags)
+
+    #expect(departure.contains("Bus 980"))
+    #expect(service.contains("RJ 1051 RegioJet"))
+    #expect(service.contains("wheelchair accessible station"))
+    #expect(service.contains("Planned traffic restriction"))
+    for output in [departure, service] {
+        #expect(!output.contains("\u{001B}[38;2;"))
+        #expect(!output.contains("style=\"color:"))
+        #expect(!output.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F })
+    }
+}
+
+@Test func noEmojiAlsoAppliesToHelpAndErrors() async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let help = await runner.output(for: ["--no-emoji", "--help"])
+    let commandHelp = await runner.output(for: ["departures", "--help", "--no-emoji", "--language", "cs"])
+    let error = await runner.output(for: ["--language", "missing", "--no-emoji"])
+    let htmlError = await runner.output(for: ["connections", "--unknown", "-o", "html", "--no-color", "--no-emoji"])
+
+    #expect(help.hasPrefix("Usage:\n"))
+    #expect(help.contains("\nCommands\n"))
+    #expect(help.contains("--no-color"))
+    #expect(help.contains("--no-emoji"))
+    #expect(commandHelp.hasPrefix("Použití:\n"))
+    #expect(commandHelp.contains("--station"))
+    #expect(error.hasPrefix("Error: Unsupported language:"))
+    #expect(htmlError.contains("<h1>Error</h1>"))
+    #expect(!htmlError.contains("#cf222e"))
+    for output in [help, commandHelp, error, htmlError] {
+        #expect(!output.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F })
+    }
+}
+
+@Test(arguments: ["json", "ics"])
+func outputAppearanceLeavesStructuredOutputIntact(format: String) async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let arguments = ["connections", "Praha", "Brno", "-T", "vlaky", "-d", "18.6.2026", "-m", "12:04", "-o", format]
+    let output = await runner.output(for: arguments)
+    let unstyled = await runner.output(for: arguments + ["--no-color", "--no-emoji"])
+
+    #expect(output.hasPrefix(format == "json" ? "{" : "BEGIN:VCALENDAR"))
+    #expect(unstyled == output)
+}
+
+@Test(arguments: ["--no-color", "--no-emoji"])
+func outputAppearanceOptionsRejectAttachedValues(flag: String) async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let output = await runner.output(for: ["timetables", "\(flag)=false"])
+
+    #expect(output.contains("Unknown option: \(flag)."))
 }
 
 @Test func suggestCommandPrintsSuggestions() async {
