@@ -105,7 +105,8 @@ func queryCommandsRequirePositiveLimits(command: [String], value: String) async 
     #expect(output.contains("\n  kastan connections --help --timetable <id>"))
     #expect(output.contains("available: idos; default: idos"))
     #expect(output.contains("Timetable identifier supplied by the selected data source"))
-    #expect(output.contains("Default timetable for IDOS is All timetables (vlakyautobusymhdvse)."))
+    #expect(output.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        .contains("Default timetable for IDOS is All timetables (vlakyautobusymhdvse)."))
     #expect(!output.contains("IDOS URL slug"))
 }
 
@@ -117,9 +118,22 @@ func helpGroupsOptionsAndWrapsLongEntries(width: Int, language: String) async {
     let groups = language == "cs"
         ? ["Filtry spojení", "Přestupy a chůze", "Přístupnost", "Výstup a kalendář"]
         : ["Connection filters", "Transfers and walking", "Accessibility", "Output and calendar"]
+    let defaults = language == "cs" ? [
+        "Výchozí formát je text.",
+        "Výchozí limity jsou 8 pro suggest a stations, 5 pro connections a 10 pro departures.",
+        "Výchozí hodnotu určuje zdroj dat a jízdní řád.",
+    ] : [
+        "The default is text.",
+        "Defaults to 8 for suggest and stations, 5 for connections, and 10 for departures.",
+        "The data source supplies the default for the timetable.",
+    ]
 
     for group in groups {
         #expect(help.contains("\n\n\(group)\n  "))
+    }
+    let unwrappedHelp = help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    for defaultDescription in defaults {
+        #expect(unwrappedHelp.contains(defaultDescription))
     }
     let reservationOption = "  --trains-without-compulsory-reservation-only <true|false>"
     #expect(help.contains("\n\(reservationOption)\n    "))
@@ -363,7 +377,8 @@ func connectionHelpShowsOnlyFiltersAndModesFromTheSelectedTimetable(arguments: [
     #expect(connection["arrivalTime"] as? String == "08:42")
     #expect(ordinaryHelp.contains("available: idos; default: idos"))
     #expect(!ordinaryHelp.contains("mock"))
-    #expect(help.contains("Default timetable for Kaštan Mock is Mock Network (mock)."))
+    #expect(help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        .contains("Default timetable for Kaštan Mock is Mock Network (mock)."))
 }
 
 @Test func connectionOptionsAreRejectedBeforeAnUnsupportedProviderRequest() async throws {

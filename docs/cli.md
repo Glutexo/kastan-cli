@@ -382,8 +382,12 @@ group, as in `-vxT odis`.
 Options that take a value accept both `--option value` and `--option=value`. Use the attached form for
 non-numeric values starting with a hyphen. Kaštan rejects unknown options and missing values.
 `--date` / `-d` accepts `d.m.yyyy` or `yyyy-mm-dd`. `--time` / `-m` accepts `h:mm`.
+In IDOS, the default search starts at the current date and time and looks for departures. The default output
+format is `text`.
 `--limit` / `-l` accepts a positive integer. Its defaults are 8 for `suggest` and `stations`, 5 for
 `connections`, and 10 for `departures`.
+Run `--help` for option defaults. For filters whose values depend on the timetable, the help indicates that
+omitting the option uses the default published by the data source.
 
 ## Language
 

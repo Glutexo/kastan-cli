@@ -163,6 +163,10 @@ struct CommandRunner {
     let preferredLanguageIdentifiers: [String]
     let environment: [String: String]
 
+    private static let defaultPlaceLimit = 8
+    private static let defaultConnectionLimit = 5
+    private static let defaultDepartureLimit = 10
+
     private static let timetableOptions: Set<String> = ["--timetable", "-T"]
     private static let connectionFlags = Set([
         "--arrival", "-a", "--departure", "-p", "--add-to-calendar", "-c",
@@ -427,33 +431,41 @@ struct CommandRunner {
         } else {
             localization.text(.helpSourceRequired, availableDataSourceIDs)
         }
+        let timetableDescription: String
+        if includesSelectedDataSource {
+            let defaultTimetable = dataSource.defaultTimetable
+            timetableDescription = localization.text(
+                .helpDefaultTimetable,
+                dataSource.descriptor.displayName,
+                localization.timetableName(defaultTimetable),
+                defaultTimetable.identifier
+            )
+        } else {
+            timetableDescription = localization.text(.helpTimetableBySource)
+        }
+        let inheritedDefault = localization.text(.helpInheritedFilterDefault)
         let layout = helpLayout
         let usage = localization.text(.helpUsage).split(separator: "\n").enumerated().map { index, line in
             index == 0 ? String(line) : layout.synopsis(line)
         }.joined(separator: "\n")
         let optionGroups = [
             localization.text(.helpGeneralOptions, sourceDescription),
-            localization.text(.helpSearchOptions),
-            localization.text(.helpConnectionOptions),
-            localization.text(.helpTransferOptions),
-            localization.text(.helpAccessibilityOptions),
-            localization.text(.helpTravelOptions),
+            localization.text(.helpSearchOptions, timetableDescription),
+            localization.text(.helpConnectionOptions, inheritedDefault),
+            localization.text(.helpTransferOptions, inheritedDefault),
+            localization.text(.helpAccessibilityOptions, inheritedDefault),
+            localization.text(.helpTravelOptions, inheritedDefault),
             localization.text(.helpStationTimetableOptions),
-            localization.text(.helpOutputOptions),
+            localization.text(
+                .helpOutputOptions,
+                OutputFormat.defaultFormat.rawValue,
+                String(Self.defaultPlaceLimit),
+                String(Self.defaultConnectionLimit),
+                String(Self.defaultDepartureLimit)
+            ),
         ].map(layout.section)
 
-        var notes: [String] = []
-        if includesSelectedDataSource {
-            let defaultTimetable = dataSource.defaultTimetable
-            notes.append(localization.text(
-                .helpDefaultTimetable,
-                dataSource.descriptor.displayName,
-                localization.timetableName(defaultTimetable),
-                defaultTimetable.identifier
-            ))
-        }
-        notes.append(localization.text(.helpAliasLocation))
-        let footer = notes.map { layout.paragraph($0) }.joined(separator: "\n\n")
+        let footer = layout.paragraph(localization.text(.helpAliasLocation))
         let filterHint = localization.text(.helpTimetableFiltersHint).split(separator: "\n").enumerated().map { index, line in
             index == 0 ? layout.paragraph(String(line)) : layout.synopsis(line)
         }.joined(separator: "\n")
@@ -495,6 +507,9 @@ struct CommandRunner {
                     .filter { available.transportModes.contains($0) }
                     .map { "      \($0.connectionCommandValue)" }
             }
+        }
+        if !filters.isEmpty {
+            lines += ["", layout.paragraph(localization.text(.helpTimetableFilterDefaults))]
         }
         lines += ["", layout.paragraph(localization.text(.helpAllConnectionOptions))]
         return lines.joined(separator: "\n")
@@ -657,7 +672,7 @@ struct CommandRunner {
         let options = CommandOptions(arguments)
         try options.rejectUnknownOptions(allowedValueOptions: ["--timetable", "-T", "--format", "-o", "--limit", "-l"])
         let format = try options.outputFormat(for: "suggest")
-        let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? 8
+        let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? Self.defaultPlaceLimit
         let timetable = try options.timetable(dataSource: dataSource)
         let prefix = options.positional.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -677,7 +692,7 @@ struct CommandRunner {
         let options = CommandOptions(arguments)
         try options.rejectUnknownOptions(allowedValueOptions: ["--timetable", "-T", "--format", "-o", "--limit", "-l"])
         let format = try options.outputFormat(for: "stations")
-        let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? 8
+        let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? Self.defaultPlaceLimit
         let timetable = try options.timetable(dataSource: dataSource)
         let prefix = options.positional.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -722,7 +737,7 @@ struct CommandRunner {
         if addToCalendar || format == .ics {
             try requireCapability(.connectionCalendarExport)
         }
-        let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? 5
+        let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? Self.defaultConnectionLimit
         let isArrival = try options.isArrivalTimeMode()
 
         let aliasDatabase = try aliasFile.load()
@@ -868,7 +883,7 @@ struct CommandRunner {
             allowedValueOptions: ["--station", "-s", "--from", "-f", "--timetable", "-T", "--date", "-d", "--time", "-m", "--format", "-o", "--limit", "-l"]
         )
         let format = try options.outputFormat(for: "departures")
-        let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? 10
+        let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? Self.defaultDepartureLimit
         let isArrival = try options.isArrivalTimeMode()
         let aliasDatabase = try aliasFile.load()
 
@@ -1426,9 +1441,11 @@ private enum OutputFormat: String {
     case json
     case ics
 
+    static let defaultFormat = Self.text
+
     static func resolve(_ value: String?) throws -> OutputFormat {
         guard let value, !value.isEmpty else {
-            return .text
+            return defaultFormat
         }
 
         switch value.lowercased() {
