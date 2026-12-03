@@ -145,9 +145,13 @@ Suggest any IDOS place or search stations only:
 ```sh
 swift run kastan-cli suggest Praha
 swift run kastan-cli suggest Svinov --timetable ostrava
+swift run kastan-cli suggest 'Frýdek-Místek (obec)' -T vlaky
 swift run kastan-cli stations Praha
 swift run kastan-cli stations Svinov -T ostrava -l 5
+swift run kastan-cli stations 'Frýdek-Místek (stanice)' -T vlaky
 ```
+
+In IDOS, a type qualifier filters the suggestions by place type before the result limit is applied.
 
 ### Connections
 
@@ -273,6 +277,7 @@ Search a station board by departures or arrivals:
 
 ```sh
 swift run kastan-cli departures --station 'Frýdek-Místek (stanice)' --timetable vlaky
+swift run kastan-cli 'Frýdek-Místek (stanice)' --timetable vlaky
 swift run kastan-cli departures --station "Ostrava,Hrabůvka,Benzina" --timetable odis --time 16:00
 swift run kastan-cli departures --station "Ostrava,Hrabůvka,Benzina" --timetable odis --arrival
 swift run kastan-cli "Ostrava,Hrabůvka,Benzina" --timetable odis --time 16:00
@@ -287,13 +292,15 @@ Search the third IDOS mode, **Station Timetables**, for an MHD or integrated-tra
 
 ```sh
 swift run kastan-cli station-timetables --line 154 --from "Strašnická" --to "Sídliště Libuš" --timetable pid
+swift run kastan-cli station-timetables -L 154 -f 'Strašnická (zastávka)' -t 'Sídliště Libuš (zastávka)' -T pid
 swift run kastan-cli station-timetables -L "Bus 154" -f "Strašnická" -t "Sídliště Libuš" -T pid
 swift run kastan-cli station-timetables -L "Bus 154" -f "Strašnická" -t "Sídliště Libuš" -T pid --whole-week
 swift run kastan-cli station-timetables -L "Bus 301" -f "Řepiště,,U kříže" -t "Místek,Riviéra" -T odis -u "Frýdek-Místek"
 ```
 
-`--from` selects the stop whose departures are displayed, while `--to` selects the line direction. The result
-includes the complete route with minute offsets, tariff zones, and platforms or stands, departures grouped by
+`--from` selects the stop whose departures are displayed, while `--to` selects the line direction. IDOS resolves
+names qualified with `stanice` / `station` or `zastávka` / `stop` within the selected line and municipality.
+The result includes the complete route with minute offsets, tariff zones, and platforms or stands, departures grouped by
 service day and hour, lockout status, keyed explanations for markers used beside concrete departures, and general
 notes. Human-readable output places explanations directly after the schedules and keeps notes at the very bottom.
 Platform legends are attached directly to their route stops instead of being repeated as notes.

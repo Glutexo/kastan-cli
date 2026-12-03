@@ -166,10 +166,11 @@ func connectionHelpGroupsOptionsAndWrapsLongEntries(width: Int, language: String
 }
 
 @Test(arguments: [
-    ["suggest", "--limit", "--timetable"],
-    ["stations", "--limit", "--timetable"],
+    ["suggest", "--limit", "--timetable", "'Frýdek-Místek (station)'"],
+    ["stations", "--limit", "--timetable", "'Frýdek-Místek (station)'"],
     ["departures", "--station", "--arrival", "--verbose"],
-    ["station-timetables", "-L, --line", "--municipality", "--whole-week"],
+    ["station-timetables", "-L, --line", "--municipality", "--whole-week",
+     "--from 'Strašnická (stop)'", "--to 'Sídliště Libuš (stop)'"],
     ["service", "<service-id>", "--timetable"],
     ["aliases", "aliases add", "aliases remove", "KASTAN_ALIAS_DATABASE"],
     ["timetables", "--format", "json —"],
@@ -1186,6 +1187,24 @@ func connectionCommandRendersDetailsInHumanReadableFormats(format: String) async
     #expect(output.contains("R9"))
 }
 
+@Test func rootCommandDistinguishesAQualifiedHyphenatedStationFromARoute() async {
+    let name = "Frýdek-Místek"
+    let station = TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "station", value: "100003", value2: "9802")
+    let destination = TransitSuggestion(timetableIdentifier: "vlaky", text: "Brno", description: "station", value: "100003", value2: "321")
+    let client = MockIDOSClient(
+        expectedToSelection: TransitPlaceSelection(suggestion: destination),
+        expectedDepartureTimetable: "vlaky", expectedStation: name,
+        expectedStationSelection: TransitPlaceSelection(suggestion: station),
+        suggestionResultsByPrefix: ["Brno": [destination]], stationResultsByPrefix: [name: [station]]
+    )
+    let runner = englishCommandRunner(client: client)
+    let departures = await runner.output(for: ["\(name) (stanice)", "-T", "vlaky"])
+    let connections = await runner.output(for: ["Praha-Brno (stanice)", "-T", "vlaky"])
+
+    #expect(departures.contains("🚏 Departures \(name) (Trains)"))
+    #expect(connections.contains("🧭 Connections Praha → Brno (Trains)"))
+}
+
 @Test func connectionCommandAcceptsTwoPositionalPlaces() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(
         for: ["connections", "Praha", "Brno", "--timetable", "vlaky", "--limit", "1"]
@@ -1702,6 +1721,22 @@ func connectionCommandAcceptsNaturalStationQualifiers(suffix: String) async {
     #expect(output.contains("R9"))
 }
 
+@Test(arguments: ["suggest", "stations"])
+func placeLookupFiltersByTypeBeforeApplyingTheLimit(command: String) async throws {
+    let name = "Frýdek-Místek"
+    let candidates = [
+        TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "stop", value: "301003", value2: "1"),
+        TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "station", value: "100003", value2: "9802"),
+    ]
+    let client = MockIDOSClient(suggestionResultsByPrefix: [name: candidates], stationResultsByPrefix: [name: candidates])
+    let output = await englishCommandRunner(client: client).output(for: [command, "\(name) (stanice)", "-T", "vlaky", "-l", "1", "-o", "json"])
+    let json = try jsonDictionary(output)
+    let resultsKey = command == "stations" ? "stations" : "suggestions"
+    let rows = try #require(json[resultsKey] as? [[String: Any]])
+    #expect(rows.count == 1)
+    #expect(rows.first?["value2"] as? String == "9802")
+}
+
 @Test func connectionCommandSetsMinimumTransferTime() async {
     let output = await englishCommandRunner(client: MockIDOSClient(expectedMinimumTransferTime: 10)).output(
         for: ["connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky", "--min-transfer-time", "10", "--limit", "1"]
@@ -1883,6 +1918,42 @@ func connectionCommandAcceptsNaturalStationQualifiers(suffix: String) async {
     )
 
     #expect(output.contains("(IREDO · Chrudim)"))
+}
+
+@Test(arguments: [" (zastávka)", " (stanice)", " s"])
+func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String) async throws {
+    let timetable = try IDOSTimetable.resolve("odis")
+    let municipality = try #require(try IDOSStationTimetableMunicipality.resolve("Frýdek-Místek", timetable: timetable))
+    let from = "Řepiště,,U kříže"
+    let to = "Místek,Riviéra"
+    let line = "Bus 301"
+    let client = MockIDOSClient(
+        expectedStationTimetable: timetable.identifier, expectedStationTimetableMunicipality: municipality,
+        expectedStationTimetableLine: line, expectedStationTimetableFrom: from, expectedStationTimetableTo: to,
+        loadStationTimetableStops: { prefix, requestedLine, requestedTimetable, requestedMunicipality in
+            #expect(requestedLine == line)
+            #expect(requestedTimetable == timetable)
+            #expect(requestedMunicipality == municipality)
+            guard [from, to].contains(prefix) else { return [] }
+            return [TransitSuggestion(timetableIdentifier: timetable.identifier, selectedText: prefix,
+                                      text: "\(prefix) (ODIS)", description: "Station")]
+        }
+    )
+    let output = await englishCommandRunner(client: client).output(for: [
+        "station-timetables", "-T", "odis", "-u", "Frýdek-Místek", "-L", line,
+        "--from", from + suffix, "--to", to + suffix, "-d", "17.7.2026", "-w", "-o", "json",
+    ])
+    let request = try #require(jsonDictionary(output)["request"] as? [String: Any])
+    #expect(request["from"] as? String == from)
+    #expect(request["to"] as? String == to)
+}
+
+@Test func stationTimetablesCommandRejectsAQualifiedStopOutsideTheLine() async {
+    let client = MockIDOSClient(loadStationTimetableStops: { _, _, _, _ in [] })
+    let output = await englishCommandRunner(client: client).output(for: [
+        "station-timetables", "-T", "pid", "-L", "154", "--from", "Karlovo náměstí (zastávka)", "--to", "Sídliště Libuš",
+    ])
+    #expect(output.contains("No place of type “stop” was found for “Karlovo náměstí”."))
 }
 
 @Test func stationTimetablesCommandSelectsIDOLMunicipality() async throws {
@@ -2728,6 +2799,7 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding {
     var expectedCalendarLanguage: IDOSLanguage = .english
     var loadConnectionSearchOptions: (@Sendable (TransitTimetable, TransitLanguage) throws -> TransitConnectionSearchOptions)?
     var loadConnectionDetail: (@Sendable (TransitConnection, TransitTimetable, TransitLanguage) throws -> TransitConnectionDetail)?
+    var loadStationTimetableStops: (@Sendable (String, String, TransitTimetable, TransitStationTimetableMunicipality?) throws -> [TransitSuggestion])?
 
     func knownConnectionSearchOptions(for timetable: TransitTimetable) -> TransitConnectionSearchOptions? {
         nil
@@ -2938,6 +3010,20 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding {
                 delay: "Currently no delay"
             )
         ]
+    }
+
+    func searchStationTimetableStops(
+        prefix: String,
+        line: String,
+        limit: Int,
+        timetable: TransitTimetable,
+        municipality: TransitStationTimetableMunicipality?
+    ) async throws -> [TransitSuggestion] {
+        guard let loadStationTimetableStops else {
+            Issue.record("Unexpected station timetable stop request")
+            return []
+        }
+        return Array(try loadStationTimetableStops(prefix, line, timetable, municipality).prefix(limit))
     }
 
     func findStationTimetable(

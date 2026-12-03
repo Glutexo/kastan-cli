@@ -478,9 +478,13 @@ struct CommandRunner {
         ]
     }
 
-    private func placeTypeHelpExamples(localization: Localization, layout: HelpLayout) -> [String: String] {
-        let heading = layout.paragraph(localization.text(.helpPlaceTypeExample), indent: 4)
-        let examples: [(String, String, IDOSPlaceType)] = [
+    private func placeTypeHelpExamples(
+        localization: Localization, layout: HelpLayout, stationTimetable: Bool = false
+    ) -> [String: String] {
+        let examples: [(String, String, IDOSPlaceType)] = stationTimetable ? [
+            ("--from", "Strašnická", .stop),
+            ("--to", "Sídliště Libuš", .stop),
+        ] : [
             ("--from", "Frýdek-Místek", .station),
             ("--to", "Veřovice", .municipality),
             ("--via", "Frýdlant n.Ostr.", .station),
@@ -488,9 +492,14 @@ struct CommandRunner {
         ]
         return Dictionary(uniqueKeysWithValues: examples.map { option, place, kind in
             let example = "\(option) '\(place) (\(localization.text(kind.label)))'"
-            let indent = example.count + 6 <= layout.width ? "      " : "    "
-            return (option, "\(heading)\n\(indent)\(example)")
+            return (option, placeTypeHelpExample(example, localization: localization, layout: layout))
         })
+    }
+
+    private func placeTypeHelpExample(_ example: String, localization: Localization, layout: HelpLayout) -> String {
+        let heading = layout.paragraph(localization.text(.helpPlaceTypeExample), indent: 4)
+        let indent = example.count + 6 <= layout.width ? "      " : "    "
+        return "\(heading)\n\(indent)\(example)"
     }
 
     private func helpDefaults(
@@ -555,8 +564,18 @@ struct CommandRunner {
             var timetableHelp: [String] = []
             let showsIDOSExamples = includesSelectedDataSource ? dataSource.descriptor.id == .idos
                 : dataSourceRegistry.descriptors.contains { $0.id == .idos }
-            if showsIDOSExamples, command == .connections || command == .departures || command == .aliases {
-                additions.merge(placeTypeHelpExamples(localization: localization, layout: layout)) { _, example in example }
+            if showsIDOSExamples {
+                switch command {
+                case .connections, .departures, .stationTimetables, .aliases:
+                    additions.merge(placeTypeHelpExamples(
+                        localization: localization, layout: layout, stationTimetable: command == .stationTimetables
+                    )) { _, example in example }
+                case .suggest, .stations:
+                    let example = "'Frýdek-Místek (\(localization.text(.placeDescriptionStation)))'"
+                    content.append(placeTypeHelpExample(example, localization: localization, layout: layout))
+                case .service, .timetables:
+                    break
+                }
             }
             if command == .connections {
                 sections.append(contentsOf: journeyHelpSections(localization: localization))
@@ -833,9 +852,11 @@ struct CommandRunner {
             throw CommandError.usage(.usageSuggest)
         }
 
-        let suggestions = try await dataSource.suggest(prefix: prefix, limit: limit, timetable: timetable)
+        let matches = try await placeSuggestions(for: prefix, timetable: timetable, limit: limit) { query, count in
+            try await dataSource.suggest(prefix: query, limit: count, timetable: timetable)
+        }
         return try format.renderSuggestions(
-            SuggestedPlacesOutput(query: prefix, timetable: timetable, suggestions: suggestions),
+            SuggestedPlacesOutput(query: prefix, timetable: timetable, suggestions: Array(matches.suggestions.prefix(limit))),
             localization: localization
         )
     }
@@ -853,9 +874,11 @@ struct CommandRunner {
             throw CommandError.usage(.usageStations)
         }
 
-        let stations = try await dataSource.searchStations(prefix: prefix, limit: limit, timetable: timetable)
+        let matches = try await placeSuggestions(for: prefix, timetable: timetable, limit: limit) { query, count in
+            try await dataSource.searchStations(prefix: query, limit: count, timetable: timetable)
+        }
         return try format.renderStations(
-            StationsOutput(query: prefix, timetable: timetable, stations: stations),
+            StationsOutput(query: prefix, timetable: timetable, stations: Array(matches.suggestions.prefix(limit))),
             localization: localization
         )
     }
@@ -1116,13 +1139,19 @@ struct CommandRunner {
             options.value(for: "--municipality", short: "-u"),
             timetable: timetable
         )
+        let origin = try await stationTimetableStopName(
+            fromPlace.station, argument: .from, timetable: timetable, line: line, municipality: municipality
+        )
+        let direction = try await stationTimetableStopName(
+            toPlace.station, argument: .to, timetable: timetable, line: line, municipality: municipality
+        )
         let date = options.value(for: "--date", short: "-d")
         let request = TransitStationTimetableRequest(
             timetable: timetable,
             municipality: municipality,
             line: line,
-            from: fromPlace.station,
-            to: toPlace.station,
+            from: origin,
+            to: direction,
             date: date,
             serviceDate: CLITransitRequestFormatting.serviceDate(from: date),
             wholeWeek: options.contains("--whole-week", short: "-w")
@@ -1178,7 +1207,7 @@ struct CommandRunner {
     private func shorthandOutput(for arguments: [String], localization: Localization) async throws -> String? {
         let options = CommandOptions(arguments)
 
-        if isConnectionShorthand(options) {
+        if try await isConnectionShorthand(options) {
             return try await connectionsOutput(for: arguments, localization: localization)
         }
 
@@ -1296,24 +1325,44 @@ struct CommandRunner {
             return try checkedPlaceSelection(selection, argument: argument, timetable: timetable)
         }
 
-        let matches = try await matchingPlaces(place.station, argument: argument, timetable: timetable)
-        if timetable.dataSourceID == .idos, let qualified = IDOSQualifiedPlace(place.station),
-           !matches.contains(where: { suggestion($0, matches: place.station) }) {
-            let candidates = try await matchingPlaces(
-                qualified.name, argument: argument, timetable: timetable, kind: qualified.kind
-            )
-            guard let candidate = candidates.first else {
-                throw CommandError.placeTypeNotFound(qualified.name, qualified.kind)
+        let capability: TransitDataSourceCapability = argument.stationOnly ? .stationSearch : .placeSuggestions
+        guard dataSource.descriptor.supports(capability) else { return nil }
+        let lookup = try await placeSuggestions(for: place.station, timetable: timetable, limit: 8) { query, count in
+            if argument.stationOnly {
+                return try await dataSource.searchStations(prefix: query, limit: count, timetable: timetable)
             }
-            try requireUnambiguousPlace(place.station, argument: argument, timetable: timetable, matches: candidates)
-            guard let selection = CLIPlaceSelection.selection(for: candidate, timetable: timetable) else {
-                throw CommandError.placeChoiceUnavailable
-            }
-            return selection
+            return try await dataSource.suggest(prefix: query, limit: count, timetable: timetable)
         }
-
+        let matches = bestPlaceMatches(lookup.suggestions, for: lookup.qualifier?.name ?? place.station)
         try requireUnambiguousPlace(place.station, argument: argument, timetable: timetable, matches: matches)
-        return nil
+        guard let qualifier = lookup.qualifier else { return nil }
+        guard let candidate = matches.first else {
+            throw CommandError.placeTypeNotFound(qualifier.name, qualifier.kind)
+        }
+        guard let selection = CLIPlaceSelection.selection(for: candidate, timetable: timetable) else {
+            throw CommandError.placeChoiceUnavailable
+        }
+        return selection
+    }
+
+    private func stationTimetableStopName(
+        _ value: String,
+        argument: PlaceArgument,
+        timetable: TransitTimetable,
+        line: String,
+        municipality: TransitStationTimetableMunicipality?
+    ) async throws -> String {
+        guard timetable.dataSourceID == .idos, IDOSQualifiedPlace(value) != nil else { return value }
+        let lookup = try await placeSuggestions(for: value, timetable: timetable, limit: 8, lineStops: true) { query, count in
+            try await dataSource.searchStationTimetableStops(
+                prefix: query, line: line, limit: count, timetable: timetable, municipality: municipality
+            )
+        }
+        guard let qualifier = lookup.qualifier else { return value }
+        let matches = bestPlaceMatches(lookup.suggestions, for: qualifier.name)
+        try requireUnambiguousPlace(value, argument: argument, timetable: timetable, matches: matches, offersExactSelection: false)
+        guard let stop = matches.first else { throw CommandError.placeTypeNotFound(qualifier.name, qualifier.kind) }
+        return stop.selectedText ?? stop.text
     }
 
     private func checkedPlaceSelection(
@@ -1328,26 +1377,43 @@ struct CommandRunner {
         return selection
     }
 
-    private func matchingPlaces(
-        _ value: String, argument: PlaceArgument, timetable: TransitTimetable, kind: IDOSPlaceType? = nil
-    ) async throws -> [TransitSuggestion] {
-        let capability: TransitDataSourceCapability = argument.stationOnly ? .stationSearch : .placeSuggestions
-        guard dataSource.descriptor.supports(capability) else { return [] }
+    /// Gives a literal result priority and applies a type qualifier before the caller's output limit.
+    private func placeSuggestions(
+        for value: String,
+        timetable: TransitTimetable,
+        limit: Int,
+        lineStops: Bool = false,
+        lookup: (String, Int) async throws -> [TransitSuggestion]
+    ) async throws -> (suggestions: [TransitSuggestion], qualifier: IDOSQualifiedPlace?) {
+        let qualifier = timetable.dataSourceID == .idos ? IDOSQualifiedPlace(value) : nil
+        let lookupLimit = qualifier == nil ? limit : max(limit, 18)
+        let original = try await lookup(value, lookupLimit)
+        guard let qualifier, !original.contains(where: { suggestion($0, matches: value) }) else {
+            return (original, nil)
+        }
+        let candidates = try await lookup(qualifier.name, lookupLimit)
+        // The line endpoint returns only stops and labels both rail and urban stops as “Station”.
+        if lineStops, qualifier.kind == .station || qualifier.kind == .stop {
+            return (candidates, qualifier)
+        }
+        let matches = candidates.filter { IDOSPlaceType(suggestion: $0) == qualifier.kind }
+        return (matches, qualifier)
+    }
 
-        let suggestions = argument.stationOnly
-            ? try await dataSource.searchStations(prefix: value, limit: 8, timetable: timetable)
-            : try await dataSource.suggest(prefix: value, limit: 8, timetable: timetable)
-        let candidates = uniqueSuggestions(suggestions).filter { kind == nil || IDOSPlaceType(suggestion: $0) == kind }
+    private func bestPlaceMatches(_ suggestions: [TransitSuggestion], for value: String) -> [TransitSuggestion] {
+        let candidates = uniqueSuggestions(suggestions)
         let exactMatches = candidates.filter { suggestion($0, matches: value) }
         return exactMatches.isEmpty ? candidates : exactMatches
     }
 
     private func requireUnambiguousPlace(
-        _ value: String, argument: PlaceArgument, timetable: TransitTimetable, matches: [TransitSuggestion]
+        _ value: String, argument: PlaceArgument, timetable: TransitTimetable, matches: [TransitSuggestion],
+        offersExactSelection: Bool = true
     ) throws {
         guard matches.count <= 1 else {
             throw CommandError.ambiguousPlace(PlaceAmbiguity(
-                input: value, timetable: timetable, argument: argument, candidates: matches
+                input: value, timetable: timetable, argument: argument, candidates: matches,
+                offersExactSelection: offersExactSelection
             ))
         }
     }
@@ -1471,7 +1537,7 @@ struct CommandRunner {
         return positional.count == 1 ? positional[0] : nil
     }
 
-    private func isConnectionShorthand(_ options: CommandOptions) -> Bool {
+    private func isConnectionShorthand(_ options: CommandOptions) async throws -> Bool {
         let from = options.value(for: "--from", short: "-f")?.trimmingCharacters(in: .whitespacesAndNewlines)
         let to = options.value(for: "--to", short: "-t")?.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -1484,7 +1550,16 @@ struct CommandRunner {
             return true
         }
 
-        return parseConnectionExpression(positional.joined(separator: " ")) != nil
+        let expression = positional.joined(separator: " ")
+        guard parseConnectionExpression(expression) != nil else { return false }
+        // A hyphen can also belong to a single qualified station name, such as Frýdek-Místek.
+        guard positional.count == 1, !expression.contains("→"), !expression.contains("->"),
+              dataSource.descriptor.id == .idos, dataSource.descriptor.supports(.stationSearch),
+              let qualified = IDOSQualifiedPlace(expression)
+        else { return true }
+        let timetable = try options.timetable(dataSource: dataSource)
+        let stations = try await dataSource.searchStations(prefix: qualified.name, limit: 18, timetable: timetable)
+        return !stations.contains { suggestion($0, matches: qualified.name) }
     }
 
     private func positionalValues(in options: CommandOptions) -> [String] {
@@ -3202,6 +3277,7 @@ private struct PlaceAmbiguity {
     var timetable: TransitTimetable
     var argument: PlaceArgument
     var candidates: [TransitSuggestion]
+    var offersExactSelection: Bool
 
     func message(localization: Localization) -> String {
         let header = localization.text(
@@ -3226,7 +3302,7 @@ private struct PlaceAmbiguity {
 
     private func copyableValue(for candidate: TransitSuggestion, localization: Localization) -> String? {
         let text = candidate.selectedText ?? candidate.text
-        if let exact = CLIPlaceSelection.value(for: candidate, timetable: timetable) {
+        if offersExactSelection, let exact = CLIPlaceSelection.value(for: candidate, timetable: timetable) {
             if normalizedSuggestionText(text) == normalizedSuggestionText(input),
                let kind = IDOSPlaceType(suggestion: candidate),
                candidates.filter({ IDOSPlaceType(suggestion: $0) == kind }).count == 1 {
