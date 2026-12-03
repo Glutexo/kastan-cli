@@ -10,6 +10,49 @@ import Testing
     #expect(output.contains("Search IDOS connections, departures, station timetables, stations, service routes"))
 }
 
+@Test(arguments: [
+    ["timetables", "--format"],
+    ["timetables", "--format="],
+    ["timetables", "--format", " "],
+    ["timetables", "--format", "--unknown"],
+])
+func commandRejectsMissingOptionValues(arguments: [String]) async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    guard case .failure(let message) = await runner.run(arguments) else {
+        Issue.record("Expected an error for \(arguments)")
+        return
+    }
+
+    #expect(message.contains("Missing value for --format."))
+}
+
+@Test(arguments: [
+    ["suggest", "Praha"],
+    ["stations", "Praha"],
+    ["connections", "Praha", "Brno"],
+    ["departures", "Praha"],
+], ["0", "-1", "many"])
+func queryCommandsRequirePositiveLimits(command: [String], value: String) async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    guard case .failure(let message) = await runner.run(command + ["-l", value]) else {
+        Issue.record("Expected an error for \(command) with limit \(value)")
+        return
+    }
+
+    #expect(message.contains("Invalid -l: \(value). Use an integer of at least 1."))
+}
+
+@Test func invalidRouteShorthandUsesTheRequestedErrorFormat() async throws {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    guard case .failure(let output) = await runner.run(["one", "two", "three", "--format=json"]) else {
+        Issue.record("Expected an error for an invalid route shorthand")
+        return
+    }
+
+    let json = try jsonDictionary(output)
+    #expect(json["error"] as? String == "Unknown command: one. Run kastan --help for usage.")
+}
+
 @Test func helpOutputShowsUsage() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["--help"])
 
@@ -1325,8 +1368,8 @@ import Testing
     )).output(
         for: [
             "station-timetables", "-L", "Bus 154", "-f", "Strašnická",
-            "-t", "Sídliště Libuš", "-T", "odis", "-u", "Frýdek-Místek",
-            "-d", "17.7.2026", "-w",
+            "-t", "Sídliště Libuš", "-T", "odis", "-wu", "Frýdek-Místek",
+            "-d", "17.7.2026",
         ]
     )
 
@@ -1773,6 +1816,30 @@ import Testing
 
     let listOutput = await runner.output(for: ["aliases", "list"])
     #expect(listOutput.contains("s → Sídliště Petrovice (Prague + PID)"))
+}
+
+@Test func unsupportedCalendarFormatLeavesAliasesUntouched() async throws {
+    let aliasFile = temporaryAliasFile()
+    let runner = englishCommandRunner(client: MockIDOSClient(), aliasFile: aliasFile)
+    guard case .failure(let addError) = await runner.run([
+        "aliases", "add", "home", "Praha", "-T", "pid", "--format", "ics",
+    ]) else {
+        Issue.record("Expected an error for calendar output when adding an alias")
+        return
+    }
+    #expect(addError.contains("iCal output is not available for aliases."))
+    #expect(try aliasFile.load().aliases.isEmpty)
+
+    guard case .success = await runner.run(["aliases", "add", "home", "Praha", "-T", "pid"]) else {
+        Issue.record("Expected the alias to be saved with the default format")
+        return
+    }
+    guard case .failure(let removeError) = await runner.run(["aliases", "remove", "home", "-o", "ics"]) else {
+        Issue.record("Expected an error for calendar output when removing an alias")
+        return
+    }
+    #expect(removeError.contains("iCal output is not available for aliases."))
+    #expect(try aliasFile.load().alias(named: "home")?.station == "Praha")
 }
 
 @Test func aliasesCommandRejectsAmbiguousStationNames() async {

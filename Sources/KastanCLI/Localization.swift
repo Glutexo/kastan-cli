@@ -79,6 +79,7 @@ enum LocalizationKey: String, CaseIterable {
     case conflictingAliasTimetables = "error.conflictingAliasTimetables"
     case calendarImportUnavailable = "error.calendarImportUnavailable"
     case unknownOption = "error.unknownOption"
+    case missingOptionValue = "error.missingOptionValue"
     case unsupportedOutputFormat = "error.unsupportedOutputFormat"
     case usageSuggest = "usage.suggest"
     case usageStations = "usage.stations"

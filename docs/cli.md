@@ -67,7 +67,7 @@ and reopen PowerShell after installation, then build Kaštan:
 swift --version
 git --version
 git clone https://github.com/Glutexo/kastan-cli.git
-Set-Location kastan
+Set-Location kastan-cli
 swift build -c release
 swift test
 $binPath = swift build -c release --show-bin-path
@@ -134,7 +134,7 @@ swift run kastan stations Svinov -T ostrava -l 5
 Search with named options, positional endpoints, or a route expression:
 
 ```sh
-swift run kastan connections --from Praha --to Brno --date 18.6.2026 --time 12:00
+swift run kastan connections --from Praha --to Brno --time 12:00
 swift run kastan connections --from "Frýdek-Místek" --to Ostrava --timetable odis
 swift run kastan connections Praha Brno --time 12:00
 swift run kastan connections "Praha → Brno"
@@ -221,7 +221,7 @@ Search the third IDOS mode, **Station Timetables**, for an MHD or integrated-tra
 
 ```sh
 swift run kastan station-timetables --line 154 --from "Strašnická" --to "Sídliště Libuš" --timetable pid
-swift run kastan station-timetables -L "Bus 154" -f "Strašnická" -t "Sídliště Libuš" -T pid -d 17.7.2026
+swift run kastan station-timetables -L "Bus 154" -f "Strašnická" -t "Sídliště Libuš" -T pid
 swift run kastan station-timetables -L "Bus 154" -f "Strašnická" -t "Sídliště Libuš" -T pid --whole-week
 swift run kastan station-timetables -L "Bus 301" -f "Řepiště,,U kříže" -t "Místek,Riviéra" -T odis -u "Frýdek-Místek"
 ```
@@ -254,11 +254,13 @@ without that chooser is rejected before a network request.
 
 ### Service Details
 
-Load a complete route from an opaque service ID shown by verbose connection or departure output:
+Load a complete route using a service ID from verbose connection or departure output. Replace
+`<service-id>` with the complete value shown for the service:
 
 ```sh
-swift run kastan service 'vlaky:0-74552-14.07.2026 20:41:00'
-swift run kastan service 'vlaky:0-74552-14.07.2026 20:41:00' --format json
+swift run kastan departures --station Praha --verbose
+swift run kastan service '<service-id>'
+swift run kastan service '<service-id>' --format json
 ```
 
 Quote the ID because it contains a space. Current IDs contain their timetable; `--timetable` remains available
@@ -311,13 +313,19 @@ while JSON exposes the original stable fields without relying on presentation st
 station-board JSON also includes each compact IDOS service-information item with its complete text and classified
 category when available.
 
-Unknown options are rejected. Network failures are returned as normal command errors in the selected format.
-Ambiguous place names are reported together with the possible IDOS choices.
+Successful commands write to standard output and exit with status 0. Errors, including ambiguous places and network
+failures, write to standard error and exit with status 1. Errors use the selected output format. For example, JSON
+errors contain an `error` field, while iCalendar export errors use plain text. This lets you redirect the result to
+a file or pipe it to another command while keeping diagnostics separate.
+
+```sh
+swift run kastan connections Praha Brno --format json > connections.json
+```
 
 ## Common Options
 
 Common short switches are `-f` (`--from`), `-t` (`--to`), `-s` (`--station`), `-L` (`--line`), `-T`
-(`--timetable`), `-d` (`--date`), `-m` (`--time`), `-w` (`--whole-week`), `-a` (`--arrival`), `-p`
+(`--timetable`), `-u` (`--municipality`), `-d` (`--date`), `-m` (`--time`), `-w` (`--whole-week`), `-a` (`--arrival`), `-p`
 (`--departure`), `-V` (`--via`), `-x` (`--direct`),
 `-c` (`--add-to-calendar`), `-v` (`--verbose`), `-X` (`--max-transfers`), `-M`
 (`--min-transfer-time`), `-o` (`--format`), and `-l` (`--limit`).
@@ -325,6 +333,12 @@ The remaining connection-search controls are long-only and are listed in [Connec
 
 Short flags can be combined. For example, `-vx` is the same as `-v -x`; an option with a value can end the
 group, as in `-vxT odis`.
+
+Options that take a value accept both `--option value` and `--option=value`. Use the attached form for
+non-numeric values starting with a hyphen. Kaštan rejects unknown options and missing values.
+`--date` / `-d` accepts `d.m.yyyy` or `yyyy-mm-dd`. `--time` / `-m` accepts `h:mm`.
+`--limit` / `-l` accepts a positive integer. Its defaults are 8 for `suggest` and `stations`, 5 for
+`connections`, and 10 for `departures`.
 
 ## Language
 
@@ -352,7 +366,8 @@ swift run kastan aliases remove home
 swift run kastan aliases path
 ```
 
-Use aliases anywhere a station or place is accepted:
+Use aliases as endpoints and via places in `connections`, as the station in `departures`, or as the
+stop and direction in `station-timetables`:
 
 ```sh
 swift run kastan connections home→work --time 16:00

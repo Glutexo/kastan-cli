@@ -1,5 +1,8 @@
 import Foundation
 import Kastan
+#if os(Windows)
+import ucrt
+#endif
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -105,8 +108,19 @@ extension TransitConnectionTransportMode {
 struct KastanApp {
     static func main() async {
         let runner = CommandRunner(dataSourceRegistry: .builtIn)
-        print(await runner.output(for: CommandLine.arguments.dropFirst()))
+        switch await runner.run(CommandLine.arguments.dropFirst()) {
+        case .success(let output):
+            print(output)
+        case .failure(let message):
+            FileHandle.standardError.write(Data((message + "\n").utf8))
+            exit(1)
+        }
     }
+}
+
+enum CommandResult {
+    case success(String)
+    case failure(String)
 }
 
 /// Executes one Kaštan CLI invocation and renders its human-readable output in the selected language.
@@ -196,6 +210,13 @@ struct CommandRunner {
     }
 
     func output<S: Sequence<String>>(for arguments: S) async -> String {
+        switch await run(arguments) {
+        case .success(let output), .failure(let output):
+            return output
+        }
+    }
+
+    func run<S: Sequence<String>>(_ arguments: S) async -> CommandResult {
         let originalArguments = CommandOptions.normalized(Array(arguments))
         var localization = Localization(language: AppLanguage.preferred(
             languageIdentifiers: preferredLanguageIdentifiers,
@@ -213,59 +234,67 @@ struct CommandRunner {
 
             if arguments.contains("--help") || arguments.contains("-h") {
                 guard let dataSource = sourceInvocation.dataSource else {
-                    return help(localization: localization, includesSelectedDataSource: false)
+                    return .success(help(localization: localization, includesSelectedDataSource: false))
                 }
-                return CommandRunner(activeDataSource: dataSource, copying: self)
-                    .help(localization: localization)
+                let activeRunner = CommandRunner(activeDataSource: dataSource, copying: self)
+                return .success(activeRunner.help(localization: localization))
             }
 
             if arguments.contains("--version") {
-                return version
+                return .success(version)
             }
 
             guard let dataSource = sourceInvocation.dataSource else {
                 throw CommandError.sourceRequired(availableDataSourceIDs)
             }
             let activeRunner = CommandRunner(activeDataSource: dataSource, copying: self)
-
-            guard let command = arguments.first else {
-                return """
-                🌰 Kaštan
-
-                \(localization.text(.appDescription))
-                \(localization.text(.appHelpHint))
-                """
-            }
-
-            switch command {
-            case "suggest":
-                return try await activeRunner.suggestOutput(for: Array(arguments.dropFirst()), localization: localization)
-            case "stations":
-                return try await activeRunner.stationsOutput(for: Array(arguments.dropFirst()), localization: localization)
-            case "connections":
-                return try await activeRunner.connectionsOutput(for: Array(arguments.dropFirst()), localization: localization)
-            case "departures":
-                return try await activeRunner.departuresOutput(for: Array(arguments.dropFirst()), localization: localization)
-            case "station-timetables", "station-timetable":
-                return try await activeRunner.stationTimetablesOutput(for: Array(arguments.dropFirst()), localization: localization)
-            case "service":
-                return try await activeRunner.serviceOutput(for: Array(arguments.dropFirst()), localization: localization)
-            case "aliases":
-                return try await activeRunner.aliasesOutput(for: Array(arguments.dropFirst()), localization: localization)
-            case "timetables":
-                return try activeRunner.timetablesOutput(for: Array(arguments.dropFirst()), localization: localization)
-            default:
-                if let output = try await activeRunner.shorthandOutput(for: arguments, localization: localization) {
-                    return output
-                }
-
-                return "❌ \(localization.text(.unknownCommand, command))\n\n\(activeRunner.help(localization: localization))"
-            }
+            return .success(try await activeRunner.commandOutput(for: arguments, localization: localization))
         } catch {
-            return OutputFormat.preferredErrorFormat(in: originalArguments).renderError(
+            let format = OutputFormat.preferredErrorFormat(in: originalArguments)
+            let message = format.renderError(
                 Self.errorMessage(for: error, localization: localization),
                 localization: localization
             )
+            if format == .text, case .unknownCommand(_, let usage)? = error as? CommandError {
+                return .failure("\(message)\n\n\(usage)")
+            }
+            return .failure(message)
+        }
+    }
+
+    private func commandOutput(for arguments: [String], localization: Localization) async throws -> String {
+        guard let command = arguments.first else {
+            return """
+            🌰 Kaštan
+
+            \(localization.text(.appDescription))
+            \(localization.text(.appHelpHint))
+            """
+        }
+
+        let commandArguments = Array(arguments.dropFirst())
+        switch command {
+        case "suggest":
+            return try await suggestOutput(for: commandArguments, localization: localization)
+        case "stations":
+            return try await stationsOutput(for: commandArguments, localization: localization)
+        case "connections":
+            return try await connectionsOutput(for: commandArguments, localization: localization)
+        case "departures":
+            return try await departuresOutput(for: commandArguments, localization: localization)
+        case "station-timetables", "station-timetable":
+            return try await stationTimetablesOutput(for: commandArguments, localization: localization)
+        case "service":
+            return try await serviceOutput(for: commandArguments, localization: localization)
+        case "aliases":
+            return try await aliasesOutput(for: commandArguments, localization: localization)
+        case "timetables":
+            return try timetablesOutput(for: commandArguments, localization: localization)
+        default:
+            if let output = try await shorthandOutput(for: arguments, localization: localization) {
+                return output
+            }
+            throw CommandError.unknownCommand(command, usage: help(localization: localization))
         }
     }
 
@@ -521,8 +550,8 @@ struct CommandRunner {
         try requireCapability(.placeSuggestions)
         let options = CommandOptions(arguments)
         try options.rejectUnknownOptions(allowedValueOptions: ["--timetable", "-T", "--format", "-o", "--limit", "-l"])
-        let format = try options.outputFormat()
-        let limit = options.integerValue(for: "--limit", short: "-l") ?? 8
+        let format = try options.outputFormat(for: "suggest")
+        let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? 8
         let timetable = try options.timetable(dataSource: dataSource)
         let prefix = options.positional.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -541,8 +570,8 @@ struct CommandRunner {
         try requireCapability(.stationSearch)
         let options = CommandOptions(arguments)
         try options.rejectUnknownOptions(allowedValueOptions: ["--timetable", "-T", "--format", "-o", "--limit", "-l"])
-        let format = try options.outputFormat()
-        let limit = options.integerValue(for: "--limit", short: "-l") ?? 8
+        let format = try options.outputFormat(for: "stations")
+        let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? 8
         let timetable = try options.timetable(dataSource: dataSource)
         let prefix = options.positional.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -570,7 +599,7 @@ struct CommandRunner {
                 "--time", "-m", "--format", "-o", "--limit", "-l",
             ]).union(Self.connectionOptionValueOptions)
         )
-        let format = try options.outputFormat()
+        let format = try options.outputFormat(for: "connections")
         let addToCalendar = options.contains("--add-to-calendar", short: "-c")
         if addToCalendar && format == .ics {
             throw CommandError.conflictingOptions("--add-to-calendar", "--format ics")
@@ -578,8 +607,8 @@ struct CommandRunner {
         if addToCalendar || format == .ics {
             try requireCapability(.connectionCalendarExport)
         }
-        let limit = options.integerValue(for: "--limit", short: "-l") ?? 5
-        let requestedLimit = max(1, limit)
+        let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? 5
+        let isArrival = try options.isArrivalTimeMode()
 
         let aliasDatabase = try aliasFile.load()
 
@@ -650,7 +679,7 @@ struct CommandRunner {
             time: time,
             serviceDate: CLITransitRequestFormatting.serviceDate(from: date),
             serviceTime: CLITransitRequestFormatting.serviceTime(from: time),
-            isArrival: try options.isArrivalTimeMode(),
+            isArrival: isArrival,
             onlyDirect: options.contains("--direct", short: "-x") || options.contains("--only-direct"),
             via: viaPlaces.map(\.station),
             transportModeFilter: transportModeFilter,
@@ -672,7 +701,7 @@ struct CommandRunner {
             preferBusyRoutes: preferBusyRoutes,
             bedOrCouchettePreference: bedOrCouchettePreference,
             trainsWithoutCompulsoryReservationOnly: trainsWithoutCompulsoryReservationOnly,
-            resultLimit: format == .ics || addToCalendar ? 1 : requestedLimit
+            resultLimit: format == .ics || addToCalendar ? 1 : limit
         )
         let connections = try await dataSource.findConnections(request: request)
         if format == .ics || addToCalendar {
@@ -700,7 +729,7 @@ struct CommandRunner {
         return try format.renderConnections(
             ConnectionsOutput(
                 request: request,
-                connections: Array(connections.prefix(requestedLimit)),
+                connections: Array(connections.prefix(limit)),
                 verbose: options.contains("--verbose", short: "-v")
             ),
             localization: localization
@@ -714,7 +743,9 @@ struct CommandRunner {
             allowedFlags: ["--arrival", "-a", "--departure", "-p", "--verbose", "-v"],
             allowedValueOptions: ["--station", "-s", "--from", "-f", "--timetable", "-T", "--date", "-d", "--time", "-m", "--format", "-o", "--limit", "-l"]
         )
-        let format = try options.outputFormat()
+        let format = try options.outputFormat(for: "departures")
+        let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? 10
+        let isArrival = try options.isArrivalTimeMode()
         let aliasDatabase = try aliasFile.load()
 
         guard let station = departureStation(in: options), !station.isEmpty else {
@@ -737,14 +768,13 @@ struct CommandRunner {
             time: time,
             serviceDate: CLITransitRequestFormatting.serviceDate(from: date),
             serviceTime: CLITransitRequestFormatting.serviceTime(from: time),
-            isArrival: try options.isArrivalTimeMode()
+            isArrival: isArrival
         )
-        let limit = options.integerValue(for: "--limit", short: "-l") ?? 10
         let departures = try await dataSource.findDepartures(request: request)
         return try format.renderDepartures(
             DeparturesOutput(
                 request: request,
-                departures: Array(departures.prefix(max(1, limit))),
+                departures: Array(departures.prefix(limit)),
                 verbose: options.contains("--verbose", short: "-v")
             ),
             localization: localization
@@ -765,7 +795,7 @@ struct CommandRunner {
                 "--municipality", "-u", "--date", "-d", "--format", "-o",
             ]
         )
-        let format = try options.outputFormat()
+        let format = try options.outputFormat(for: "station-timetables")
         let aliasDatabase = try aliasFile.load()
         guard let line = options.value(for: "--line", short: "-L")?
             .trimmingCharacters(in: .whitespacesAndNewlines),
@@ -815,7 +845,7 @@ struct CommandRunner {
         try requireCapability(.serviceDetails)
         let options = CommandOptions(arguments)
         try options.rejectUnknownOptions(allowedValueOptions: ["--timetable", "-T", "--format", "-o"])
-        let format = try options.outputFormat()
+        let format = try options.outputFormat(for: "service")
         let positional = positionalValues(in: options)
         guard positional.count == 1 else {
             throw CommandError.usage(.usageService)
@@ -842,7 +872,7 @@ struct CommandRunner {
         try requireCapability(.timetables)
         let options = CommandOptions(arguments)
         try options.rejectUnknownOptions(allowedValueOptions: ["--format", "-o"])
-        let format = try options.outputFormat()
+        let format = try options.outputFormat(for: "timetables")
         return try format.renderTimetables(
             TimetablesOutput(timetables: dataSource.timetables),
             localization: localization
@@ -874,7 +904,7 @@ struct CommandRunner {
         switch action {
         case "list":
             try options.rejectUnknownOptions(allowedValueOptions: ["--format", "-o"])
-            let format = try options.outputFormat()
+            let format = try options.outputFormat(for: "aliases")
             return try format.renderStopAliases(
                 StopAliasesOutput(
                     aliases: aliasFile.load().aliases,
@@ -885,7 +915,7 @@ struct CommandRunner {
 
         case "add":
             try options.rejectUnknownOptions(allowedValueOptions: ["--station", "-s", "--timetable", "-T", "--format", "-o"])
-            let format = try options.outputFormat()
+            let format = try options.outputFormat(for: "aliases")
             let positional = options.positional
             let station = (options.value(for: "--station", short: "-s") ?? positional.dropFirst().joined(separator: " "))
                 .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -916,7 +946,7 @@ struct CommandRunner {
 
         case "remove":
             try options.rejectUnknownOptions(allowedValueOptions: ["--format", "-o"])
-            let format = try options.outputFormat()
+            let format = try options.outputFormat(for: "aliases")
 
             guard let name = options.positional.first, !name.isEmpty else {
                 throw CommandError.usage(.usageAliasesRemove)
@@ -937,7 +967,7 @@ struct CommandRunner {
 
         case "path":
             try options.rejectUnknownOptions(allowedValueOptions: ["--format", "-o"])
-            let format = try options.outputFormat()
+            let format = try options.outputFormat(for: "aliases")
             return try format.renderStopAliasPath(
                 StopAliasPathOutput(path: aliasFile.fileURL.path),
                 localization: localization
@@ -1189,7 +1219,9 @@ private enum CommandError: Error {
     case aliasTimetableMismatch(alias: String, aliasTimetable: TransitTimetable, requestedTimetable: TransitTimetable)
     case conflictingAliasTimetables(TransitTimetable, TransitTimetable)
     case calendarImportUnavailable
+    case unknownCommand(String, usage: String)
     case unknownOption(String)
+    case missingOptionValue(String)
     case unsupportedOutputFormat(format: String, command: String)
     case ambiguousPlace(PlaceAmbiguity)
     case usage(LocalizationKey)
@@ -1244,8 +1276,12 @@ private enum CommandError: Error {
             )
         case .calendarImportUnavailable:
             return localization.text(.calendarImportUnavailable)
+        case .unknownCommand(let value, _):
+            return localization.text(.unknownCommand, value, localization.text(.appHelpHint))
         case .unknownOption(let value):
             return localization.text(.unknownOption, value)
+        case .missingOptionValue(let option):
+            return localization.text(.missingOptionValue, option)
         case .unsupportedOutputFormat(let format, let command):
             return localization.text(.unsupportedOutputFormat, format, command)
         case .ambiguousPlace(let ambiguity):
@@ -1286,7 +1322,7 @@ private enum OutputFormat: String {
 
     static func preferredErrorFormat(in arguments: [String]) -> OutputFormat {
         let options = CommandOptions(arguments)
-        return (try? options.outputFormat()) ?? .text
+        return (try? resolve(options.value(for: "--format", short: "-o"))) ?? .text
     }
 
     func renderError(_ message: String, localization: Localization) -> String {
@@ -3058,7 +3094,7 @@ private enum HTML {
 
 private struct CommandOptions {
     private static let shortFlags: Set<Character> = ["h", "a", "p", "x", "c", "v", "w"]
-    private static let shortValueOptions: Set<Character> = ["f", "t", "s", "T", "V", "L", "d", "m", "X", "M", "o", "l"]
+    private static let shortValueOptions: Set<Character> = ["f", "t", "s", "T", "V", "L", "d", "m", "X", "M", "o", "l", "u"]
 
     let arguments: [String]
 
@@ -3158,10 +3194,6 @@ private struct CommandOptions {
         }
 
         return values.filter { !$0.isEmpty }
-    }
-
-    func integerValue(for name: String, short shortName: String? = nil) -> Int? {
-        value(for: name, short: shortName).flatMap(Int.init)
     }
 
     func nonNegativeIntegerValue(for name: String, short shortName: String? = nil) throws -> Int? {
@@ -3327,8 +3359,10 @@ private struct CommandOptions {
 
         for argument in arguments {
             if let option = valueExpectedBy {
-                if allowedValueOptions.contains(argument) || allowedFlags.contains(argument) {
-                    throw CommandError.unknownOption(option)
+                let looksLikeOption = argument.hasPrefix("-") && argument.count > 1
+                    && !argument.dropFirst().allSatisfy(\.isNumber)
+                if argument.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || looksLikeOption {
+                    throw CommandError.missingOptionValue(option)
                 }
 
                 valueExpectedBy = nil
@@ -3344,6 +3378,10 @@ private struct CommandOptions {
                 if !allowedValueOptions.contains(option) {
                     throw CommandError.unknownOption(option)
                 }
+                let value = argument[argument.index(after: equalsIndex)...]
+                if value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    throw CommandError.missingOptionValue(option)
+                }
                 continue
             }
 
@@ -3355,6 +3393,10 @@ private struct CommandOptions {
             if !allowedFlags.contains(argument) {
                 throw CommandError.unknownOption(argument)
             }
+        }
+
+        if let option = valueExpectedBy {
+            throw CommandError.missingOptionValue(option)
         }
     }
 
@@ -3369,8 +3411,12 @@ private struct CommandOptions {
         return arrival
     }
 
-    func outputFormat() throws -> OutputFormat {
-        try OutputFormat.resolve(value(for: "--format", short: "-o"))
+    func outputFormat(for command: String) throws -> OutputFormat {
+        let format = try OutputFormat.resolve(value(for: "--format", short: "-o"))
+        if format == .ics && command != "connections" {
+            throw CommandError.unsupportedOutputFormat(format: "iCal", command: command)
+        }
+        return format
     }
 
     func timetable(dataSource: any TransitDataSource) throws -> TransitTimetable {

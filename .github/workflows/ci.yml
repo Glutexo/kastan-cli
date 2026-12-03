@@ -33,3 +33,19 @@ jobs:
 
       - name: Test Swift package
         run: swift test --force-resolved-versions
+
+      - name: Test CLI output streams and exit status
+        run: |
+          bin="$(swift build --force-resolved-versions --show-bin-path)/kastan"
+          captures="$(mktemp -d)"
+          trap 'rm -rf "$captures"' EXIT
+
+          "$bin" --source mock timetables --format json >"$captures/out" 2>"$captures/err"
+          grep -F '"slug" : "mock"' "$captures/out"
+          test ! -s "$captures/err"
+
+          status=0
+          "$bin" --source mock timetables --unknown --format json >"$captures/out" 2>"$captures/err" || status=$?
+          test "$status" -eq 1
+          test ! -s "$captures/out"
+          grep -F '"error"' "$captures/err"
