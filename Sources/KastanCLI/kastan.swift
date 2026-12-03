@@ -140,7 +140,77 @@ struct CommandRunner {
     private static let defaultConnectionLimit = 5
     private static let defaultDepartureLimit = 10
 
+    private enum Command: String, CaseIterable {
+        case suggest, stations, connections, departures
+        case stationTimetables = "station-timetables"
+        case service, aliases, timetables
+
+        init?(argument: String) {
+            self.init(rawValue: argument == "station-timetable" ? "station-timetables" : argument)
+        }
+
+        var summary: LocalizationKey {
+            switch self {
+            case .suggest: .helpSuggestSummary
+            case .stations: .helpStationsSummary
+            case .connections: .helpConnectionsSummary
+            case .departures: .helpDeparturesSummary
+            case .stationTimetables: .helpStationTimetablesSummary
+            case .service: .helpServiceSummary
+            case .aliases: .helpAliasesSummary
+            case .timetables: .helpTimetablesSummary
+            }
+        }
+
+        var synopses: [LocalizationKey] {
+            switch self {
+            case .suggest: [.usageSuggest]
+            case .stations: [.usageStations]
+            case .connections: [.usageConnections]
+            case .departures: [.usageDepartures]
+            case .stationTimetables: [.usageStationTimetables]
+            case .service: [.usageService]
+            case .aliases: [.usageAliases, .usageAliasesAdd, .usageAliasesRemove]
+            case .timetables: [.usageTimetables]
+            }
+        }
+
+        var optionNames: Set<String> {
+            switch self {
+            case .suggest, .stations: placeValueOptions
+            case .connections: connectionValueOptions.union(connectionFlags)
+            case .departures: departureValueOptions.union(departureFlags)
+            case .stationTimetables: stationTimetableValueOptions.union(stationTimetableFlags)
+            case .service: serviceValueOptions
+            case .aliases: aliasAddValueOptions
+            case .timetables: formatOptions
+            }
+        }
+
+        var defaultLimit: Int? {
+            switch self {
+            case .suggest, .stations: defaultPlaceLimit
+            case .connections: defaultConnectionLimit
+            case .departures: defaultDepartureLimit
+            default: nil
+            }
+        }
+    }
+
     private static let timetableOptions: Set<String> = ["--timetable", "-T"]
+    private static let formatOptions: Set<String> = ["--format", "-o"]
+    private static let limitOptions: Set<String> = ["--limit", "-l"]
+    private static let serviceValueOptions = timetableOptions.union(formatOptions)
+    private static let placeValueOptions = serviceValueOptions.union(limitOptions)
+    private static let aliasAddValueOptions = serviceValueOptions.union(["--station", "-s"])
+    private static let departureFlags: Set<String> = ["--arrival", "-a", "--departure", "-p", "--verbose", "-v"]
+    private static let departureValueOptions = placeValueOptions.union([
+        "--station", "-s", "--from", "-f", "--date", "-d", "--time", "-m",
+    ])
+    private static let stationTimetableFlags: Set<String> = ["--whole-week", "-w"]
+    private static let stationTimetableValueOptions = serviceValueOptions.union([
+        "--line", "-L", "--from", "-f", "--to", "-t", "--municipality", "-u", "--date", "-d",
+    ])
     private static let connectionFlags = Set([
         "--arrival", "-a", "--departure", "-p", "--add-to-calendar", "-c",
         "--verbose", "-v", "--details",
@@ -154,10 +224,9 @@ struct CommandRunner {
             .filter(\.connectionCommandTakesValue)
             .flatMap(\.connectionCommandNames)
     )
-    private static let connectionValueOptions = Set([
+    private static let connectionValueOptions = placeValueOptions.union([
         "--from", "-f", "--to", "-t", "--date", "-d", "--time", "-m",
-        "--format", "-o", "--limit", "-l",
-    ]).union(timetableOptions).union(connectionOptionValueOptions)
+    ]).union(connectionOptionValueOptions)
 
     init(
         dataSource: any TransitDataSource = IDOSDataSource(),
@@ -251,24 +320,24 @@ struct CommandRunner {
             arguments = sourceInvocation.arguments
 
             if arguments.contains("--help") || arguments.contains("-h") {
-                let command = arguments.drop(while: { $0 == "--help" || $0 == "-h" })
-                let options = CommandOptions(Array(command.dropFirst()))
-                let connectionsOnly = command.first == "connections"
-                let wantsTimetableFilters = connectionsOnly
+                let commandArguments = arguments.drop(while: { $0 == "--help" || $0 == "-h" })
+                let command = commandArguments.first.flatMap(Command.init(argument:))
+                let options = CommandOptions(Array(commandArguments.dropFirst()))
+                let wantsTimetableFilters = command == .connections
                     && options.firstOption(named: Self.timetableOptions) != nil
                 guard let dataSource = sourceInvocation.dataSource else {
                     if wantsTimetableFilters {
                         throw CommandError.sourceRequired(availableDataSourceIDs)
                     }
                     return .success(help(
-                        localization: localization, connectionsOnly: connectionsOnly, includesSelectedDataSource: false
+                        localization: localization, command: command, includesSelectedDataSource: false
                     ))
                 }
                 let activeRunner = CommandRunner(activeDataSource: dataSource, copying: self)
                 if wantsTimetableFilters {
                     return .success(try await activeRunner.connectionFilterHelp(options, localization: localization))
                 }
-                return .success(activeRunner.help(localization: localization, connectionsOnly: connectionsOnly))
+                return .success(activeRunner.help(localization: localization, command: command))
             }
 
             if arguments.contains("--version") {
@@ -304,24 +373,24 @@ struct CommandRunner {
         }
 
         let commandArguments = Array(arguments.dropFirst())
-        switch command {
-        case "suggest":
+        switch Command(argument: command) {
+        case .suggest:
             return try await suggestOutput(for: commandArguments, localization: localization)
-        case "stations":
+        case .stations:
             return try await stationsOutput(for: commandArguments, localization: localization)
-        case "connections":
+        case .connections:
             return try await connectionsOutput(for: commandArguments, localization: localization)
-        case "departures":
+        case .departures:
             return try await departuresOutput(for: commandArguments, localization: localization)
-        case "station-timetables", "station-timetable":
+        case .stationTimetables:
             return try await stationTimetablesOutput(for: commandArguments, localization: localization)
-        case "service":
+        case .service:
             return try await serviceOutput(for: commandArguments, localization: localization)
-        case "aliases":
+        case .aliases:
             return try await aliasesOutput(for: commandArguments, localization: localization)
-        case "timetables":
+        case .timetables:
             return try timetablesOutput(for: commandArguments, localization: localization)
-        default:
+        case nil:
             if let output = try await shorthandOutput(for: arguments, localization: localization) {
                 return output
             }
@@ -409,8 +478,8 @@ struct CommandRunner {
         ]
     }
 
-    private func generalHelpDefaults(
-        localization: Localization, includesSelectedDataSource: Bool
+    private func helpDefaults(
+        localization: Localization, command: Command?, includesSelectedDataSource: Bool
     ) -> [String: String] {
         let preferredLanguage = AppLanguage.preferred(
             languageIdentifiers: preferredLanguageIdentifiers,
@@ -418,33 +487,38 @@ struct CommandRunner {
         )
         var defaults = [
             "--language": preferredLanguage.rawValue,
-            "--limit": localization.text(
-                .helpDefaultLimits,
-                String(Self.defaultPlaceLimit),
-                String(Self.defaultConnectionLimit),
-                String(Self.defaultDepartureLimit)
-            ),
             "--format": OutputFormat.defaultFormat.rawValue,
-            "--departure": localization.text(.departure).lowercased(),
-            "--whole-week": localization.text(.helpDefaultSelectedDay),
         ]
+        if let limit = command?.defaultLimit {
+            defaults["--limit"] = String(limit)
+        }
+        if command == .connections || command == .departures {
+            defaults["--departure"] = localization.text(.departure).lowercased()
+        }
+        if command == .stationTimetables {
+            defaults["--whole-week"] = localization.text(.helpDefaultSelectedDay)
+        }
         if dataSourceRegistry.descriptors.count == 1 {
             defaults["--source"] = dataSourceRegistry.defaultDataSourceID.rawValue
         }
-        if includesSelectedDataSource {
-            defaults["--timetable"] = dataSource.defaultTimetable.identifier
-            if dataSource.descriptor.id == .idos {
+        if includesSelectedDataSource, let command {
+            if command != .aliases, command.optionNames.contains("--timetable") {
+                defaults["--timetable"] = dataSource.defaultTimetable.identifier
+            }
+            if dataSource.descriptor.id == .idos, command.optionNames.contains("--date") {
                 defaults["--date"] = localization.text(.helpDefaultToday)
+            }
+            if dataSource.descriptor.id == .idos, command.optionNames.contains("--time") {
                 defaults["--time"] = localization.text(.helpDefaultNow)
             }
         }
         return defaults.mapValues { localization.text(.helpDefaultValue, $0) }
     }
 
-    /// Shows provider IDs and the selected provider's timetable catalog in the localized option groups.
+    /// Shows shared options in the command overview and detailed options in individual command help.
     private func help(
         localization: Localization,
-        connectionsOnly: Bool = false,
+        command: Command? = nil,
         includesSelectedDataSource: Bool = true
     ) -> String {
         let sourceDescription = if dataSourceRegistry.descriptors.count == 1 {
@@ -452,51 +526,71 @@ struct CommandRunner {
         } else {
             localization.text(.helpSourceRequired, availableDataSourceIDs)
         }
-        var defaults = generalHelpDefaults(
-            localization: localization, includesSelectedDataSource: includesSelectedDataSource
+        let defaults = helpDefaults(
+            localization: localization, command: command, includesSelectedDataSource: includesSelectedDataSource
         )
-        if connectionsOnly {
-            defaults["--limit"] = localization.text(.helpDefaultValue, String(Self.defaultConnectionLimit))
-        }
         let layout = helpLayout
-        var additions = journeyHelpAdditions(localization: localization, layout: layout)
-        additions["--language"] = layout.valueList(localization.text(.helpLanguageValues))
-        additions["--format"] = layout.valueList(localization.text(.helpOutputFormatValues))
-        additions["--help"] = localization.text(.helpTimetableFiltersHint).split(separator: "\n")
-            .enumerated().map { index, line in
-                let indent = index == 0 ? 4 : 6
-                return layout.paragraph(String(line), indent: indent, continuationIndent: indent + 2)
-            }.joined(separator: "\n")
-        var timetableHelp = [layout.paragraph(localization.text(.helpTimetableFiltersReference), indent: 4)]
-        if includesSelectedDataSource {
-            let entries = dataSource.timetables.map { ($0.identifier, localization.timetableName($0)) }
-            if !entries.isEmpty {
-                timetableHelp.append(layout.valueList(heading: localization.text(.helpTimetableValues), entries: entries))
+        var sections = [localization.text(.helpGeneralOptions, sourceDescription)]
+        var additions = ["--language": layout.valueList(localization.text(.helpLanguageValues))]
+        var formatValues = localization.text(.helpOutputFormatValues)
+        var content: [String] = []
+
+        if let command {
+            sections.append(localization.text(.helpSearchOptions))
+            var timetableHelp: [String] = []
+            if command == .connections {
+                sections.append(contentsOf: journeyHelpSections(localization: localization))
+                additions.merge(journeyHelpAdditions(localization: localization, layout: layout)) { _, new in new }
+                formatValues += "\n" + localization.text(.helpCalendarFormatValue)
+                additions["--help"] = localization.text(.helpTimetableFiltersHint).split(separator: "\n")
+                    .enumerated().map { index, line in
+                        let indent = index == 0 ? 4 : 6
+                        return layout.paragraph(String(line), indent: indent, continuationIndent: indent + 2)
+                    }.joined(separator: "\n")
+                timetableHelp.append(layout.paragraph(localization.text(.helpTimetableFiltersReference), indent: 4))
+            }
+            if command == .stationTimetables {
+                sections.append(localization.text(.helpStationTimetableOptions))
+            }
+            if command.optionNames.contains("--timetable") {
+                if includesSelectedDataSource {
+                    let entries = dataSource.timetables.map { ($0.identifier, localization.timetableName($0)) }
+                    if !entries.isEmpty {
+                        timetableHelp.append(layout.valueList(
+                            heading: localization.text(.helpTimetableValues), entries: entries
+                        ))
+                    }
+                } else {
+                    timetableHelp.append(layout.paragraph(localization.text(.helpTimetableSelectSource), indent: 4))
+                }
+            }
+            if !timetableHelp.isEmpty {
+                additions["--timetable"] = timetableHelp.joined(separator: "\n")
             }
         } else {
-            timetableHelp.append(layout.paragraph(localization.text(.helpTimetableSelectSource), indent: 4))
-        }
-        additions["--timetable"] = timetableHelp.joined(separator: "\n")
-        let connectionSynopsis = localization.text(.helpConnectionSynopsis)
-        let synopses = connectionsOnly ? connectionSynopsis : localization.text(.helpSynopses, connectionSynopsis)
-        let usage = ([localization.text(.helpUsageHeading)] + synopses.split(separator: "\n").map(layout.synopsis))
-            .joined(separator: "\n")
-        var sections = [
-            localization.text(.helpGeneralOptions, sourceDescription),
-            localization.text(.helpSearchOptions),
-        ] + journeyHelpSections(localization: localization)
-        if !connectionsOnly {
-            sections.append(localization.text(.helpStationTimetableOptions))
-        }
-        sections.append(localization.text(.helpOutputOptions))
-        let optionNames = connectionsOnly ? Self.connectionValueOptions.union(Self.connectionFlags)
-            .union(["--help", "--version", "--language", "--source"]) : nil
-        let optionGroups = sections.compactMap {
-            layout.section($0, including: optionNames, defaultNotes: defaults, additions: additions)
+            let commands = Command.allCases.map { "\($0.rawValue)\t\(localization.text($0.summary))" }
+            let commandList = ([localization.text(.helpCommandsHeading)] + commands).joined(separator: "\n")
+            if let group = layout.section(commandList) {
+                content.append(group)
+            }
+            content.append(layout.paragraph(localization.text(.helpCommandHint)))
+            content.append(layout.paragraph(localization.text(.helpShorthandHint)))
         }
 
-        let footer = layout.paragraph(localization.text(.helpAliasLocation))
-        return ([usage] + optionGroups + [footer]).joined(separator: "\n\n")
+        additions["--format"] = layout.valueList(formatValues)
+        sections.append(localization.text(.helpOutputOptions))
+        let optionNames = Self.formatOptions.union(command?.optionNames ?? [])
+            .union(["--help", "--version", "--language", "--source"])
+        content += sections.compactMap {
+            layout.section($0, including: optionNames, defaultNotes: defaults, additions: additions)
+        }
+        if command == .aliases {
+            content.append(layout.paragraph(localization.text(.helpAliasLocation)))
+        }
+
+        let synopses = (command?.synopses ?? [.helpRootSynopsis]).map { layout.synopsis(localization.text($0)[...]) }
+        let usage = ([localization.text(.helpUsageHeading)] + synopses).joined(separator: "\n")
+        return ([usage] + content).joined(separator: "\n\n")
     }
 
     private func connectionFilterHelp(_ options: CommandOptions, localization: Localization) async throws -> String {
@@ -706,7 +800,7 @@ struct CommandRunner {
     private func suggestOutput(for arguments: [String], localization: Localization) async throws -> String {
         try requireCapability(.placeSuggestions)
         let options = CommandOptions(arguments)
-        try options.rejectUnknownOptions(allowedValueOptions: ["--timetable", "-T", "--format", "-o", "--limit", "-l"])
+        try options.rejectUnknownOptions(allowedValueOptions: Self.placeValueOptions)
         let format = try options.outputFormat(for: "suggest")
         let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? Self.defaultPlaceLimit
         let timetable = try options.timetable(dataSource: dataSource)
@@ -726,7 +820,7 @@ struct CommandRunner {
     private func stationsOutput(for arguments: [String], localization: Localization) async throws -> String {
         try requireCapability(.stationSearch)
         let options = CommandOptions(arguments)
-        try options.rejectUnknownOptions(allowedValueOptions: ["--timetable", "-T", "--format", "-o", "--limit", "-l"])
+        try options.rejectUnknownOptions(allowedValueOptions: Self.placeValueOptions)
         let format = try options.outputFormat(for: "stations")
         let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? Self.defaultPlaceLimit
         let timetable = try options.timetable(dataSource: dataSource)
@@ -872,7 +966,7 @@ struct CommandRunner {
         let connections = try await dataSource.findConnections(request: request)
         if format == .ics || addToCalendar {
             guard let connection = connections.first else {
-                throw CommandError.usage(.idosNoConnections)
+                throw CommandError.noConnectionsToExport
             }
 
             let calendar = try await dataSource.connectionCalendar(
@@ -915,8 +1009,8 @@ struct CommandRunner {
         try requireCapability(.departures)
         let options = CommandOptions(arguments)
         try options.rejectUnknownOptions(
-            allowedFlags: ["--arrival", "-a", "--departure", "-p", "--verbose", "-v"],
-            allowedValueOptions: ["--station", "-s", "--from", "-f", "--timetable", "-T", "--date", "-d", "--time", "-m", "--format", "-o", "--limit", "-l"]
+            allowedFlags: Self.departureFlags,
+            allowedValueOptions: Self.departureValueOptions
         )
         let format = try options.outputFormat(for: "departures")
         let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? Self.defaultDepartureLimit
@@ -964,11 +1058,8 @@ struct CommandRunner {
         try requireCapability(.stationTimetables)
         let options = CommandOptions(arguments)
         try options.rejectUnknownOptions(
-            allowedFlags: ["--whole-week", "-w"],
-            allowedValueOptions: [
-                "--line", "-L", "--from", "-f", "--to", "-t", "--timetable", "-T",
-                "--municipality", "-u", "--date", "-d", "--format", "-o",
-            ]
+            allowedFlags: Self.stationTimetableFlags,
+            allowedValueOptions: Self.stationTimetableValueOptions
         )
         let format = try options.outputFormat(for: "station-timetables")
         let aliasDatabase = try aliasFile.load()
@@ -1019,7 +1110,7 @@ struct CommandRunner {
     private func serviceOutput(for arguments: [String], localization: Localization) async throws -> String {
         try requireCapability(.serviceDetails)
         let options = CommandOptions(arguments)
-        try options.rejectUnknownOptions(allowedValueOptions: ["--timetable", "-T", "--format", "-o"])
+        try options.rejectUnknownOptions(allowedValueOptions: Self.serviceValueOptions)
         let format = try options.outputFormat(for: "service")
         let positional = positionalValues(in: options)
         guard positional.count == 1 else {
@@ -1046,7 +1137,7 @@ struct CommandRunner {
     private func timetablesOutput(for arguments: [String], localization: Localization) throws -> String {
         try requireCapability(.timetables)
         let options = CommandOptions(arguments)
-        try options.rejectUnknownOptions(allowedValueOptions: ["--format", "-o"])
+        try options.rejectUnknownOptions(allowedValueOptions: Self.formatOptions)
         let format = try options.outputFormat(for: "timetables")
         return try format.renderTimetables(
             TimetablesOutput(timetables: dataSource.timetables),
@@ -1078,7 +1169,7 @@ struct CommandRunner {
 
         switch action {
         case "list":
-            try options.rejectUnknownOptions(allowedValueOptions: ["--format", "-o"])
+            try options.rejectUnknownOptions(allowedValueOptions: Self.formatOptions)
             let format = try options.outputFormat(for: "aliases")
             return try format.renderStopAliases(
                 StopAliasesOutput(
@@ -1089,7 +1180,7 @@ struct CommandRunner {
             )
 
         case "add":
-            try options.rejectUnknownOptions(allowedValueOptions: ["--station", "-s", "--timetable", "-T", "--format", "-o"])
+            try options.rejectUnknownOptions(allowedValueOptions: Self.aliasAddValueOptions)
             let format = try options.outputFormat(for: "aliases")
             let positional = options.positional
             let station = (options.value(for: "--station", short: "-s") ?? positional.dropFirst().joined(separator: " "))
@@ -1120,7 +1211,7 @@ struct CommandRunner {
             )
 
         case "remove":
-            try options.rejectUnknownOptions(allowedValueOptions: ["--format", "-o"])
+            try options.rejectUnknownOptions(allowedValueOptions: Self.formatOptions)
             let format = try options.outputFormat(for: "aliases")
 
             guard let name = options.positional.first, !name.isEmpty else {
@@ -1141,7 +1232,7 @@ struct CommandRunner {
             )
 
         case "path":
-            try options.rejectUnknownOptions(allowedValueOptions: ["--format", "-o"])
+            try options.rejectUnknownOptions(allowedValueOptions: Self.formatOptions)
             let format = try options.outputFormat(for: "aliases")
             return try format.renderStopAliasPath(
                 StopAliasPathOutput(path: aliasFile.fileURL.path),
@@ -1400,6 +1491,7 @@ private enum CommandError: Error {
     case missingOptionValue(String)
     case unsupportedOutputFormat(format: String, command: String)
     case ambiguousPlace(PlaceAmbiguity)
+    case noConnectionsToExport
     case usage(LocalizationKey)
 
     func message(localization: Localization) -> String {
@@ -1464,8 +1556,10 @@ private enum CommandError: Error {
             return localization.text(.unsupportedOutputFormat, format, command)
         case .ambiguousPlace(let ambiguity):
             return ambiguity.message(localization: localization)
+        case .noConnectionsToExport:
+            return localization.text(.idosNoConnections)
         case .usage(let key):
-            return localization.text(key)
+            return localization.text(.usageLine, localization.text(key))
         }
     }
 }

@@ -53,23 +53,39 @@ func queryCommandsRequirePositiveLimits(command: [String], value: String) async 
     #expect(json["error"] as? String == "Unknown command: one. Run kastan --help for usage.")
 }
 
-@Test func helpOutputShowsUsage() async {
-    let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["--help"])
+@Test(arguments: ["cs", "en"], [40, 60, 80])
+func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
+    let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
+    let help = await runner.output(for: ["--help", "--language", language])
+    let commands = ["suggest", "stations", "connections", "departures", "station-timetables", "service", "aliases", "timetables"]
+    let commandList = language == "cs" ? "📚 Příkazy" : "📚 Commands"
+    let commandHint = language == "cs" ? "kastan <příkaz> --help" : "kastan <command> --help"
+
+    #expect(help.contains(commandList))
+    #expect(help.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(commandHint))
+    for command in commands {
+        #expect(help.contains("\n  \(command) ") || help.contains("\n  \(command)\n"))
+    }
+    let lines = help.split(separator: "\n")
+    let options = lines.filter { $0.hasPrefix("  -") }.compactMap { line in
+        line.split(whereSeparator: \.isWhitespace).first { $0.hasPrefix("--") }
+    }
+    #expect(options == ["--help", "--version", "--language,", "--source", "--format"])
+    #expect(!help.contains("ics —"))
+    #expect(!help.contains("--timetable"))
+    #expect(!help.contains("--details"))
+    #expect(lines.allSatisfy { $0.count <= width })
+}
+
+@Test func connectionHelpShowsAllConnectionOptions() async {
+    let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["connections", "--help"])
 
     #expect(output.contains("🌰 Usage:"))
     #expect(output.contains("connections"))
-    #expect(output.contains("departures"))
-    #expect(output.contains("station-timetables"))
-    #expect(output.contains("timetables"))
-    #expect(output.contains("aliases"))
-    #expect(output.contains("stations"))
     #expect(output.contains("--timetable"))
-    #expect(output.contains("--station"))
     #expect(output.contains("--arrival"))
     #expect(output.contains("--departure"))
-    #expect(output.contains("--whole-week"))
     #expect(output.contains("--line"))
-    #expect(output.contains("--municipality"))
     #expect(output.contains("--via"))
     #expect(output.contains("--direct"))
     #expect(output.contains("--transport-mode"))
@@ -96,8 +112,8 @@ func queryCommandsRequirePositiveLimits(command: [String], value: String) async 
     #expect(output.contains("-o, --format"))
     #expect(output.contains("-v, --verbose"))
     #expect(output.contains("Show result and service IDs"))
-    #expect(output.contains("kastan service <service-id> [-T alias] [-o text|markdown|html|json]"))
     #expect(output.contains("json — structured data for scripts"))
+    #expect(output.contains("ics — calendar file for the first returned connection"))
     #expect(output.contains("Direct connections only"))
     #expect(!output.contains("--jr"))
     #expect(output.contains("--version"))
@@ -110,23 +126,23 @@ func queryCommandsRequirePositiveLimits(command: [String], value: String) async 
 }
 
 @Test(arguments: [60, 80], ["cs", "en"])
-func helpGroupsOptionsAndWrapsLongEntries(width: Int, language: String) async {
+func connectionHelpGroupsOptionsAndWrapsLongEntries(width: Int, language: String) async {
     let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
-    let help = await runner.output(for: ["--help", "--language", language])
+    let help = await runner.output(for: ["connections", "--help", "--language", language])
     let lines = help.split(separator: "\n")
     let groups = language == "cs" ? [
         "⚙️ Obecné volby", "📍 Místo, datum a čas", "🎛️ Filtry spojení", "🚶 Přestupy a chůze",
-        "♿ Přístupnost", "🎒 Předvolby cestování", "🚏 Zastávkové jízdní řády", "📋 Výstup a kalendář",
+        "♿ Přístupnost", "🎒 Předvolby cestování", "📋 Výstup",
     ] : [
         "⚙️ General options", "📍 Places, date, and time", "🎛️ Connection filters", "🚶 Transfers and walking",
-        "♿ Accessibility", "🎒 Travel preferences", "🚏 Station Timetables", "📋 Output and calendar",
+        "♿ Accessibility", "🎒 Travel preferences", "📋 Output",
     ]
     let defaults = language == "cs" ? [
         "Formát výsledků (výchozí: text)",
-        "(výchozí: 8 pro suggest a stations, 5 pro connections, 10 pro departures)",
+        "(výchozí: 5)",
     ] : [
         "Format of the results (default: text)",
-        "(default: 8 for suggest and stations, 5 for connections, 10 for departures)",
+        "(default: 5)",
     ]
 
     let valueDescriptions = language == "cs"
@@ -147,6 +163,29 @@ func helpGroupsOptionsAndWrapsLongEntries(width: Int, language: String) async {
     #expect(!unwrappedHelp.contains("Výchozí hodnotu určuje zdroj dat a jízdní řád."))
     #expect(!unwrappedHelp.contains("The data source supplies the default for the timetable."))
     #expect(lines.allSatisfy { $0.count <= width })
+}
+
+@Test(arguments: [
+    ["suggest", "--limit", "--timetable"],
+    ["stations", "--limit", "--timetable"],
+    ["departures", "--station", "--arrival", "--verbose"],
+    ["station-timetables", "-L, --line", "--municipality", "--whole-week"],
+    ["service", "<service-id>", "--timetable"],
+    ["aliases", "aliases add", "aliases remove", "KASTAN_ALIAS_DATABASE"],
+    ["timetables", "--format", "json —"],
+])
+func eachSubcommandHasItsOwnHelp(invocation: [String]) async throws {
+    let command = try #require(invocation.first)
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let help = await runner.output(for: [command, "--help"])
+
+    #expect(help.contains("\n  kastan \(command) "))
+    for entry in invocation.dropFirst() {
+        #expect(help.contains(entry))
+    }
+    #expect(!help.contains("📚 Commands"))
+    #expect(!help.contains("--transport-mode"))
+    #expect(!help.contains("ics —"))
 }
 
 @Test(arguments: [
@@ -354,9 +393,9 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     let sourceWithEquals = await runner.output(
         for: ["timetables", "--format", "json", "--source=alternate"]
     )
-    let alternateHelp = await runner.output(for: ["--source", "alternate", "--help"])
+    let alternateHelp = await runner.output(for: ["--source", "alternate", "suggest", "--help"])
     let alternateCzechHelp = await runner.output(
-        for: ["--source=alternate", "--help", "--language", "cs"]
+        for: ["--source=alternate", "suggest", "--help", "--language", "cs"]
     )
     let alternateUnknownCommand = await runner.output(
         for: ["--source=alternate", "unknown", "extra", "arguments"]
@@ -383,9 +422,9 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     #expect(alternateHelp.contains("\n      shared — Alternate shared timetable\n"))
     #expect(!alternateHelp.contains("IDOS shared timetable"))
     #expect(alternateCzechHelp.contains("(výchozí: shared)"))
-    #expect(alternateUnknownCommand.contains("(default: shared)"))
+    #expect(alternateUnknownCommand.contains("📚 Commands"))
+    #expect(!alternateUnknownCommand.contains("(default: shared)"))
     #expect(genericHelp.contains("Required data source ID (available: alternate, idos)"))
-    #expect(genericHelp.contains("Use --help --source <source-id> to see the list."))
     #expect(!genericHelp.contains("Known timetables (id)"))
     #expect(!genericHelp.contains("default: idos"))
     #expect(!genericHelp.contains("(default: shared)"))
@@ -459,7 +498,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
         for: ["connections", "Mockov", "Testov", "--source=mock", "--format", "json"]
     )
     let ordinaryHelp = await runner.output(for: ["--help"])
-    let help = await runner.output(for: ["--source", "mock", "--help"])
+    let help = await runner.output(for: ["--source", "mock", "connections", "--help"])
     let json = try jsonDictionary(output)
     let connection = try #require((json["connections"] as? [[String: Any]])?.first)
 

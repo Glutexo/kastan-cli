@@ -126,15 +126,17 @@ directory. Run `make install-cli` again after updating the checkout to refresh t
 
 ## Commands
 
-Ask the executable for the complete current command reference:
+Use the main help for the command list and shared options. Add a command name to see its syntax and options.
 
 ```sh
 swift run kastan-cli --help
+swift run kastan-cli station-timetables --help
 ```
 
 Help groups options by purpose and wraps at 80 columns by default. Set `COLUMNS` to fit a different terminal width.
-Lists of values pair each command-line spelling with a description. The `--timetable` entry lists the selected
-source's known timetable IDs and their names. The `--help` entry shows how to list the filters for one of those IDs.
+Lists of values pair each command-line spelling with a description. In a command's help, the `--timetable`
+entry lists the selected source's known timetable IDs and names. The connection command's `--help` entry
+shows how to list filters for one of those IDs.
 
 ### Places and Stations
 
@@ -237,7 +239,7 @@ swift run kastan-cli connections -h -T vlaky --language cs
 
 For IDOS, Kaštan reads the timetable's current search form. The command needs no endpoints and only loads the
 filter information. It shows published defaults in parentheses for transfer and walking limits and the bed or
-couchette preference where available. Run `--help` for usage and options across all commands.
+couchette preference where available. Run `--help` for the command list and shared options.
 
 #### Connection Details
 
@@ -391,8 +393,8 @@ In IDOS, the default search starts at the current date and time and looks for de
 format is `text`.
 `--limit` / `-l` accepts a positive integer. Its defaults are 8 for `suggest` and `stations`, 5 for
 `connections`, and 10 for `departures`.
-General help shows concrete defaults in parentheses. Use timetable-specific help to see the defaults IDOS
-publishes for that timetable.
+Help shows concrete defaults in parentheses where the options are listed. Use timetable-specific help to see the
+defaults IDOS publishes for that timetable.
 
 ## Language
 
