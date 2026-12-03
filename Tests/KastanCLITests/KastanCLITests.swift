@@ -1505,6 +1505,58 @@ func connectionCommandRendersDetailsInHumanReadableFormats(format: String) async
     #expect(output.contains("2. Sídliště Petřiny - stop (Praha)"))
 }
 
+@Test(arguments: ["--from", "--to", "--via"])
+func connectionCommandAcceptsEachPrintedChoiceForPlacesWithTheSameName(option: String) async throws {
+    let name = "Frýdek-Místek"
+    let suggestions = [
+        TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "station", value: "100003", value2: "9802"),
+        TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "municipality", value: "1", value2: "2242"),
+    ]
+    let initial = ["connections", "-T", "vlaky", "--via", "Pardubice"]
+    let from = option == "--from" ? [] : ["--from", "Praha"]
+    let to = option == "--to" ? [] : ["--to", "Brno"]
+    let arguments = initial + from + to
+    let runner = englishCommandRunner(client: MockIDOSClient(suggestionResultsByPrefix: [name: suggestions]))
+    guard case .failure(let output) = await runner.run(arguments + [option, name]) else {
+        Issue.record("Expected an ambiguity for \(option)")
+        return
+    }
+    #expect(output.contains("1. Frýdek-Místek - station"))
+    #expect(output.contains("2. Frýdek-Místek - municipality"))
+
+    let prefix = "   \(option)='"
+    let values = output.split(separator: "\n").filter { $0.hasPrefix(prefix) && $0.hasSuffix("'") }
+        .map { String($0.dropFirst(prefix.count).dropLast()) }
+    try #require(values.count == suggestions.count)
+    #expect(Set(values).count == 2)
+
+    for (suggestion, value) in zip(suggestions, values) {
+        let selection = try #require(TransitPlaceSelection(suggestion: suggestion))
+        let client = MockIDOSClient(
+            expectedFrom: option == "--from" ? name : "Praha",
+            expectedTo: option == "--to" ? name : "Brno",
+            expectedFromSelection: option == "--from" ? selection : nil,
+            expectedToSelection: option == "--to" ? selection : nil,
+            expectedVia: option == "--via" ? ["Pardubice", name] : ["Pardubice"],
+            expectedViaSelections: option == "--via" ? [nil, selection] : nil,
+            suggestionResultsByPrefix: [name: suggestions]
+        )
+        guard case .success = await englishCommandRunner(client: client).run(arguments + ["\(option)=\(value)"]) else {
+            Issue.record("The printed choice did not work for \(option): \(value)")
+            continue
+        }
+    }
+}
+
+@Test func connectionCommandRejectsMalformedSelectionsAndSelectionsForAnotherTimetable() async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let arguments = ["connections", "-T", "pid", "--to", "Praha", "--from"]
+    let malformed = await runner.output(for: arguments + ["Frýdek-Místek @place:idos/vlaky/%ZZ"])
+    let wrongTimetable = await runner.output(for: arguments + ["Frýdek-Místek @place:idos/vlaky/100003%1F9802"])
+    #expect(malformed.contains("Invalid place selection for --from."))
+    #expect(wrongTimetable.contains("Use the place selection for --from with --source idos --timetable vlaky."))
+}
+
 @Test func connectionCommandLimitsMaximumTransfers() async {
     let output = await englishCommandRunner(client: MockIDOSClient(expectedMaxTransfers: 0)).output(
         for: ["connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky", "--max-transfers", "0", "--limit", "1"]
@@ -1998,9 +2050,10 @@ func connectionCommandRendersDetailsInHumanReadableFormats(format: String) async
     #expect(output.contains("❌ Error: Unknown option: --unknown."))
 }
 
-@Test func departuresCommandReportsAmbiguousStationNames() async {
+@Test func departuresCommandReportsAmbiguousStationNames() async throws {
+    let suggestions = ambiguousPIDStationSuggestions()
     let output = await englishCommandRunner(
-        client: MockIDOSClient(stationResultsByPrefix: ["sí pe": ambiguousPIDStationSuggestions()])
+        client: MockIDOSClient(stationResultsByPrefix: ["sí pe": suggestions])
     ).output(
         for: ["departures", "sí pe", "--timetable", "pid"]
     )
@@ -2008,6 +2061,17 @@ func connectionCommandRendersDetailsInHumanReadableFormats(format: String) async
     #expect(output.contains("❌ Error: Ambiguous station name: sí pe (Prague + PID)."))
     #expect(output.contains("1. Sídliště Petrovice - stop (Praha)"))
     #expect(output.contains("2. Sídliště Petřiny - stop (Praha)"))
+    let value = "Sídliště Petrovice @place:idos/pid/301003%1F6362"
+    #expect(output.contains("--station='\(value)'"))
+
+    let suggestion = try #require(suggestions.first)
+    let client = MockIDOSClient(
+        expectedDepartureTimetable: "pid",
+        expectedStation: "Sídliště Petrovice",
+        expectedStationSelection: TransitPlaceSelection(suggestion: suggestion)
+    )
+    let selected = await englishCommandRunner(client: client).output(for: ["departures", "-T", "pid", "--station=\(value)"])
+    #expect(selected.contains("🚏 Departures Sídliště Petrovice"))
 }
 
 @Test func timetablesCommandPrintsCommonAliases() async {
@@ -2155,6 +2219,7 @@ func connectionCommandRendersDetailsInHumanReadableFormats(format: String) async
     #expect(output.contains("❌ Error: Ambiguous station name: sí pe (Prague + PID)."))
     #expect(output.contains("1. Sídliště Petrovice - stop (Praha)"))
     #expect(output.contains("2. Sídliště Petřiny - stop (Praha)"))
+    #expect(output.contains("--station='Sídliště Petrovice'"))
 }
 
 @Test func aliasesCommandPrintsDatabasePath() async {
@@ -2444,9 +2509,12 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding {
     var expectedConnectionTimetable = "vlaky"
     var expectedFrom = "Praha"
     var expectedTo = "Brno"
+    var expectedFromSelection: TransitPlaceSelection? = nil
+    var expectedToSelection: TransitPlaceSelection? = nil
     var expectedIsArrival = false
     var expectedOnlyDirect = false
     var expectedVia: [String] = []
+    var expectedViaSelections: [TransitPlaceSelection?]? = nil
     var expectedTransportModeFilter: TransitConnectionTransportModeFilter? = nil
     var expectedCarrierFilter: TransitConnectionNameFilter? = nil
     var expectedLineFilter: TransitConnectionNameFilter? = nil
@@ -2472,6 +2540,7 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding {
     var connectionResults: [IDOSConnection]? = nil
     var expectedDepartureTimetable = "odis"
     var expectedStation = "Ostrava,Hrabůvka,Benzina"
+    var expectedStationSelection: TransitPlaceSelection? = nil
     var resolvedStationName: String? = nil
     var expectedDepartureIsArrival = false
     var departureResults: [IDOSDeparture]? = nil
@@ -2540,9 +2609,12 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding {
         #expect(request.timetable.slug == expectedConnectionTimetable)
         #expect(request.from == expectedFrom)
         #expect(request.to == expectedTo)
+        #expect(request.fromSelection == expectedFromSelection)
+        #expect(request.toSelection == expectedToSelection)
         #expect(request.isArrival == expectedIsArrival)
         #expect(request.onlyDirect == expectedOnlyDirect)
         #expect(request.via == expectedVia)
+        #expect(request.viaSelections == expectedViaSelections)
         #expect(request.transportModeFilter == expectedTransportModeFilter)
         #expect(request.carrierFilter == expectedCarrierFilter)
         #expect(request.lineFilter == expectedLineFilter)
@@ -2672,6 +2744,7 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding {
     func findDepartures(request: IDOSDeparturesRequest) async throws -> [IDOSDeparture] {
         #expect(request.timetable.slug == expectedDepartureTimetable)
         #expect(request.station == expectedStation)
+        #expect(request.stationSelection == expectedStationSelection)
         #expect(request.isArrival == expectedDepartureIsArrival)
 
         if let departureResults {
@@ -2856,6 +2929,7 @@ private func connectionResult(
 private func ambiguousPIDStationSuggestions() -> [IDOSSuggestion] {
     [
         IDOSSuggestion(
+            timetableIdentifier: "pid",
             selectedText: "Sídliště Petrovice",
             text: "Sídliště Petrovice",
             description: "stop (Praha)",
@@ -2864,6 +2938,7 @@ private func ambiguousPIDStationSuggestions() -> [IDOSSuggestion] {
             iconId: 4
         ),
         IDOSSuggestion(
+            timetableIdentifier: "pid",
             selectedText: "Sídliště Petřiny",
             text: "Sídliště Petřiny",
             description: "stop (Praha)",

@@ -161,6 +161,10 @@ swift run kastan-cli connections "Praha → Brno"
 swift run kastan-cli Praha→Brno
 ```
 
+When a place name is ambiguous, copy the `--from`, `--to`, or `--via` argument shown under the intended result.
+The quoted value selects that exact place, including when a station and municipality share a name. Keep the
+same `--source` and `--timetable`. With positional arguments, replace the ambiguous name with the quoted value.
+
 Connection searches support the complete library journey-option contract. For example:
 
 ```sh
@@ -266,6 +270,8 @@ swift run kastan-cli departures --station "Ostrava,Hrabůvka,Benzina" --timetabl
 swift run kastan-cli departures --station "Ostrava,Hrabůvka,Benzina" --timetable odis --arrival
 swift run kastan-cli "Ostrava,Hrabůvka,Benzina" --timetable odis --time 16:00
 ```
+
+When multiple stops match, use the `--station` argument shown under the intended stop.
 
 ### Station Timetables
 

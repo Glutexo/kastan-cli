@@ -101,6 +101,10 @@
 "error.ambiguousStation" = "Nejednoznačný název stanice: {0} ({1}).";
 "error.ambiguousPlace" = "Nejednoznačný název místa: {0} ({1}).";
 "error.chooseOne" = "Vyberte jednu z možností:";
+"error.placeMatches" = "Nalezená místa:";
+"error.placeChoiceUnavailable" = "Pro tuto položku není k dispozici jednoznačná hodnota.";
+"error.invalidPlaceSelection" = "Neplatný výběr místa pro {0}. Zkopírujte celou hodnotu z nabídky.";
+"error.placeSelectionContext" = "Výběr místa pro {0} použijte s --source {1} --timetable {2}.";
 "label.timetable" = "Jízdní řád";
 "label.municipality" = "Obec";
 "label.place" = "Místo";

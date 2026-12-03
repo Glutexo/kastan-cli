@@ -923,25 +923,31 @@ struct CommandRunner {
             for: "--trains-without-compulsory-reservation-only"
         )
         try requireConnectionOptions(in: options, timetable: timetable)
-        try await rejectAmbiguousPlaces(
-            [fromPlace, toPlace] + viaPlaces,
-            timetable: timetable,
-            stationOnly: false
-        )
+        let fromSelection = try await placeSelection(for: fromPlace, argument: .from, timetable: timetable)
+        let toSelection = try await placeSelection(for: toPlace, argument: .to, timetable: timetable)
+        var viaSelections: [TransitPlaceSelection?] = []
+        for place in viaPlaces {
+            let selection = try await placeSelection(for: place, argument: .via, timetable: timetable)
+            viaSelections.append(selection)
+        }
+        let via = zip(viaPlaces, viaSelections).map { place, selection in selection?.text ?? place.station }
 
         let date = options.value(for: "--date", short: "-d")
         let time = options.value(for: "--time", short: "-m")
         let request = TransitConnectionRequest(
             timetable: timetable,
-            from: fromPlace.station,
-            to: toPlace.station,
+            from: fromSelection?.text ?? fromPlace.station,
+            to: toSelection?.text ?? toPlace.station,
+            fromSelection: fromSelection,
+            toSelection: toSelection,
             date: date,
             time: time,
             serviceDate: CLITransitRequestFormatting.serviceDate(from: date),
             serviceTime: CLITransitRequestFormatting.serviceTime(from: time),
             isArrival: isArrival,
             onlyDirect: options.contains("--direct", short: "-x") || options.contains("--only-direct"),
-            via: viaPlaces.map(\.station),
+            via: via,
+            viaSelections: viaSelections.contains { $0 != nil } ? viaSelections : nil,
             transportModeFilter: transportModeFilter,
             carrierFilter: carrierFilter,
             lineFilter: lineFilter,
@@ -1026,13 +1032,14 @@ struct CommandRunner {
             explicitValue: options.value(for: "--timetable", short: "-T"),
             aliases: [stationPlace.alias].compactMap(\.self)
         )
-        try await rejectAmbiguousPlaces([stationPlace], timetable: timetable, stationOnly: true)
+        let selection = try await placeSelection(for: stationPlace, argument: .station, timetable: timetable)
 
         let date = options.value(for: "--date", short: "-d")
         let time = options.value(for: "--time", short: "-m")
         let request = TransitDeparturesRequest(
             timetable: timetable,
-            station: stationPlace.station,
+            station: selection?.text ?? stationPlace.station,
+            stationSelection: selection,
             date: date,
             time: time,
             serviceDate: CLITransitRequestFormatting.serviceDate(from: date),
@@ -1194,7 +1201,7 @@ struct CommandRunner {
             }
 
             let timetable = try dataSource.resolveTimetable(timetableValue)
-            try await rejectAmbiguousPlace(station, timetable: timetable, stationOnly: true)
+            try await rejectAmbiguousPlace(station, argument: .aliasStation, timetable: timetable)
             var database = try aliasFile.load()
             let action = database.alias(named: name) == nil ? "added" : "updated"
             let alias = StopAlias(name: name, station: station, timetable: timetable)
@@ -1252,25 +1259,34 @@ struct CommandRunner {
         return ResolvedPlace(station: alias.station, alias: alias)
     }
 
-    private func rejectAmbiguousPlaces(
-        _ places: [ResolvedPlace],
-        timetable: TransitTimetable,
-        stationOnly: Bool
-    ) async throws {
-        for place in places where place.alias == nil {
-            try await rejectAmbiguousPlace(place.station, timetable: timetable, stationOnly: stationOnly)
+    private func placeSelection(
+        for place: ResolvedPlace, argument: PlaceArgument, timetable: TransitTimetable
+    ) async throws -> TransitPlaceSelection? {
+        guard place.alias == nil else { return nil }
+        if place.station.contains(CLIPlaceSelection.marker) {
+            guard let selection = CLIPlaceSelection.parse(place.station),
+                  let identifier = selection.timetableIdentifier else {
+                throw CommandError.invalidPlaceSelection(argument.flag)
+            }
+            guard selection.dataSourceID == timetable.dataSourceID, identifier == timetable.identifier else {
+                throw CommandError.placeSelectionContext(argument.flag, selection.dataSourceID.rawValue, identifier)
+            }
+            return selection
         }
+
+        try await rejectAmbiguousPlace(place.station, argument: argument, timetable: timetable)
+        return nil
     }
 
     private func rejectAmbiguousPlace(
         _ value: String,
-        timetable: TransitTimetable,
-        stationOnly: Bool
+        argument: PlaceArgument,
+        timetable: TransitTimetable
     ) async throws {
-        let capability: TransitDataSourceCapability = stationOnly ? .stationSearch : .placeSuggestions
+        let capability: TransitDataSourceCapability = argument.stationOnly ? .stationSearch : .placeSuggestions
         guard dataSource.descriptor.supports(capability) else { return }
 
-        let suggestions = stationOnly
+        let suggestions = argument.stationOnly
             ? try await dataSource.searchStations(prefix: value, limit: 8, timetable: timetable)
             : try await dataSource.suggest(prefix: value, limit: 8, timetable: timetable)
         let candidates = uniqueSuggestions(suggestions)
@@ -1283,7 +1299,7 @@ struct CommandRunner {
             PlaceAmbiguity(
                 input: value,
                 timetable: timetable,
-                kind: stationOnly ? .station : .place,
+                argument: argument,
                 candidates: exactMatches.isEmpty ? candidates : exactMatches
             )
         )
@@ -1491,6 +1507,8 @@ private enum CommandError: Error {
     case missingOptionValue(String)
     case unsupportedOutputFormat(format: String, command: String)
     case ambiguousPlace(PlaceAmbiguity)
+    case invalidPlaceSelection(String)
+    case placeSelectionContext(String, String, String)
     case noConnectionsToExport
     case usage(LocalizationKey)
 
@@ -1556,6 +1574,10 @@ private enum CommandError: Error {
             return localization.text(.unsupportedOutputFormat, format, command)
         case .ambiguousPlace(let ambiguity):
             return ambiguity.message(localization: localization)
+        case .invalidPlaceSelection(let flag):
+            return localization.text(.invalidPlaceSelection, flag)
+        case .placeSelectionContext(let flag, let source, let timetable):
+            return localization.text(.placeSelectionContext, flag, source, timetable)
         case .noConnectionsToExport:
             return localization.text(.idosNoConnections)
         case .usage(let key):
@@ -3066,29 +3088,89 @@ private struct ResolvedPlace {
     var alias: StopAlias?
 }
 
-private enum AmbiguousPlaceKind {
-    case station
-    case place
+private enum PlaceArgument {
+    case from, to, via, station, aliasStation
+
+    var flag: String {
+        switch self {
+        case .from: "--from"
+        case .to: "--to"
+        case .via: "--via"
+        case .station, .aliasStation: "--station"
+        }
+    }
+
+    var stationOnly: Bool { self == .station || self == .aliasStation }
+}
+
+/// Keeps the provider's exact place identity alongside the label in a reusable CLI value.
+private enum CLIPlaceSelection {
+    static let marker = " @place:"
+    private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+
+    static func value(for suggestion: TransitSuggestion, timetable: TransitTimetable) -> String? {
+        guard let selection = TransitPlaceSelection(suggestion: suggestion),
+              selection.dataSourceID == timetable.dataSourceID,
+              selection.timetableIdentifier == nil || selection.timetableIdentifier == timetable.identifier
+        else { return nil }
+        let fields = [selection.dataSourceID.rawValue, timetable.identifier, selection.identifier]
+        let encoded = fields.compactMap { $0.addingPercentEncoding(withAllowedCharacters: unreserved) }
+        guard encoded.count == fields.count, encoded.allSatisfy({ !$0.isEmpty }), !selection.text.isEmpty else {
+            return nil
+        }
+        return selection.text + marker + encoded.joined(separator: "/")
+    }
+
+    static func parse(_ value: String) -> TransitPlaceSelection? {
+        guard let separator = value.range(of: marker, options: .backwards) else { return nil }
+        let text = String(value[..<separator.lowerBound])
+        let fields = value[separator.upperBound...].split(separator: "/", omittingEmptySubsequences: false)
+        let decoded = fields.compactMap { $0.removingPercentEncoding }
+        guard fields.count == 3, decoded.count == fields.count, decoded.allSatisfy({ !$0.isEmpty }), !text.isEmpty else {
+            return nil
+        }
+        return TransitPlaceSelection(
+            dataSourceID: TransitDataSourceID(decoded[0]), timetableIdentifier: decoded[1],
+            identifier: decoded[2], text: text
+        )
+    }
 }
 
 private struct PlaceAmbiguity {
     var input: String
     var timetable: TransitTimetable
-    var kind: AmbiguousPlaceKind
+    var argument: PlaceArgument
     var candidates: [TransitSuggestion]
 
     func message(localization: Localization) -> String {
         let header = localization.text(
-            kind == .station ? .ambiguousStation : .ambiguousPlace,
+            argument.stationOnly ? .ambiguousStation : .ambiguousPlace,
             input,
             localization.timetableName(timetable)
         )
-        let rows = candidates.enumerated().map { index, suggestion in
+        let values = candidates.map(copyableValue)
+        let rows = zip(candidates, values).enumerated().map { index, entry in
+            let (suggestion, value) = entry
             let detail = suggestionDetails(suggestion).joined(separator: ", ")
-            return "\(index + 1). \(suggestion.text)\(detail.isEmpty ? "" : " - \(detail)")"
+            let title = "\(index + 1). \(suggestion.text)\(detail.isEmpty ? "" : " - \(detail)")"
+            guard let value else { return "\(title)\n   \(localization.text(.placeChoiceUnavailable))" }
+            let escaped = value.replacingOccurrences(of: "'", with: "'\\''")
+            return "\(title)\n   \(argument.flag)='\(escaped)'"
         }
 
-        return ([header, localization.text(.chooseOne)] + rows).joined(separator: "\n")
+        let hint = localization.text(values.contains { $0 != nil } ? .chooseOne : .placeMatches)
+        return ([header, hint] + rows).joined(separator: "\n")
+    }
+
+    private func copyableValue(for candidate: TransitSuggestion) -> String? {
+        if argument != .aliasStation, let exact = CLIPlaceSelection.value(for: candidate, timetable: timetable) {
+            return exact
+        }
+        let text = candidate.selectedText ?? candidate.text
+        guard !text.isEmpty, !text.contains(CLIPlaceSelection.marker),
+              candidates.filter({ suggestion($0, matches: text) }).count == 1
+        else { return nil }
+        return text
     }
 }
 

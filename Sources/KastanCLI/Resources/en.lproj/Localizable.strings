@@ -101,6 +101,10 @@
 "error.ambiguousStation" = "Ambiguous station name: {0} ({1}).";
 "error.ambiguousPlace" = "Ambiguous place name: {0} ({1}).";
 "error.chooseOne" = "Choose one of:";
+"error.placeMatches" = "Matching places:";
+"error.placeChoiceUnavailable" = "No unambiguous value is available for this result.";
+"error.invalidPlaceSelection" = "Invalid place selection for {0}. Copy the entire value from the list.";
+"error.placeSelectionContext" = "Use the place selection for {0} with --source {1} --timetable {2}.";
 "label.timetable" = "Timetable";
 "label.municipality" = "Municipality";
 "label.place" = "Place";
