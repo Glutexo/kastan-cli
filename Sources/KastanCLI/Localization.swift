@@ -58,7 +58,9 @@ enum AppLanguage: String, CaseIterable {
 enum LocalizationKey: String, CaseIterable {
     case appDescription = "app.description"
     case appHelpHint = "app.helpHint"
-    case helpUsage = "help.usage"
+    case helpUsageHeading = "help.usageHeading"
+    case helpSynopses = "help.synopses"
+    case helpConnectionSynopsis = "help.connectionSynopsis"
     case unknownCommand = "command.unknown"
     case fallbackError = "error.fallback"
     case errorLabel = "error.label"

@@ -253,19 +253,22 @@ struct CommandRunner {
             if arguments.contains("--help") || arguments.contains("-h") {
                 let command = arguments.drop(while: { $0 == "--help" || $0 == "-h" })
                 let options = CommandOptions(Array(command.dropFirst()))
-                let wantsTimetableFilters = command.first == "connections"
+                let connectionsOnly = command.first == "connections"
+                let wantsTimetableFilters = connectionsOnly
                     && options.firstOption(named: Self.timetableOptions) != nil
                 guard let dataSource = sourceInvocation.dataSource else {
                     if wantsTimetableFilters {
                         throw CommandError.sourceRequired(availableDataSourceIDs)
                     }
-                    return .success(help(localization: localization, includesSelectedDataSource: false))
+                    return .success(help(
+                        localization: localization, connectionsOnly: connectionsOnly, includesSelectedDataSource: false
+                    ))
                 }
                 let activeRunner = CommandRunner(activeDataSource: dataSource, copying: self)
                 if wantsTimetableFilters {
                     return .success(try await activeRunner.connectionFilterHelp(options, localization: localization))
                 }
-                return .success(activeRunner.help(localization: localization))
+                return .success(activeRunner.help(localization: localization, connectionsOnly: connectionsOnly))
             }
 
             if arguments.contains("--version") {
@@ -441,6 +444,7 @@ struct CommandRunner {
     /// Shows provider IDs and the selected provider's timetable catalog in the localized option groups.
     private func help(
         localization: Localization,
+        connectionsOnly: Bool = false,
         includesSelectedDataSource: Bool = true
     ) -> String {
         let sourceDescription = if dataSourceRegistry.descriptors.count == 1 {
@@ -448,9 +452,12 @@ struct CommandRunner {
         } else {
             localization.text(.helpSourceRequired, availableDataSourceIDs)
         }
-        let defaults = generalHelpDefaults(
+        var defaults = generalHelpDefaults(
             localization: localization, includesSelectedDataSource: includesSelectedDataSource
         )
+        if connectionsOnly {
+            defaults["--limit"] = localization.text(.helpDefaultValue, String(Self.defaultConnectionLimit))
+        }
         let layout = helpLayout
         var additions = journeyHelpAdditions(localization: localization, layout: layout)
         additions["--language"] = layout.valueList(localization.text(.helpLanguageValues))
@@ -470,16 +477,23 @@ struct CommandRunner {
             timetableHelp.append(layout.paragraph(localization.text(.helpTimetableSelectSource), indent: 4))
         }
         additions["--timetable"] = timetableHelp.joined(separator: "\n")
-        let usage = localization.text(.helpUsage).split(separator: "\n").enumerated().map { index, line in
-            index == 0 ? String(line) : layout.synopsis(line)
-        }.joined(separator: "\n")
-        let optionGroups = ([
+        let connectionSynopsis = localization.text(.helpConnectionSynopsis)
+        let synopses = connectionsOnly ? connectionSynopsis : localization.text(.helpSynopses, connectionSynopsis)
+        let usage = ([localization.text(.helpUsageHeading)] + synopses.split(separator: "\n").map(layout.synopsis))
+            .joined(separator: "\n")
+        var sections = [
             localization.text(.helpGeneralOptions, sourceDescription),
             localization.text(.helpSearchOptions),
-        ] + journeyHelpSections(localization: localization) + [
-            localization.text(.helpStationTimetableOptions),
-            localization.text(.helpOutputOptions),
-        ]).compactMap { layout.section($0, defaultNotes: defaults, additions: additions) }
+        ] + journeyHelpSections(localization: localization)
+        if !connectionsOnly {
+            sections.append(localization.text(.helpStationTimetableOptions))
+        }
+        sections.append(localization.text(.helpOutputOptions))
+        let optionNames = connectionsOnly ? Self.connectionValueOptions.union(Self.connectionFlags)
+            .union(["--help", "--version", "--language", "--source"]) : nil
+        let optionGroups = sections.compactMap {
+            layout.section($0, including: optionNames, defaultNotes: defaults, additions: additions)
+        }
 
         let footer = layout.paragraph(localization.text(.helpAliasLocation))
         return ([usage] + optionGroups + [footer]).joined(separator: "\n\n")

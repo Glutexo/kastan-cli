@@ -150,6 +150,32 @@ func helpGroupsOptionsAndWrapsLongEntries(width: Int, language: String) async {
 }
 
 @Test(arguments: [
+    ["connections", "--help"],
+    ["-h", "connections"],
+], ["cs", "en"])
+func connectionHelpShowsOnlyUsageAndOptionsForConnections(arguments: [String], language: String) async {
+    let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": "60"])
+    let help = await runner.output(for: arguments + ["--language", language])
+    let usage = help.components(separatedBy: "\n\n")[0]
+    let connectionGroup = language == "cs" ? "🎛️ Filtry spojení" : "🎛️ Connection filters"
+    let stationGroup = language == "cs" ? "🚏 Zastávkové jízdní řády" : "🚏 Station Timetables"
+    let defaultLimit = language == "cs" ? "(výchozí: 5)" : "(default: 5)"
+
+    #expect(usage.contains("\n  kastan connections "))
+    #expect(!usage.contains("  kastan departures "))
+    #expect(!usage.contains("  kastan station-timetables "))
+    #expect(help.contains(connectionGroup))
+    #expect(!help.contains(stationGroup))
+    #expect(!help.contains("--station"))
+    #expect(!help.contains("--municipality"))
+    #expect(!help.contains("--whole-week"))
+    #expect(help.contains("--line <only|exclude>:<name>"))
+    #expect(help.contains("kastan connections --help --timetable <id>"))
+    #expect(help.contains(defaultLimit))
+    #expect(help.split(separator: "\n").allSatisfy { $0.count <= 60 })
+}
+
+@Test(arguments: [
     ["connections", "--help", "--timetable", "pid"],
     ["-h", "connections", "-T=pid"],
 ], [60, 80])
@@ -337,6 +363,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     )
     let genericHelp = await runner.output(for: ["--help"])
     let genericCzechHelp = await runner.output(for: ["--help", "--language", "cs"])
+    let connectionHelp = await runner.output(for: ["connections", "--help"])
     let versionWithoutSource = await runner.output(for: ["--version"])
 
     #expect(
@@ -365,6 +392,8 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     #expect(genericCzechHelp.contains("Povinné ID zdroje dat (dostupné: alternate, idos)"))
     #expect(!genericCzechHelp.contains("výchozí: idos"))
     #expect(!genericCzechHelp.contains("(výchozí: shared)"))
+    #expect(connectionHelp.contains("Use --help --source <source-id> to see the list."))
+    #expect(!connectionHelp.contains("🚏 Station Timetables"))
     #expect(versionWithoutSource == "0.10.0")
 }
 
