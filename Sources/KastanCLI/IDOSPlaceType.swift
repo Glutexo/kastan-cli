@@ -2,8 +2,9 @@ import Foundation
 import Kastan
 
 /// Types used in IDOS suggestions and accepted as qualifiers on CLI place names.
-enum IDOSPlaceType: CaseIterable {
-    case station, stop, municipality, borough, address, accessibleEntrance
+enum IDOSPlaceType: String, CaseIterable {
+    case station, stop, municipality, borough, address
+    case accessibleEntrance = "accessible-entrance"
 
     var label: LocalizationKey {
         switch self {
@@ -13,6 +14,17 @@ enum IDOSPlaceType: CaseIterable {
         case .borough: .placeDescriptionBorough
         case .address: .placeDescriptionAddress
         case .accessibleEntrance: .placeDescriptionAccessibleEntrance
+        }
+    }
+
+    var helpDescription: LocalizationKey {
+        switch self {
+        case .station: .helpPlaceTypeStation
+        case .stop: .helpPlaceTypeStop
+        case .municipality: .helpPlaceTypeMunicipality
+        case .borough: .helpPlaceTypeBorough
+        case .address: .helpPlaceTypeAddress
+        case .accessibleEntrance: .helpPlaceTypeAccessibleEntrance
         }
     }
 
@@ -44,6 +56,24 @@ enum IDOSPlaceType: CaseIterable {
     fileprivate static func normalized(_ label: String) -> String {
         label.trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "cs_CZ"))
+    }
+}
+
+struct IDOSPlaceTypeFilter {
+    let operation: TransitConnectionFilterOperation
+    let types: Set<IDOSPlaceType>
+
+    func apply(to suggestions: [TransitSuggestion], lineStops: Bool) -> [TransitSuggestion] {
+        suggestions.filter { suggestion in
+            let matches: Bool
+            if lineStops {
+                // IDOS supplies the same generic type for all stops in a station timetable.
+                matches = types.contains(.station) || types.contains(.stop)
+            } else {
+                matches = IDOSPlaceType(suggestion: suggestion).map(types.contains) ?? false
+            }
+            return operation == .only ? matches : !matches
+        }
     }
 }
 

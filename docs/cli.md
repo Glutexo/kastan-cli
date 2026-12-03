@@ -153,6 +153,19 @@ swift run kastan-cli stations 'Frýdek-Místek (stanice)' -T vlaky
 
 In IDOS, a type qualifier filters the suggestions by place type before the result limit is applied.
 
+Use `--place-type only:<type>` to keep selected types or `--place-type exclude:<type>` to omit them. Repeat
+the option with the same operation to list several types. The options accept `station`, `stop`, `municipality`,
+`borough`, `address`, `accessible-entrance`, and the Czech or English type labels shown in IDOS descriptions.
+
+```sh
+swift run kastan-cli suggest Frýdek-Místek -T vlaky --place-type only:station
+swift run kastan-cli suggest Frýdek-Místek -T vlaky --place-type exclude:municipality --place-type exclude:borough
+```
+
+The filter applies to names looked up by `suggest`, `stations`, `connections`, `departures`,
+`station-timetables`, and `aliases add`. It combines with type qualifiers in parentheses. Saved aliases
+and exact selections copied from the list already identify their place.
+
 ### Connections
 
 Search with named options, positional endpoints, or a route expression:
@@ -300,6 +313,7 @@ swift run kastan-cli station-timetables -L "Bus 301" -f "Řepiště,,U kříže"
 
 `--from` selects the stop whose departures are displayed, while `--to` selects the line direction. IDOS resolves
 names qualified with `stanice` / `station` or `zastávka` / `stop` within the selected line and municipality.
+IDOS reports a single stop type for line lookups, so `--place-type` treats `station` and `stop` as equivalent here.
 The result includes the complete route with minute offsets, tariff zones, and platforms or stands, departures grouped by
 service day and hour, lockout status, keyed explanations for markers used beside concrete departures, and general
 notes. Human-readable output places explanations directly after the schedules and keeps notes at the very bottom.

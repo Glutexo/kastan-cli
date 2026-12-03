@@ -212,6 +212,8 @@ func connectionHelpShowsOnlyUsageAndOptionsForConnections(arguments: [String], l
     #expect(!help.contains("--municipality"))
     #expect(!help.contains("--whole-week"))
     #expect(help.contains("--line <only|exclude>:<name>"))
+    #expect(help.contains("--place-type <only|exclude>:<type>"))
+    #expect(help.contains(language == "cs" ? "station — Železniční stanice" : "station — Railway station"))
     #expect(help.contains("\n      --from 'Frýdek-Místek (\(station))'"))
     #expect(help.contains("\n      --to 'Veřovice (\(municipality))'"))
     #expect(help.contains("\n      --via 'Frýdlant n.Ostr. (\(station))'"))
@@ -1199,9 +1201,11 @@ func connectionCommandRendersDetailsInHumanReadableFormats(format: String) async
     )
     let runner = englishCommandRunner(client: client)
     let departures = await runner.output(for: ["\(name) (stanice)", "-T", "vlaky"])
+    let filteredDepartures = await runner.output(for: [name, "--place-type", "only:station", "-T", "vlaky"])
     let connections = await runner.output(for: ["Praha-Brno (stanice)", "-T", "vlaky"])
 
     #expect(departures.contains("🚏 Departures \(name) (Trains)"))
+    #expect(filteredDepartures.contains("🚏 Departures \(name) (Trains)"))
     #expect(connections.contains("🧭 Connections Praha → Brno (Trains)"))
 }
 
@@ -1737,6 +1741,91 @@ func placeLookupFiltersByTypeBeforeApplyingTheLimit(command: String) async throw
     #expect(rows.first?["value2"] as? String == "9802")
 }
 
+@Test(arguments: ["suggest", "stations"], [
+    ["--place-type", "only:stanice", "--place-type=only:stop"],
+    ["--place-type", "exclude:municipality", "--place-type=exclude:borough"],
+])
+func placeLookupCombinesRepeatedTypeFilters(command: String, filters: [String]) async throws {
+    let name = "Frýdek-Místek"
+    let candidates = ["municipality", "borough", "station", "stop"].map { kind in
+        TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: kind)
+    }
+    let client = MockIDOSClient(suggestionResultsByPrefix: [name: candidates], stationResultsByPrefix: [name: candidates])
+    let output = await englishCommandRunner(client: client).output(for: [command, name, "-T", "vlaky", "-l", "2", "-o", "json"] + filters)
+    let lookup = try jsonDictionary(output)
+    let key = command == "stations" ? "stations" : "suggestions"
+    let rows = try #require(lookup[key] as? [[String: Any]])
+    #expect(rows.compactMap { $0["description"] as? String } == ["station", "stop"])
+}
+
+@Test func connectionsUseTheTypeFilterForAllSearchedPlaces() async {
+    let names = ["Frýdek-Místek", "Brno", "Pardubice"]
+    let stations = names.enumerated().map { index, name in
+        TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "station", value: "100003", value2: String(index + 1))
+    }
+    let suggestions = Dictionary(uniqueKeysWithValues: stations.map { station in
+        (station.text, [TransitSuggestion(timetableIdentifier: "vlaky", text: station.text, description: "municipality"), station])
+    })
+    let selections = stations.map(TransitPlaceSelection.init(suggestion:))
+    let client = MockIDOSClient(
+        expectedFrom: names[0], expectedTo: names[1], expectedFromSelection: selections[0], expectedToSelection: selections[1],
+        expectedVia: [names[2]], expectedViaSelections: [selections[2]], suggestionResultsByPrefix: suggestions
+    )
+    let result = await englishCommandRunner(client: client, aliasFile: temporaryAliasFile()).run([
+        "connections", "-T", "vlaky", "--from", names[0], "--to", names[1], "--via", names[2], "--place-type", "exclude:municipality",
+    ])
+    guard case .success = result else {
+        Issue.record("Expected the connection search to select all three stations")
+        return
+    }
+}
+
+@Test func connectionTypeFilterAlsoAppliesToAQualifiedPlace() async {
+    let name = "Frýdek-Místek"
+    let station = TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "station", value: "100003", value2: "9802")
+    let municipality = TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "municipality", value: "1", value2: "2242")
+    let runner = englishCommandRunner(client: MockIDOSClient(suggestionResultsByPrefix: [name: [municipality, station]]))
+    let output = await runner.output(for: [
+        "connections", "-T", "vlaky", "--from", "\(name) (stanice)", "--to", "Brno", "--place-type", "exclude:station",
+    ])
+    #expect(output.contains("No place matching --place-type was found for --from value “Frýdek-Místek (stanice)”."))
+}
+
+@Test(arguments: [
+    ["suggest", "Praha"], ["stations", "Praha"], ["departures", "Praha"],
+    ["connections", "Praha", "Brno"], ["Praha", "Brno"],
+    ["station-timetables", "-L", "154", "-f", "Strašnická", "-t", "Sídliště Libuš"],
+    ["aliases", "add", "home", "--station", "Praha", "-T", "vlaky"],
+], [
+    ["--place-type", "only:station", "--place-type=exclude:municipality"],
+    ["--place-type=exclude:municipality", "--place-type", "only:station"],
+])
+func placeTypeFilterRejectsConflictingOperations(command: [String], filters: [String]) async {
+    let runner = englishCommandRunner(client: MockIDOSClient(), aliasFile: temporaryAliasFile())
+    guard case .failure(let output) = await runner.run(command + filters) else {
+        Issue.record("Expected a place type filter conflict")
+        return
+    }
+    #expect(output.contains("Conflicting options: --place-type only and --place-type exclude."))
+}
+
+@Test func placeTypeFilterRejectsAnUnknownType() async {
+    let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["suggest", "Praha", "--place-type", "only:planet"])
+    #expect(output.contains("Invalid --place-type: only:planet."))
+    #expect(output.contains("only:station"))
+    #expect(output.contains("exclude:borough"))
+}
+
+@Test func otherDataSourcesDoNotOfferTheIDOSPlaceTypeFilter() async {
+    let runner = CommandRunner(dataSourceRegistry: .builtIn)
+    let arguments = ["--source", "mock", "suggest", "--language", "en"]
+    let help = await runner.output(for: arguments + ["--help"])
+    let output = await runner.output(for: arguments + ["Mock", "--place-type", "only:station"])
+
+    #expect(!help.contains("--place-type <only|exclude>:<type>"))
+    #expect(output.contains("does not support --place-type."))
+}
+
 @Test func connectionCommandSetsMinimumTransferTime() async {
     let output = await englishCommandRunner(client: MockIDOSClient(expectedMinimumTransferTime: 10)).output(
         for: ["connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky", "--min-transfer-time", "10", "--limit", "1"]
@@ -1920,7 +2009,7 @@ func placeLookupFiltersByTypeBeforeApplyingTheLimit(command: String) async throw
     #expect(output.contains("(IREDO · Chrudim)"))
 }
 
-@Test(arguments: [" (zastávka)", " (stanice)", " s"])
+@Test(arguments: [" (zastávka)", " (stanice)", " s", ""])
 func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String) async throws {
     let timetable = try IDOSTimetable.resolve("odis")
     let municipality = try #require(try IDOSStationTimetableMunicipality.resolve("Frýdek-Místek", timetable: timetable))
@@ -1939,10 +2028,11 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
                                       text: "\(prefix) (ODIS)", description: "Station")]
         }
     )
+    let filter = suffix.isEmpty ? ["--place-type", "only:stop"] : []
     let output = await englishCommandRunner(client: client).output(for: [
         "station-timetables", "-T", "odis", "-u", "Frýdek-Místek", "-L", line,
         "--from", from + suffix, "--to", to + suffix, "-d", "17.7.2026", "-w", "-o", "json",
-    ])
+    ] + filter)
     let request = try #require(jsonDictionary(output)["request"] as? [String: Any])
     #expect(request["from"] as? String == from)
     #expect(request["to"] as? String == to)
@@ -2429,7 +2519,8 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(output.contains("--station 'Sídliště Petrovice @place:idos/pid/301003%1F6362'"))
 }
 
-@Test func aliasAddPersistsAQualifiedStationForLaterSearches() async throws {
+@Test(arguments: [false, true])
+func aliasAddPersistsAnExactStationForLaterSearches(useFilter: Bool) async throws {
     let name = "Frýdek-Místek"
     let aliasFile = temporaryAliasFile()
     let station = TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "station", value: "100003", value2: "9802")
@@ -2438,7 +2529,9 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     let creator = englishCommandRunner(
         client: MockIDOSClient(stationResultsByPrefix: [name: [stop, station]]), aliasFile: aliasFile
     )
-    let add = await creator.output(for: ["aliases", "add", "fm", "--station", "\(name) (stanice)", "-T", "vlaky"])
+    let stationInput = useFilter ? name : "\(name) (stanice)"
+    let filter = useFilter ? ["--place-type", "only:station"] : []
+    let add = await creator.output(for: ["aliases", "add", "fm", "--station", stationInput, "-T", "vlaky"] + filter)
     #expect(add.contains("🌰 Alias added: fm → \(name) (Trains)"))
 
     // Older readers still see a usable station name and timetable.
