@@ -601,7 +601,7 @@ struct CommandRunner {
         try options.rejectUnknownOptions(
             allowedFlags: Set([
                 "--arrival", "-a", "--departure", "-p", "--add-to-calendar", "-c",
-                "--verbose", "-v",
+                "--verbose", "-v", "--details",
             ]).union(Self.connectionOptionFlags),
             allowedValueOptions: Set([
                 "--from", "-f", "--to", "-t", "--timetable", "-T", "--date", "-d",
@@ -610,6 +610,21 @@ struct CommandRunner {
         )
         let format = try options.outputFormat(for: "connections")
         let addToCalendar = options.contains("--add-to-calendar", short: "-c")
+        let detailProvider: (any TransitConnectionDetailProviding)?
+        if options.contains("--details") {
+            if format == .ics {
+                throw CommandError.conflictingOptions("--details", "--format ics")
+            }
+            if addToCalendar {
+                throw CommandError.conflictingOptions("--details", "--add-to-calendar")
+            }
+            guard let provider = dataSource as? any TransitConnectionDetailProviding else {
+                throw CommandError.connectionDetailsUnavailable(dataSource.descriptor.displayName)
+            }
+            detailProvider = provider
+        } else {
+            detailProvider = nil
+        }
         if addToCalendar && format == .ics {
             throw CommandError.conflictingOptions("--add-to-calendar", "--format ics")
         }
@@ -735,10 +750,19 @@ struct CommandRunner {
             return calendar
         }
 
+        var results: [(connection: TransitConnection, detail: ConnectionDetailOutput?)] = []
+        for connection in connections.prefix(limit) {
+            let detail = try await detailProvider?.connectionDetail(
+                for: connection,
+                timetable: request.timetable,
+                language: localization.language.idosLanguage
+            )
+            results.append((connection, detail.map(ConnectionDetailOutput.init)))
+        }
         return try format.renderConnections(
             ConnectionsOutput(
                 request: request,
-                connections: Array(connections.prefix(limit)),
+                connections: results,
                 verbose: options.contains("--verbose", short: "-v")
             ),
             localization: localization
@@ -1228,6 +1252,7 @@ private enum CommandError: Error {
     case aliasTimetableMismatch(alias: String, aliasTimetable: TransitTimetable, requestedTimetable: TransitTimetable)
     case conflictingAliasTimetables(TransitTimetable, TransitTimetable)
     case calendarImportUnavailable
+    case connectionDetailsUnavailable(String)
     case unknownCommand(String, usage: String)
     case unknownOption(String)
     case missingOptionValue(String)
@@ -1285,6 +1310,8 @@ private enum CommandError: Error {
             )
         case .calendarImportUnavailable:
             return localization.text(.calendarImportUnavailable)
+        case .connectionDetailsUnavailable(let source):
+            return localization.text(.connectionDetailsUnavailable, source)
         case .unknownCommand(let value, _):
             return localization.text(.unknownCommand, value, localization.text(.appHelpHint))
         case .unknownOption(let value):
@@ -1499,7 +1526,10 @@ private enum OutputFormat: String {
             }
 
             let rows = output.items.enumerated().map { index, item in
-                item.summaryLine(number: index + 1, includeDetails: output.verbose, localization: localization)
+                let summary = item.summaryLine(
+                    number: index + 1, includeDetails: output.verbose, localization: localization
+                )
+                return summary + renderConnectionDetail(item.detail, localization: localization)
             }
 
             return """
@@ -1550,7 +1580,7 @@ private enum OutputFormat: String {
                 \(metadata)
 
                 \(tableHeader)
-                \(legs)
+                \(legs)\(renderConnectionDetail(item.detail, localization: localization))
                 """
             }.joined(separator: "\n\n")
 
@@ -1641,7 +1671,8 @@ private enum OutputFormat: String {
                             localization.text(.departure), localization.text(.to),
                             localization.text(.arrival),
                         ]
-                    return "<section>\n\(heading)\n\(details)\n\(HTML.table(headers: headers, rows: rows))\n</section>"
+                    let connectionDetail = renderConnectionDetail(item.detail, localization: localization)
+                    return "<section>\n\(heading)\n\(details)\n\(HTML.table(headers: headers, rows: rows))\(connectionDetail)\n</section>"
                 }.joined(separator: "\n")
             }
 
@@ -1659,6 +1690,39 @@ private enum OutputFormat: String {
         case .ics:
             throw CommandError.unsupportedOutputFormat(format: "iCal", command: "connections renderer")
         }
+    }
+
+    private func renderConnectionDetail(_ detail: ConnectionDetailOutput?, localization: Localization) -> String {
+        guard let detail else { return "" }
+        let sections = detail.sections(localization: localization)
+        if sections.isEmpty {
+            let message = localization.text(.noConnectionDetails)
+            switch self {
+            case .text: return "\n   ℹ️ \(message)"
+            case .markdown: return "\n\nℹ️ \(message)"
+            case .html: return "\n<p>ℹ️ \(HTML.escape(message))</p>"
+            case .json, .ics: return ""
+            }
+        }
+
+        return sections.map { section in
+            switch self {
+            case .text:
+                let rows = section.rows.map { row in
+                    let links = row.links.map { "        \($0.label): \($0.url.absoluteString)" }
+                    return (["     • \(row.text)"] + links).joined(separator: "\n")
+                }
+                return "\n   \(section.heading)\n" + rows.joined(separator: "\n")
+            case .markdown:
+                let rows = section.rows.map { "- \(HTML.detailNote($0, escapingText: Markdown.detailText))" }
+                return "\n\n#### \(section.heading)\n\n" + rows.joined(separator: "\n")
+            case .html:
+                let rows = section.rows.map { "<li>\(HTML.detailNote($0))</li>" }.joined(separator: "\n")
+                return "\n<h3>\(HTML.escape(section.heading))</h3>\n<ul>\n\(rows)\n</ul>"
+            case .json, .ics:
+                return ""
+            }
+        }.joined()
     }
 
     func renderServiceDetail(_ output: ServiceDetailOutput, localization: Localization) throws -> String {
@@ -2478,16 +2542,17 @@ private struct StationsOutput: Codable {
 
 private struct ConnectionsOutput: Encodable {
     var request: TransitConnectionRequest
-    var connections: [TransitConnection]
+    var connections: [(connection: TransitConnection, detail: ConnectionDetailOutput?)]
     var verbose = false
 
     var items: [ConnectionOutput] {
-        let shortestDuration = connections.compactMap(\.durationInMinutes).min()
-        return connections.map { connection in
+        let shortestDuration = connections.compactMap(\.connection.durationInMinutes).min()
+        return connections.map { connection, detail in
             ConnectionOutput(
                 connection: connection,
                 isDirect: connection.legs.count == 1,
-                isShortest: shortestDuration.map { connection.durationInMinutes == $0 } ?? false
+                isShortest: shortestDuration.map { connection.durationInMinutes == $0 } ?? false,
+                detail: detail
             )
         }
     }
@@ -2508,6 +2573,7 @@ private struct ConnectionOutput: Encodable {
     var connection: TransitConnection
     var isDirect: Bool
     var isShortest: Bool
+    var detail: ConnectionDetailOutput?
 
     private func labels(localization: Localization) -> [String] {
         [
@@ -2623,6 +2689,7 @@ private struct ConnectionOutput: Encodable {
         case shareURL
         case isDirect
         case isShortest
+        case detail
     }
 
     func encode(to encoder: Encoder) throws {
@@ -2637,6 +2704,37 @@ private struct ConnectionOutput: Encodable {
         try container.encodeIfPresent(connection.shareURL, forKey: .shareURL)
         try container.encode(isDirect, forKey: .isDirect)
         try container.encode(isShortest, forKey: .isShortest)
+        try container.encodeIfPresent(detail, forKey: .detail)
+    }
+}
+
+private struct ConnectionDetailOutput: Encodable {
+    struct Fare: Encodable {
+        let section: String
+        let tariffs: [String]
+    }
+
+    let information: [TransitConnectionInformation]
+    let trafficRestrictions: [TransitConnectionInformation]
+    let fares: [Fare]
+
+    init(_ detail: TransitConnectionDetail) {
+        information = detail.information
+        trafficRestrictions = detail.trafficRestrictions
+        fares = detail.fares.map { Fare(section: $0.section, tariffs: $0.tariffs) }
+    }
+
+    func sections(localization: Localization) -> [(heading: String, rows: [TransitConnectionInformation])] {
+        let fareRows = fares.map { fare in
+            let description = [fare.section, fare.tariffs.joined(separator: " · ")]
+                .filter { !$0.isEmpty }.joined(separator: ": ")
+            return TransitConnectionInformation(text: description)
+        }
+        return [
+            ("⚠️ \(localization.text(.trafficRestrictions))", trafficRestrictions),
+            ("ℹ️ \(localization.text(.information))", information),
+            ("🎫 \(localization.text(.basicFares))", fareRows),
+        ].filter { !$0.1.isEmpty }
     }
 }
 
@@ -2922,6 +3020,12 @@ private enum Terminal {
 }
 
 private enum Markdown {
+    static func detailText(_ value: String) -> String {
+        HTML.escape(value).replacingOccurrences(of: "\n", with: " ").map { character in
+            #"\[]*_`~!|"#.contains(character) ? "\\\(character)" : String(character)
+        }.joined()
+    }
+
     static func escape(_ value: String) -> String {
         value
             .replacingOccurrences(of: "\\", with: "\\\\")
@@ -2975,6 +3079,19 @@ private enum Markdown {
 
 /// Builds standalone, portable HTML documents for files, browsers, and rich email bodies.
 private enum HTML {
+    static func detailNote(
+        _ note: TransitConnectionInformation,
+        escapingText: (String) -> String = HTML.escape
+    ) -> String {
+        let links = note.links.compactMap { link -> String? in
+            guard let scheme = link.url.scheme?.lowercased(),
+                  ["https", "http", "mailto", "tel"].contains(scheme)
+            else { return nil }
+            return "<a href=\"\(escape(link.url.absoluteString))\">\(escapingText(link.label))</a>"
+        }
+        return ([escapingText(note.text)] + links).joined(separator: " · ")
+    }
+
     static func document(title: String, language: AppLanguage, body: String) -> String {
         """
         <!doctype html>

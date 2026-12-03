@@ -75,6 +75,7 @@ func queryCommandsRequirePositiveLimits(command: [String], value: String) async 
     #expect(output.contains("--transport-mode"))
     #expect(output.contains("--add-to-calendar"))
     #expect(output.contains("--verbose"))
+    #expect(output.contains("--details"))
     #expect(output.contains("--max-transfers"))
     #expect(output.contains("--min-transfer-time"))
     #expect(output.contains("--max-transfer-time"))
@@ -647,6 +648,108 @@ func queryCommandsRequirePositiveLimits(command: [String], value: String) async 
     #expect(!output.contains("Service ID:"))
     #expect(!output.contains("tariff zone P · platform 4"))
     #expect(!output.contains("Currently no delay"))
+}
+
+@Test func connectionCommandLoadsDetailsOnlyForDisplayedResults() async throws {
+    let url = try #require(URL(string: "https://example.test/traffic?from=Praha&to=Brno"))
+    let runner = englishCommandRunner(client: MockIDOSClient(
+        connectionResults: [
+            connectionResult(id: "first", duration: "3 h 40 min", legNames: ["R 1"]),
+            connectionResult(id: "second", duration: "4 h", legNames: ["R 2"]),
+        ],
+        loadConnectionDetail: { connection, timetable, language in
+            #expect(connection.id == "first")
+            #expect(timetable.slug == "vlaky")
+            #expect(language == .czech)
+            return TransitConnectionDetail(
+                information: [TransitConnectionInformation(text: "Poznámka k jízdě")],
+                trafficRestrictions: [TransitConnectionInformation(
+                    text: "Náhradní autobusová doprava",
+                    links: [.init(label: "Výlukový jízdní řád", url: url)]
+                )],
+                fares: [TransitConnectionFare(section: "Praha → Brno", tariffs: ["250 Kč", "120 Kč"])]
+            )
+        }
+    ))
+
+    let output = await runner.output(for: [
+        "connections", "Praha", "Brno", "-T", "vlaky", "-l", "1", "--details", "-o", "json", "--language", "cs",
+    ])
+    let results = try #require(try jsonDictionary(output)["connections"] as? [[String: Any]])
+    #expect(results.count == 1)
+    let detail = try #require(results.first?["detail"] as? [String: Any])
+    let fares = try #require(detail["fares"] as? [[String: Any]])
+    #expect(fares.first?["section"] as? String == "Praha → Brno")
+    #expect(fares.first?["tariffs"] as? [String] == ["250 Kč", "120 Kč"])
+    let restrictions = try #require(detail["trafficRestrictions"] as? [[String: Any]])
+    #expect(restrictions.first?["text"] as? String == "Náhradní autobusová doprava")
+    let links = try #require(restrictions.first?["links"] as? [[String: String]])
+    #expect(links == [["label": "Výlukový jízdní řád", "url": url.absoluteString]])
+    let information = try #require(detail["information"] as? [[String: Any]])
+    #expect(information.first?["text"] as? String == "Poznámka k jízdě")
+}
+
+@Test(arguments: ["text", "markdown", "html"])
+func connectionCommandRendersDetailsInHumanReadableFormats(format: String) async throws {
+    let url = try #require(URL(string: "https://example.test/traffic?from=Praha&to=Brno"))
+    let unsafeURL = try #require(URL(string: "javascript:alert(1)"))
+    let runner = englishCommandRunner(client: MockIDOSClient(loadConnectionDetail: { _, _, _ in
+        TransitConnectionDetail(
+            information: [TransitConnectionInformation(text: "Board at the front")],
+            trafficRestrictions: [TransitConnectionInformation(
+                text: "Replacement service <bus>",
+                links: [.init(label: "Notice", url: url), .init(label: "Unsafe", url: unsafeURL)]
+            )],
+            fares: [TransitConnectionFare(section: "Praha → Brno", tariffs: ["250 Kč", "120 Kč"])]
+        )
+    }))
+
+    let output = await runner.output(for: [
+        "connections", "Praha", "Brno", "-T", "vlaky", "--details", "-o", format,
+    ])
+
+    #expect(output.contains("Traffic restrictions"))
+    #expect(output.contains("Basic fares"))
+    #expect(output.contains("Praha → Brno: 250 Kč · 120 Kč"))
+    #expect(output.contains("Board at the front"))
+    if format == "text" {
+        #expect(output.contains("Replacement service <bus>"))
+        #expect(output.contains("Notice: \(url.absoluteString)"))
+    } else {
+        #expect(output.contains("Replacement service &lt;bus&gt;"))
+        #expect(output.contains("<a href=\"https://example.test/traffic?from=Praha&amp;to=Brno\">Notice</a>"))
+        #expect(!output.contains("javascript:"))
+    }
+}
+
+@Test func connectionCommandOmitsUnrequestedDetailsAndShowsEmptyRequestedDetails() async throws {
+    let args = ["connections", "Praha", "Brno", "-T", "vlaky"]
+    let plain = await englishCommandRunner(client: MockIDOSClient()).output(for: args + ["-o", "json"])
+    let plainResults = try #require(try jsonDictionary(plain)["connections"] as? [[String: Any]])
+    #expect(plainResults.first?["detail"] == nil)
+
+    let runner = englishCommandRunner(client: MockIDOSClient(loadConnectionDetail: { _, _, _ in .init() }))
+    let text = await runner.output(for: args + ["--details", "--language", "cs"])
+    #expect(text.contains("Pro toto spojení nejsou zveřejněny žádné podrobnosti."))
+    let json = await runner.output(for: args + ["--details", "-o", "json"])
+    let results = try #require(try jsonDictionary(json)["connections"] as? [[String: Any]])
+    let detail = try #require(results.first?["detail"] as? [String: Any])
+    for key in ["fares", "trafficRestrictions", "information"] {
+        #expect((detail[key] as? [Any])?.isEmpty == true)
+    }
+}
+
+@Test(arguments: [["-o", "ics"], ["--add-to-calendar"]])
+func connectionCommandRejectsDetailsWithCalendarExport(export: [String]) async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let output = await runner.output(for: ["connections", "Praha", "Brno", "--details"] + export)
+    #expect(output.contains("Conflicting options: --details and"))
+}
+
+@Test func connectionCommandRejectsUnsupportedDetailSource() async {
+    let runner = CommandRunner(dataSourceRegistry: .builtIn)
+    let output = await runner.output(for: ["connections", "Praha", "Brno", "--details", "--source", "mock", "--language", "en"])
+    #expect(output.contains("Connection details are not available"))
 }
 
 @Test func connectionCommandHighlightsDirectAndShortestResultsIndependently() async {
@@ -2039,7 +2142,7 @@ private func timetableName(in output: String) throws -> String? {
     return timetables.first?["displayName"] as? String
 }
 
-private struct MockIDOSClient: IDOSClienting {
+private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding {
     let descriptor = TransitDataSourceDescriptor.idos
     var expectedConnectionTimetable = "vlaky"
     var expectedFrom = "Praha"
@@ -2086,6 +2189,7 @@ private struct MockIDOSClient: IDOSClienting {
     var expectedStationTimetableTo = "Sídliště Libuš"
     var expectedStationTimetableLanguage: IDOSLanguage = .english
     var expectedCalendarLanguage: IDOSLanguage = .english
+    var loadConnectionDetail: (@Sendable (TransitConnection, TransitTimetable, TransitLanguage) throws -> TransitConnectionDetail)?
 
     func suggest(prefix: String, limit: Int, timetable: IDOSTimetable) async throws -> [IDOSSuggestion] {
         if let suggestions = suggestionResultsByPrefix[prefix] {
@@ -2201,6 +2305,26 @@ private struct MockIDOSClient: IDOSClienting {
 
     func connectionCalendar(for connection: IDOSConnection, timetable: IDOSTimetable) async throws -> String {
         calendar(for: connection, timetable: timetable, language: .english)
+    }
+
+    func connectionDetail(
+        for connection: TransitConnection,
+        timetable: TransitTimetable,
+        language: TransitLanguage
+    ) async throws -> TransitConnectionDetail {
+        guard let loadConnectionDetail else {
+            Issue.record("Unexpected connection detail request")
+            return TransitConnectionDetail()
+        }
+        return try loadConnectionDetail(connection, timetable, language)
+    }
+
+    func connectionFares(
+        for connection: TransitConnection,
+        timetable: TransitTimetable,
+        language: TransitLanguage
+    ) async throws -> [TransitConnectionFare] {
+        try await connectionDetail(for: connection, timetable: timetable, language: language).fares
     }
 
     func connectionCalendar(

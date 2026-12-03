@@ -206,6 +206,22 @@ command reports which option or mode the timetable does not support.
 
 Kaštan asks IDOS for later connections until the requested limit is reached or no more results are available.
 
+#### Connection Details
+
+Add `--details` to show basic fares by itinerary section, traffic restrictions with links, and other notes
+published by IDOS for each displayed connection. Kaštan fetches details separately for each result. Use
+`--limit 1` to fetch details for just the first connection.
+
+```sh
+swift run kastan-cli connections Praha Brno --limit 1 --details
+swift run kastan-cli connections Praha Brno --limit 1 --details --format json
+```
+
+In JSON, each result gains a `detail` object with `fares`, `trafficRestrictions`, and `information` arrays.
+Fare entries contain `section` and `tariffs`. Notes contain `text` and a `links` array with `label` and `url` fields.
+Empty arrays mean IDOS supplied no entries. Text, Markdown, HTML, and JSON support `--details`. Calendar exports
+use a separate invocation. A data source without connection details reports an error for this option.
+
 ### Departures
 
 Search a station board by departures or arrivals:
