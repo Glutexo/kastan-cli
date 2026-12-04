@@ -622,6 +622,9 @@ struct CommandRunner {
                     }.joined(separator: "\n")
                 timetableHelp.append(layout.paragraph(localization.text(.helpTimetableFiltersReference), indent: 4))
             }
+            if command == .departures {
+                additions["--verbose"] = layout.paragraph(localization.text(.helpDepartureVerboseID), indent: 4)
+            }
             if command == .stationTimetables {
                 sections.append(localization.text(.helpStationTimetableOptions))
             }
@@ -2058,13 +2061,8 @@ private enum OutputFormat: String {
             let sections = output.items.enumerated().map { index, item in
                 let connection = item.connection
                 let legs = connection.legs.map { leg in
-                    var lineName = Markdown.lineName(leg, usesColor: localization.usesColor)
+                    let lineName = Markdown.lineName(leg, usesColor: localization.usesColor)
                     if output.verbose {
-                        if let id = leg.id {
-                            lineName += "<br>" + connectionIdentifier(
-                                id, showsIcon: true, localization: localization
-                            )
-                        }
                         return "| \(lineName) | \(Markdown.escape(leg.fromStation)) | \(Markdown.escape(leg.fromTariffZone ?? "")) | \(Markdown.escape(leg.fromPlatform ?? "")) | \(Markdown.bold(leg.departureTime)) | \(Markdown.escape(leg.toStation)) | \(Markdown.escape(leg.toTariffZone ?? "")) | \(Markdown.escape(leg.toPlatform ?? "")) | \(Markdown.bold(leg.arrivalTime)) | \(Markdown.escape(leg.carrier ?? "")) | \(Markdown.escape(localization.delayStatus(leg.delay) ?? "")) |"
                     }
 
@@ -2078,15 +2076,12 @@ private enum OutputFormat: String {
                 | --- | --- | --- | --- | --- |
                 """
                 let heading = item.heading(emphasizeTime: Markdown.bold, escape: Markdown.escape)
-                let id = connectionIdentifier(
-                    connection.id, showsIcon: output.verbose, localization: localization
-                )
                 let detail = item.detailReference.map {
                     "🔗 \(localization.text(.connectionDetailReference)): `\($0)`\n\n"
                 } ?? ""
 
                 return """
-                ### \(index + 1). \(item.labelPrefix(includeDetails: output.verbose, localization: localization))\(heading) · \(id)
+                ### \(index + 1). \(item.labelPrefix(includeDetails: output.verbose, localization: localization))\(heading)
 
                 \(detail)\(tableHeader)
                 \(legs)
@@ -2127,21 +2122,13 @@ private enum OutputFormat: String {
                         ? ""
                         : "<span class=\"badges\">\(HTML.escape(badges.joined(separator: " · ")))</span> — "
                     let summary = item.heading(emphasizeTime: HTML.strong, escape: HTML.escape)
-                    let id = connectionIdentifier(
-                        connection.id, showsIcon: output.verbose, localization: localization
-                    )
-                    let heading = "<h2>\(index + 1). \(badgePrefix)\(summary) · \(id)</h2>"
+                    let heading = "<h2>\(index + 1). \(badgePrefix)\(summary)</h2>"
                     let detail = item.detailReference.map {
                         "<p>🔗 \(HTML.escape(localization.text(.connectionDetailReference))): \(HTML.code($0))</p>\n"
                     } ?? ""
                     let rows = connection.legs.map { leg in
-                        var lineName = HTML.lineName(leg, usesColor: localization.usesColor)
+                        let lineName = HTML.lineName(leg, usesColor: localization.usesColor)
                         if output.verbose {
-                            if let id = leg.id {
-                                lineName += "<br>" + connectionIdentifier(
-                                    id, showsIcon: true, localization: localization
-                                )
-                            }
                             return [
                                 lineName,
                                 HTML.escape(leg.fromStation),
@@ -2196,24 +2183,6 @@ private enum OutputFormat: String {
             return try JSON.write(output)
         case .ics:
             throw CommandError.unsupportedOutputFormat(format: "iCal", command: "connections renderer")
-        }
-    }
-
-    func connectionIdentifier(
-        _ id: String, showsIcon: Bool, localization: Localization
-    ) -> String {
-        let icon = showsIcon ? "🆔 " : ""
-        let text = "\(localization.text(.identifier)): \(id)"
-        switch self {
-        case .text:
-            return icon + Terminal.muted(text, usesColor: localization.usesColor)
-        case .markdown:
-            let escaped = Markdown.escape(HTML.escape(icon + text))
-            return localization.usesColor ? "<span style=\"color: #6e7781\">\(escaped)</span>" : escaped
-        case .html:
-            return "<span class=\"muted\">\(HTML.escape(icon + text))</span>"
-        case .json, .ics:
-            return text
         }
     }
 
@@ -3147,10 +3116,7 @@ private struct ConnectionOutput: Encodable {
 
     func summaryLine(number: Int, includeDetails: Bool, localization: Localization) -> String {
         let prefix = labelPrefix(includeDetails: includeDetails, localization: localization)
-        let id = OutputFormat.text.connectionIdentifier(
-            connection.id, showsIcon: includeDetails, localization: localization
-        )
-        var result = "\(number). \(prefix)\(heading(emphasizeTime: Terminal.bold, escape: { $0 })) · \(id)"
+        var result = "\(number). \(prefix)\(heading(emphasizeTime: Terminal.bold, escape: { $0 }))"
         if let detailReference {
             result += "\n   🔗 \(localization.text(.connectionDetailReference)): \(detailReference)"
         }
@@ -3183,11 +3149,6 @@ private struct ConnectionOutput: Encodable {
                     .filter { !$0.isEmpty }
                     .joined(separator: " ")
                 let details = includeDetails ? [
-                    leg.id.map {
-                        OutputFormat.text.connectionIdentifier(
-                            $0, showsIcon: true, localization: localization
-                        )
-                    },
                     leg.carrier.map { "🏢 \($0)" },
                     localization.delayStatus(leg.delay).map { "⏱️ \($0)" },
                 ]
@@ -3630,7 +3591,6 @@ private enum JSON {
 /// Applies terminal emphasis required by Kaštan's text output without changing its textual content.
 private enum Terminal {
     private static let boldCode = "\u{001B}[1m"
-    private static let grayCode = "\u{001B}[90m"
     private static let resetCode = "\u{001B}[0m"
 
     static func bold(_ text: String) -> String {
@@ -3639,10 +3599,6 @@ private enum Terminal {
         }
 
         return "\(boldCode)\(text)\(resetCode)"
-    }
-
-    static func muted(_ text: String, usesColor: Bool) -> String {
-        usesColor ? "\(grayCode)\(text)\(resetCode)" : text
     }
 
     static func lineName(_ name: String, mode: TransitTransportMode?) -> String {
@@ -3783,12 +3739,10 @@ private enum HTML {
         th, td { border-color: #d0d7de; }
         th, code { background: #f6f8fa; }
         .error, .warning { border-left-color: #cf222e; }
-        .muted { color: #57606a; }
         @media (prefers-color-scheme: dark) {
           body { color: #f0f6fc; background: #0d1117; }
           th, td { border-color: #30363d; }
           th, code { background: #161b22; }
-          .muted { color: #8b949e; }
         }
     """
 

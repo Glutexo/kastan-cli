@@ -346,8 +346,8 @@ without that chooser is rejected before a network request.
 
 ### Service Details
 
-Load a complete route using a service ID from verbose connection or departure output. Replace
-`<service-id>` with the complete value shown for the service:
+Load a complete route using a service ID from verbose departure output or from `legs[].id` in the
+connections JSON. Replace `<service-id>` with the complete value shown for the service:
 
 ```sh
 swift run kastan-cli departures --station Praha --verbose
@@ -394,17 +394,16 @@ swift run kastan-cli timetables --format json
 ```
 
 Text retains IDOS line colors as ANSI colors. Markdown and HTML retain them as portable inline styles. Use
-`--no-color` to omit line and ID colors and use the browser's default colors in HTML. Use `--no-emoji` to omit emoji
+`--no-color` to omit line colors and use the browser's default colors in HTML. Use `--no-emoji` to omit emoji
 from the results, help, and error messages. Both flags apply to all commands and can be used together. Times
 retain their emphasis and JSON and iCalendar exports retain their data.
 
 HTML escapes values received from IDOS before placing them in the document. Each connection heading shows
-its departure time, arrival time, and duration when available, followed by the connection ID in gray. It
-includes the route's stop names when the first and last legs don't already show both endpoints. `--verbose`
-adds an emoji to the connection ID and shows each service ID in gray on its own line. Both use the `ID:`
-label. Verbose output also marks direct and shortest displayed connections and adds tariff zones,
-platforms, carriers, and delay information when IDOS supplies them.
-Human-readable connection rows use semantic markers for their time summary, identifiers, carrier, delay
+its departure time, arrival time, and duration when available. It includes the route's stop names when
+the first and last legs don't already show both endpoints. `--verbose` adds the detail link when available,
+marks direct and shortest displayed connections, and shows tariff zones, platforms, carriers, and delay
+information when IDOS supplies them.
+Human-readable connection rows use semantic markers for their time summary, detail link, carrier, delay
 status, and transport mode; an unknown transport mode uses a generic route marker. Text output expands a compact
 railway value such as `2/3` to localized `platform 2 track 3`, while JSON, Markdown, and HTML retain the original
 compact value in their structured fields or table cells. Known Czech and English
