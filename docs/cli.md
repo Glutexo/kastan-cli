@@ -270,19 +270,26 @@ couchette preference where available. Run `--help` for the command list and shar
 
 #### Connection Details
 
-Add `--details` to show basic fares by itinerary section, traffic restrictions with links, and other notes
-published by IDOS for each displayed connection. Kaštan fetches details separately for each result. Use
-`--limit 1` to fetch details for just the first connection.
+Use `connection-detail` to load basic fares by itinerary section, traffic restrictions with links, and
+other IDOS notes for one connection. Copy its ID from `connections --verbose` or from the connections JSON.
 
 ```sh
-swift run kastan-cli connections Praha Brno --limit 1 --details
-swift run kastan-cli connections Praha Brno --limit 1 --details --format json
+swift run kastan-cli connections Praha Brno --limit 1 --verbose
+swift run kastan-cli connection-detail '<connection-id>'
+swift run kastan-cli connection-detail '<connection-id>' --format json
 ```
 
-In JSON, each result gains a `detail` object with `fares`, `trafficRestrictions`, and `information` arrays.
-Fare entries contain `section` and `tariffs`. Notes contain `text` and a `links` array with `label` and `url` fields.
-Empty arrays mean IDOS supplied no entries. Text, Markdown, HTML, and JSON support `--details`. Calendar exports
-use a separate invocation. A data source without connection details reports an error for this option.
+You can also pass a quoted service ID from the search results when it identifies a single saved connection.
+If several results contain that service, use the whole connection's ID. Use `--timetable` to narrow the lookup
+when the same ID occurs in several timetables.
+
+Kaštan stores the result's permanent link and its IDs under `$XDG_CACHE_HOME/kastan/connection-references`,
+or `~/.cache/kastan/connection-references` by default. Run the search again if the ID predates the cache or the
+permanent link has expired. Use the same cache directory for both commands.
+
+The command supports text, Markdown, HTML, and JSON. JSON returns `id`, `timetable`, and arrays for `fares`,
+`trafficRestrictions`, and `information`. Fare entries contain `section` and `tariffs`. Notes contain
+`text` and a `links` array with `label` and `url` fields. Empty arrays mean IDOS supplied no entries.
 
 ### Departures
 
