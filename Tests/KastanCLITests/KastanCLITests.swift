@@ -656,7 +656,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     #expect(output.contains("🧭 Spojení Praha → Brno (Vlaky)"))
     #expect(output.contains("➡️  Přímý · ⚡ Nejrychlejší"))
     #expect(output.contains("ID: 396829589"))
-    #expect(output.contains("ID spoje: vlaky:0-74552-18.06.2026 12:04:00"))
+    #expect(output.contains("ID: vlaky:0-74552-18.06.2026 12:04:00"))
     #expect(output.contains("tarifní zóna P · nástupiště 4"))
     #expect(output.contains("Aktuálně bez zpoždění"))
     #expect(!output.contains("Currently no delay"))
@@ -792,7 +792,7 @@ func outputAppearanceOptionsAreIndependent(format: String, flags: [String]) asyn
     case "text":
         #expect(output.contains("\u{001B}[38;2;0;128;0m") == hasColor)
         #expect(output.contains("\u{001B}[90mID: 396829589") == hasColor)
-        #expect(output.contains("\u{001B}[90mService ID:") == hasColor)
+        #expect(output.contains("\u{001B}[90mID: vlaky:0-74552-18.06.2026 12:04:00") == hasColor)
         #expect(output.contains("\u{001B}[1m12:04\u{001B}[0m"))
     case "markdown":
         #expect(output.contains("style=\"color: #008000\"") == hasColor)
@@ -1027,7 +1027,7 @@ func outputAppearanceOptionsRejectAttachedValues(flag: String) async {
     #expect(output.contains("🚆"))
     #expect(output.contains("R9"))
     #expect(!output.contains("🆔"))
-    #expect(!output.contains("Service ID:"))
+    #expect(!output.contains("vlaky:0-74552-18.06.2026 12:04:00"))
     #expect(!output.contains("tariff zone P · platform 4"))
     #expect(!output.contains("Currently no delay"))
 }
@@ -1301,7 +1301,7 @@ func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String
 
     #expect(output.contains("tariff zone P · platform 4"))
     #expect(output.contains("(3 hod 40 min) · 🆔 \u{001B}[90mID: 396829589\u{001B}[0m\n"))
-    #expect(output.contains("\n      🆔 \u{001B}[90mService ID: vlaky:0-74552-18.06.2026 12:04:00\u{001B}[0m\n"))
+    #expect(output.contains("\n      🆔 \u{001B}[90mID: vlaky:0-74552-18.06.2026 12:04:00\u{001B}[0m\n"))
     #expect(output.contains("      🏢 České dráhy, a.s."))
     #expect(output.contains("      ⏱️ Currently no delay"))
 }
@@ -1476,7 +1476,7 @@ func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String
     #expect(output.contains("| 🚆 <span style=\"color: #008000\">R9 (R 981 Vysočina)</span> | Praha hl.n. | **12:04** | Brno hl.n. | **15:44** |"))
     #expect(output.contains(#"🚆 <span style="color: #008000">R9 (R 981 Vysočina)</span>"#))
     #expect(!output.contains("🆔"))
-    #expect(!output.contains("Service ID:"))
+    #expect(!output.contains("vlaky:0-74552-18.06.2026 12:04:00"))
     #expect(!output.contains("From Tariff Zone"))
     #expect(!output.contains("Currently no delay"))
 }
@@ -1490,7 +1490,7 @@ func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String
     )
 
     #expect(output.contains("| Line | From | From Tariff Zone | From Platform | Departure | To | To Tariff Zone | To Platform | Arrival | Carrier | Delay |"))
-    #expect(output.contains("| 🚆 <span style=\"color: #008000\">R9 (R 981 Vysočina)</span><br><span style=\"color: #6e7781\">🆔 Service ID: vlaky:0-74552-18.06.2026 12:04:00</span> | Praha hl.n. | P | 4 | **12:04** | Brno hl.n. | 100 |  | **15:44** | České dráhy, a.s. | Currently no delay |"))
+    #expect(output.contains("| 🚆 <span style=\"color: #008000\">R9 (R 981 Vysočina)</span><br><span style=\"color: #6e7781\">🆔 ID: vlaky:0-74552-18.06.2026 12:04:00</span> | Praha hl.n. | P | 4 | **12:04** | Brno hl.n. | 100 |  | **15:44** | České dráhy, a.s. | Currently no delay |"))
     #expect(output.contains("(3 hod 40 min) · <span style=\"color: #6e7781\">🆔 ID: 396829589</span>\n"))
 }
 
@@ -1509,7 +1509,7 @@ func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String
     #expect(!output.contains("⏱️ <strong>Doba jízdy:"))
     #expect(output.contains("<span style=\"color: #008000\">R9 (R 981 Vysočina)</span>"))
     #expect(!output.contains("<th scope=\"col\">ID spoje</th>"))
-    #expect(output.contains("<br><span class=\"muted\">🆔 ID spoje: vlaky:0-74552-18.06.2026 12:04:00</span></td>"))
+    #expect(output.contains("<br><span class=\"muted\">🆔 ID: vlaky:0-74552-18.06.2026 12:04:00</span></td>"))
     #expect(output.contains("Aktuálně bez zpoždění"))
 }
 

@@ -403,9 +403,9 @@ retain their emphasis and JSON and iCalendar exports retain their data.
 HTML escapes values received from IDOS before placing them in the document. Each connection heading shows
 its departure time, arrival time, and duration when available, followed by the connection ID in gray. It
 includes the route's stop names when the first and last legs don't already show both endpoints. `--verbose`
-adds an emoji to the connection ID and shows each service ID in gray on its own line. It also marks direct
-and shortest displayed connections and adds tariff zones, platforms, carriers, and delay information when
-IDOS supplies them.
+adds an emoji to the connection ID and shows each service ID in gray on its own line. Both use the `ID:`
+label. Verbose output also marks direct and shortest displayed connections and adds tariff zones,
+platforms, carriers, and delay information when IDOS supplies them.
 Human-readable connection rows use semantic markers for their time summary, identifiers, carrier, delay
 status, and transport mode; an unknown transport mode uses a generic route marker. Text output expands a compact
 railway value such as `2/3` to localized `platform 2 track 3`, while JSON, Markdown, and HTML retain the original

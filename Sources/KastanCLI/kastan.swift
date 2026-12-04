@@ -2056,7 +2056,7 @@ private enum OutputFormat: String {
                     if output.verbose {
                         if let id = leg.id {
                             lineName += "<br>" + connectionIdentifier(
-                                id, label: .serviceIdentifier, showsIcon: true, localization: localization
+                                id, showsIcon: true, localization: localization
                             )
                         }
                         return "| \(lineName) | \(Markdown.escape(leg.fromStation)) | \(Markdown.escape(leg.fromTariffZone ?? "")) | \(Markdown.escape(leg.fromPlatform ?? "")) | \(Markdown.bold(leg.departureTime)) | \(Markdown.escape(leg.toStation)) | \(Markdown.escape(leg.toTariffZone ?? "")) | \(Markdown.escape(leg.toPlatform ?? "")) | \(Markdown.bold(leg.arrivalTime)) | \(Markdown.escape(leg.carrier ?? "")) | \(Markdown.escape(localization.delayStatus(leg.delay) ?? "")) |"
@@ -2073,7 +2073,7 @@ private enum OutputFormat: String {
                 """
                 let heading = item.heading(emphasizeTime: Markdown.bold, escape: Markdown.escape)
                 let id = connectionIdentifier(
-                    connection.id, label: .identifier, showsIcon: output.verbose, localization: localization
+                    connection.id, showsIcon: output.verbose, localization: localization
                 )
 
                 return """
@@ -2119,7 +2119,7 @@ private enum OutputFormat: String {
                         : "<span class=\"badges\">\(HTML.escape(badges.joined(separator: " · ")))</span> — "
                     let summary = item.heading(emphasizeTime: HTML.strong, escape: HTML.escape)
                     let id = connectionIdentifier(
-                        connection.id, label: .identifier, showsIcon: output.verbose, localization: localization
+                        connection.id, showsIcon: output.verbose, localization: localization
                     )
                     let heading = "<h2>\(index + 1). \(badgePrefix)\(summary) · \(id)</h2>"
                     let rows = connection.legs.map { leg in
@@ -2127,7 +2127,7 @@ private enum OutputFormat: String {
                         if output.verbose {
                             if let id = leg.id {
                                 lineName += "<br>" + connectionIdentifier(
-                                    id, label: .serviceIdentifier, showsIcon: true, localization: localization
+                                    id, showsIcon: true, localization: localization
                                 )
                             }
                             return [
@@ -2188,10 +2188,10 @@ private enum OutputFormat: String {
     }
 
     func connectionIdentifier(
-        _ id: String, label: LocalizationKey, showsIcon: Bool, localization: Localization
+        _ id: String, showsIcon: Bool, localization: Localization
     ) -> String {
         let icon = showsIcon ? "🆔 " : ""
-        let text = "\(localization.text(label)): \(id)"
+        let text = "\(localization.text(.identifier)): \(id)"
         switch self {
         case .text:
             return icon + Terminal.muted(text, usesColor: localization.usesColor)
@@ -3130,7 +3130,7 @@ private struct ConnectionOutput: Encodable {
     func summaryLine(number: Int, includeDetails: Bool, localization: Localization) -> String {
         let prefix = labelPrefix(includeDetails: includeDetails, localization: localization)
         let id = OutputFormat.text.connectionIdentifier(
-            connection.id, label: .identifier, showsIcon: includeDetails, localization: localization
+            connection.id, showsIcon: includeDetails, localization: localization
         )
         var result = "\(number). \(prefix)\(heading(emphasizeTime: Terminal.bold, escape: { $0 })) · \(id)"
 
@@ -3164,7 +3164,7 @@ private struct ConnectionOutput: Encodable {
                 let details = includeDetails ? [
                     leg.id.map {
                         OutputFormat.text.connectionIdentifier(
-                            $0, label: .serviceIdentifier, showsIcon: true, localization: localization
+                            $0, showsIcon: true, localization: localization
                         )
                     },
                     leg.carrier.map { "🏢 \($0)" },
