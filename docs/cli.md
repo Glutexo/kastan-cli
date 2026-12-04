@@ -271,15 +271,15 @@ couchette preference where available. Run `--help` for the command list and shar
 #### Connection Details
 
 Use `connection-detail` to load basic fares by itinerary section, traffic restrictions with links, and
-other IDOS notes for one connection. Copy its ID from `connections --verbose` or from the connections JSON.
+other IDOS notes for one connection. Copy its ID from the heading in `connections` or from the connections JSON.
 
 ```sh
-swift run kastan-cli connections Praha Brno --limit 1 --verbose
+swift run kastan-cli connections Praha Brno --limit 1
 swift run kastan-cli connection-detail '<connection-id>'
 swift run kastan-cli connection-detail '<connection-id>' --format json
 ```
 
-You can also pass a quoted service ID from the search results when it identifies a single saved connection.
+You can also pass a quoted service ID from verbose search results when it identifies a single saved connection.
 If several results contain that service, use the whole connection's ID. Use `--timetable` to narrow the lookup
 when the same ID occurs in several timetables.
 
@@ -396,14 +396,16 @@ swift run kastan-cli timetables --format json
 ```
 
 Text retains IDOS line colors as ANSI colors. Markdown and HTML retain them as portable inline styles. Use
-`--no-color` to omit line colors and use the browser's default colors in HTML. Use `--no-emoji` to omit emoji
+`--no-color` to omit line and ID colors and use the browser's default colors in HTML. Use `--no-emoji` to omit emoji
 from the results, help, and error messages. Both flags apply to all commands and can be used together. Times
 retain their emphasis and JSON and iCalendar exports retain their data.
 
 HTML escapes values received from IDOS before placing them in the document. Each connection heading shows
-its departure time, arrival time, and duration when available. It includes the route's stop names when the
-first and last legs don't already show both endpoints. `--verbose` marks direct and shortest displayed
-connections and adds IDs, tariff zones, platforms, carriers, and delay information when IDOS supplies them.
+its departure time, arrival time, and duration when available, followed by the connection ID in gray. It
+includes the route's stop names when the first and last legs don't already show both endpoints. `--verbose`
+adds an emoji to the connection ID and shows each service ID in gray on its own line. It also marks direct
+and shortest displayed connections and adds tariff zones, platforms, carriers, and delay information when
+IDOS supplies them.
 Human-readable connection rows use semantic markers for their time summary, identifiers, carrier, delay
 status, and transport mode; an unknown transport mode uses a generic route marker. Text output expands a compact
 railway value such as `2/3` to localized `platform 2 track 3`, while JSON, Markdown, and HTML retain the original
