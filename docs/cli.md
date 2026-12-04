@@ -280,8 +280,9 @@ swift run kastan-cli connection-detail '<connection-id>' --format json
 ```
 
 You can also pass a quoted service ID from verbose search results when it identifies a single saved connection.
-If several results contain that service, use the whole connection's ID. Use `--timetable` to narrow the lookup
-when the same ID occurs in several timetables.
+Repeated searches can return different IDs for the same permanent itinerary. In that case, the service lookup
+uses the most recently saved result. If the service appears in distinct itineraries, use the whole connection's
+ID. Use `--timetable` to narrow the lookup when the same ID occurs in several timetables.
 
 Kaštan stores the result's permanent link and its IDs under `$XDG_CACHE_HOME/kastan/connection-references`,
 or `~/.cache/kastan/connection-references` by default. Run the search again if the ID predates the cache or the

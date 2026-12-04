@@ -1144,6 +1144,35 @@ func connectionDetailAcceptsAServiceIDAndRendersAllHumanReadableFormats(format: 
     }
 }
 
+@Test func connectionDetailRecognizesRepeatedResultsForTheSameItinerary() async throws {
+    let cache = temporaryAliasFile().fileURL.deletingLastPathComponent()
+    defer { try? FileManager.default.removeItem(at: cache) }
+    let serviceID = "vlaky:0-74552-18.06.2026 12:04:00"
+    let permalink = "https://idos.cz/vlaky/spojeni/prehled/?p=same"
+    var first = connectionResult(id: "first", duration: "3 h 40 min", legNames: ["R 1"])
+    first.shareURL = permalink
+    first.legs[0].id = serviceID
+    var second = first
+    second.id = "second"
+    let runner = englishCommandRunner(client: MockIDOSClient(
+        connectionResults: [first, second],
+        loadConnectionDetail: { connection, _, _ in
+            #expect(connection.shareURL == permalink)
+            return .init()
+        }
+    ), cacheDirectory: cache)
+    _ = await runner.output(for: ["connections", "Praha", "Brno", "-T", "vlaky"])
+
+    let byService = try jsonDictionary(await runner.output(for: ["connection-detail", serviceID, "-o", "json"]))
+    let resolvedID = try #require(byService["id"] as? String)
+    #expect(["first", "second"].contains(resolvedID))
+
+    for id in ["first", "second"] {
+        let exact = try jsonDictionary(await runner.output(for: ["connection-detail", id, "-o", "json"]))
+        #expect(exact["id"] as? String == id)
+    }
+}
+
 @Test func connectionDetailRequiresAnExactConnectionWhenAServiceHasSeveralSavedRoutes() async throws {
     let cache = temporaryAliasFile().fileURL.deletingLastPathComponent()
     defer { try? FileManager.default.removeItem(at: cache) }

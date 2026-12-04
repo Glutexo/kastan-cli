@@ -19,6 +19,11 @@ struct ConnectionReferenceCache {
         }
     }
 
+    private struct ItineraryKey: Hashable {
+        let timetable: String
+        let shareURL: String
+    }
+
     private let directory: URL?
 
     init(environment: [String: String]) {
@@ -61,7 +66,7 @@ struct ConnectionReferenceCache {
     func matches(id: String, source: TransitDataSourceID, timetable: TransitTimetable?) -> [Reference] {
         guard let directory = sourceDirectory(source),
               let files = try? FileManager.default.contentsOfDirectory(
-                at: directory, includingPropertiesForKeys: nil, options: .skipsHiddenFiles
+                at: directory, includingPropertiesForKeys: [.contentModificationDateKey], options: .skipsHiddenFiles
               )
         else { return [] }
 
@@ -80,7 +85,23 @@ struct ConnectionReferenceCache {
         let connections = files.filter { $0.lastPathComponent.hasPrefix(prefix) }
             .compactMap(reference).filter { $0.id == id }
         if !connections.isEmpty { return connections }
-        return files.compactMap(reference).filter { $0.serviceIDs.contains(id) }
+
+        // A fresh IDOS search can assign a new result ID to the same permanent itinerary.
+        let services = files.compactMap { url -> (reference: Reference, modified: Date)? in
+            guard let match = reference(from: url), match.serviceIDs.contains(id) else { return nil }
+            let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+            return (match, values?.contentModificationDate ?? .distantPast)
+        }.sorted { first, second in
+            if first.modified != second.modified {
+                return first.modified > second.modified
+            }
+            return first.reference.id < second.reference.id
+        }
+
+        var seen = Set<ItineraryKey>()
+        return services.map(\.reference).filter { reference in
+            seen.insert(ItineraryKey(timetable: reference.timetable.identifier, shareURL: reference.shareURL)).inserted
+        }
     }
 
     private func sourceDirectory(_ source: TransitDataSourceID) -> URL? {
