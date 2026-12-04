@@ -185,9 +185,9 @@ struct CommandRunner {
             case .connections: connectionValueOptions.union(connectionFlags)
             case .departures: departureValueOptions.union(departureFlags)
             case .stationTimetables: stationTimetableValueOptions.union(stationTimetableFlags)
-            case .connectionDetail, .service: serviceValueOptions
+            case .service: serviceValueOptions
             case .aliases: aliasAddValueOptions
-            case .timetables: formatOptions
+            case .connectionDetail, .timetables: formatOptions
             }
         }
 
@@ -555,7 +555,7 @@ struct CommandRunner {
             defaults["--source"] = dataSourceRegistry.defaultDataSourceID.rawValue
         }
         if includesSelectedDataSource, let command {
-            if command != .aliases, command != .connectionDetail, command.optionNames.contains("--timetable") {
+            if command != .aliases, command.optionNames.contains("--timetable") {
                 defaults["--timetable"] = dataSource.defaultTimetable.identifier
             }
             if dataSource.descriptor.id == .idos, command.optionNames.contains("--date") {
@@ -1065,41 +1065,50 @@ struct CommandRunner {
 
         let results = Array(connections.prefix(limit))
         let verbose = options.contains("--verbose", short: "-v")
-        if dataSource is any TransitConnectionDetailProviding {
-            ConnectionReferenceCache(environment: environment).remember(results, timetable: request.timetable)
-        }
         return try format.renderConnections(
-            ConnectionsOutput(request: request, connections: results, verbose: verbose),
+            ConnectionsOutput(
+                request: request, connections: results, verbose: verbose,
+                detailBaseURL: verbose ? connectionDetailBaseURL : nil
+            ),
             localization: localization
         )
     }
 
+    private var connectionDetailBaseURL: URL? {
+        guard dataSource.descriptor.id == .idos, dataSource is any TransitConnectionDetailProviding else { return nil }
+        return (dataSource as? IDOSDataSource)?.baseURL ?? IDOSDataSource().baseURL
+    }
+
     private func connectionDetailOutput(for arguments: [String], localization: Localization) async throws -> String {
         let options = CommandOptions(arguments)
-        try options.rejectUnknownOptions(allowedValueOptions: Self.serviceValueOptions)
+        try options.rejectUnknownOptions(allowedValueOptions: Self.formatOptions)
         let format = try options.outputFormat(for: Command.connectionDetail.rawValue)
         let positional = positionalValues(in: options)
-        guard positional.count == 1, let id = positional.first, !id.isEmpty else {
+        guard positional.count == 1, let input = positional.first, !input.isEmpty else {
             throw CommandError.usage(.usageConnectionDetail)
         }
-        guard let provider = dataSource as? any TransitConnectionDetailProviding else {
+        guard let provider = dataSource as? any TransitConnectionDetailProviding,
+              let baseURL = connectionDetailBaseURL
+        else {
             throw CommandError.connectionDetailsUnavailable(dataSource.descriptor.displayName)
         }
-        let timetable = try options.value(for: "--timetable", short: "-T").map { try dataSource.resolveTimetable($0) }
-        let references = ConnectionReferenceCache(environment: environment)
-            .matches(id: id, source: dataSource.descriptor.id, timetable: timetable)
-        guard let reference = references.first else {
-            throw CommandError.connectionReferenceNotFound(id)
+        guard let reference = IDOSConnectionReference(argument: input, baseURL: baseURL),
+              let permalink = reference.permalink(baseURL: baseURL)
+        else {
+            throw CommandError.invalidConnectionReference
         }
-        guard references.count == 1 else {
-            let candidates = references.map { "\($0.id) (-T \($0.timetable.identifier))" }.sorted()
-            throw CommandError.ambiguousConnectionReference(id, candidates.joined(separator: ", "))
-        }
+        let timetable = try dataSource.resolveTimetable(reference.timetable)
+        // The IDOS provider reloads the actual itinerary behind the permalink.
+        let connection = TransitConnection(
+            dataSourceID: timetable.dataSourceID, timetableIdentifier: timetable.identifier,
+            id: reference.compact, departureTime: "", departureStation: "", arrivalTime: "", arrivalStation: "",
+            duration: "", legs: [], shareURL: permalink.absoluteString
+        )
         let detail = try await provider.connectionDetail(
-            for: reference.connection, timetable: reference.timetable, language: localization.language.idosLanguage
+            for: connection, timetable: timetable, language: localization.language.idosLanguage
         )
         return try format.renderConnectionDetail(
-            ConnectionDetailOutput(id: reference.id, timetable: reference.timetable, detail: detail),
+            ConnectionDetailOutput(id: reference.compact, timetable: timetable, detail: detail),
             localization: localization
         )
     }
@@ -1722,8 +1731,7 @@ private enum CommandError: Error {
     case conflictingAliasTimetables(TransitTimetable, TransitTimetable)
     case calendarImportUnavailable
     case connectionDetailsUnavailable(String)
-    case connectionReferenceNotFound(String)
-    case ambiguousConnectionReference(String, String)
+    case invalidConnectionReference
     case unknownCommand(String, usage: String)
     case unknownOption(String)
     case missingOptionValue(String)
@@ -1790,10 +1798,8 @@ private enum CommandError: Error {
             return localization.text(.calendarImportUnavailable)
         case .connectionDetailsUnavailable(let source):
             return localization.text(.connectionDetailsUnavailable, source)
-        case .connectionReferenceNotFound(let id):
-            return localization.text(.connectionReferenceNotFound, id)
-        case .ambiguousConnectionReference(let id, let candidates):
-            return localization.text(.ambiguousConnectionReference, id, candidates)
+        case .invalidConnectionReference:
+            return localization.text(.invalidConnectionReference)
         case .unknownCommand(let value, _):
             return localization.text(.unknownCommand, value, localization.text(.appHelpHint))
         case .unknownOption(let value):
@@ -2075,11 +2081,14 @@ private enum OutputFormat: String {
                 let id = connectionIdentifier(
                     connection.id, showsIcon: output.verbose, localization: localization
                 )
+                let detail = item.detailReference.map {
+                    "🔗 \(localization.text(.connectionDetailReference)): `\($0)`\n\n"
+                } ?? ""
 
                 return """
                 ### \(index + 1). \(item.labelPrefix(includeDetails: output.verbose, localization: localization))\(heading) · \(id)
 
-                \(tableHeader)
+                \(detail)\(tableHeader)
                 \(legs)
                 """
             }.joined(separator: "\n\n")
@@ -2122,6 +2131,9 @@ private enum OutputFormat: String {
                         connection.id, showsIcon: output.verbose, localization: localization
                     )
                     let heading = "<h2>\(index + 1). \(badgePrefix)\(summary) · \(id)</h2>"
+                    let detail = item.detailReference.map {
+                        "<p>🔗 \(HTML.escape(localization.text(.connectionDetailReference))): \(HTML.code($0))</p>\n"
+                    } ?? ""
                     let rows = connection.legs.map { leg in
                         var lineName = HTML.lineName(leg, usesColor: localization.usesColor)
                         if output.verbose {
@@ -2167,7 +2179,7 @@ private enum OutputFormat: String {
                             localization.text(.departure), localization.text(.to),
                             localization.text(.arrival),
                         ]
-                    return "<section>\n\(heading)\n\(HTML.table(headers: headers, rows: rows))\n</section>"
+                    return "<section>\n\(heading)\n\(detail)\(HTML.table(headers: headers, rows: rows))\n</section>"
                 }.joined(separator: "\n")
             }
 
@@ -2208,7 +2220,7 @@ private enum OutputFormat: String {
     func renderConnectionDetail(_ detail: ConnectionDetailOutput, localization: Localization) throws -> String {
         let sections = detail.sections(localization: localization)
         let timetable = localization.timetableName(detail.timetable)
-        let title = "\(localization.text(.connectionDetail)) \(detail.id) (\(timetable))"
+        let title = "\(localization.text(.connectionDetail)) (\(timetable))"
         let empty = "ℹ️ \(localization.text(.noConnectionDetails))"
 
         switch self {
@@ -3069,15 +3081,20 @@ private struct StationsOutput: Codable {
 private struct ConnectionsOutput: Encodable {
     var request: TransitConnectionRequest
     var connections: [TransitConnection]
-    var verbose = false
+    var verbose: Bool
+    var detailBaseURL: URL?
 
     var items: [ConnectionOutput] {
         let shortestDuration = connections.compactMap(\.durationInMinutes).min()
         return connections.map { connection in
-            ConnectionOutput(
+            let detailReference = connection.shareURL.flatMap { shareURL in
+                detailBaseURL.flatMap { IDOSConnectionReference(permalink: shareURL, baseURL: $0)?.compact }
+            }
+            return ConnectionOutput(
                 connection: connection,
                 isDirect: connection.legs.count == 1,
-                isShortest: shortestDuration.map { connection.durationInMinutes == $0 } ?? false
+                isShortest: shortestDuration.map { connection.durationInMinutes == $0 } ?? false,
+                detailReference: detailReference
             )
         }
     }
@@ -3098,6 +3115,7 @@ private struct ConnectionOutput: Encodable {
     var connection: TransitConnection
     var isDirect: Bool
     var isShortest: Bool
+    var detailReference: String?
 
     func labels(includeDetails: Bool, localization: Localization) -> [String] {
         guard includeDetails else { return [] }
@@ -3133,6 +3151,9 @@ private struct ConnectionOutput: Encodable {
             connection.id, showsIcon: includeDetails, localization: localization
         )
         var result = "\(number). \(prefix)\(heading(emphasizeTime: Terminal.bold, escape: { $0 })) · \(id)"
+        if let detailReference {
+            result += "\n   🔗 \(localization.text(.connectionDetailReference)): \(detailReference)"
+        }
 
         if !connection.legs.isEmpty {
             let legSummary = connection.legs.map { leg in
@@ -3210,6 +3231,7 @@ private struct ConnectionOutput: Encodable {
         case duration
         case legs
         case shareURL
+        case detailReference
         case isDirect
         case isShortest
     }
@@ -3224,6 +3246,7 @@ private struct ConnectionOutput: Encodable {
         try container.encode(connection.duration, forKey: .duration)
         try container.encode(connection.legs, forKey: .legs)
         try container.encodeIfPresent(connection.shareURL, forKey: .shareURL)
+        try container.encodeIfPresent(detailReference, forKey: .detailReference)
         try container.encode(isDirect, forKey: .isDirect)
         try container.encode(isShortest, forKey: .isShortest)
     }

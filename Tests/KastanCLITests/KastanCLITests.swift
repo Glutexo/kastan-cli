@@ -95,7 +95,7 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
     #expect(output.contains("--add-to-calendar"))
     #expect(output.contains("--verbose"))
     #expect(!output.contains("--details"))
-    #expect(output.contains("kastan connection-detail <ID>"))
+    #expect(output.contains("kastan connection-detail <reference>"))
     #expect(output.contains("--max-transfers"))
     #expect(output.contains("--min-transfer-time"))
     #expect(output.contains("--max-transfer-time"))
@@ -1033,22 +1033,19 @@ func outputAppearanceOptionsRejectAttachedValues(flag: String) async {
 }
 
 @Test(arguments: ["text", "markdown", "html", "json"])
-func connectionDetailUsesTheSavedResultIDInAnotherInvocation(format: String) async throws {
-    let cache = temporaryAliasFile().fileURL.deletingLastPathComponent()
-    defer { try? FileManager.default.removeItem(at: cache) }
+func connectionDetailUsesThePrintedReferenceInAnotherInvocation(format: String) async throws {
     let url = try #require(URL(string: "https://example.test/traffic?from=Praha&to=Brno"))
-    var first = connectionResult(id: "first", duration: "3 h 40 min", legNames: ["R 1"])
-    var second = connectionResult(id: "second", duration: "4 h", legNames: ["R 2"])
-    first.shareURL = "https://idos.cz/vlaky/spojeni/prehled/?p=first"
-    second.shareURL = "https://idos.cz/vlaky/spojeni/prehled/?p=second"
-    let search = englishCommandRunner(
-        client: MockIDOSClient(connectionResults: [first, second]), cacheDirectory: cache
-    )
+    let query = "AB-cd:Ef.1%2Bz%3D"
+    let shortRef = "vlaky:AB-cd:Ef.1+z="
+    let publishedLink = "https://idos.cz/en/vlaky/spojeni/prehled/?p=\(query)"
+    var match = connectionResult(id: "396829589", duration: "3 h 40 min", legNames: ["R 1"])
+    match.shareURL = publishedLink
+    let search = englishCommandRunner(client: MockIDOSClient(connectionResults: [match]))
     let reader = englishCommandRunner(client: MockIDOSClient(
         failConnectionsWithNetworkError: true,
         loadConnectionDetail: { connection, timetable, language in
-            #expect(connection.id == "first")
-            #expect(connection.shareURL == "https://idos.cz/vlaky/spojeni/prehled/?p=first")
+            #expect(connection.id == shortRef)
+            #expect(connection.shareURL == "https://idos.cz/vlaky/spojeni/prehled/?p=\(query)")
             #expect(timetable.slug == "vlaky")
             #expect(language == .czech)
             return TransitConnectionDetail(
@@ -1060,25 +1057,27 @@ func connectionDetailUsesTheSavedResultIDInAnotherInvocation(format: String) asy
                 fares: [TransitConnectionFare(section: "Praha → Brno", tariffs: ["250 Kč", "120 Kč"])]
             )
         }
-    ), cacheDirectory: cache)
+    ))
 
-    let output = await search.output(for: [
-        "connections", "Praha", "Brno", "-T", "vlaky", "-l", "1", "-o", format,
-    ])
+    let args = ["connections", "Praha", "Brno", "-T", "vlaky", "-l", "1", "-o", format]
+    let plain = await search.output(for: args)
+    let verbose = await search.output(for: args + ["--verbose"])
     if format == "json" {
-        let results = try #require(try jsonDictionary(output)["connections"] as? [[String: Any]])
-        #expect(results.count == 1)
-        #expect(results.first?["detail"] == nil)
+        let results = try #require(try jsonDictionary(verbose)["connections"] as? [[String: Any]])
+        #expect(results.first?["id"] as? String == "396829589")
+        #expect(results.first?["detailReference"] as? String == shortRef)
+        #expect(results.first?["shareURL"] as? String == publishedLink)
+        #expect(!plain.contains("detailReference"))
     } else {
-        #expect(output.contains("ID: first"))
-        #expect(!output.contains("ID: second"))
+        #expect(verbose.contains("🔗 Detail link:"))
+        #expect(verbose.contains(shortRef))
+        #expect(!verbose.contains(publishedLink))
+        #expect(!plain.contains(shortRef))
     }
-    let detailOutput = await reader.output(for: ["connection-detail", "first", "-o", "json", "--language", "cs"])
+    let detailOutput = await reader.output(for: ["connection-detail", shortRef, "-o", "json", "--language", "cs"])
     let detail = try jsonDictionary(detailOutput)
-    #expect(detail["id"] as? String == "first")
+    #expect(detail["id"] as? String == shortRef)
     #expect((detail["timetable"] as? [String: Any])?["slug"] as? String == "vlaky")
-    let missing = await reader.output(for: ["connection-detail", "second"])
-    #expect(missing.contains("ID second was not found in saved results"))
     let fares = try #require(detail["fares"] as? [[String: Any]])
     #expect(fares.first?["section"] as? String == "Praha → Brno")
     #expect(fares.first?["tariffs"] as? [String] == ["250 Kč", "120 Kč"])
@@ -1091,13 +1090,13 @@ func connectionDetailUsesTheSavedResultIDInAnotherInvocation(format: String) asy
 }
 
 @Test(arguments: ["text", "markdown", "html"])
-func connectionDetailAcceptsAServiceIDAndRendersAllHumanReadableFormats(format: String) async throws {
-    let cache = temporaryAliasFile().fileURL.deletingLastPathComponent()
-    defer { try? FileManager.default.removeItem(at: cache) }
+func connectionDetailAcceptsTheFullLinkAndRendersAllHumanReadableFormats(format: String) async throws {
     let url = try #require(URL(string: "https://example.test/traffic?from=Praha&to=Brno"))
     let unsafeURL = try #require(URL(string: "javascript:alert(1)"))
-    let runner = englishCommandRunner(client: MockIDOSClient(loadConnectionDetail: { _, _, _ in
-        TransitConnectionDetail(
+    let runner = englishCommandRunner(client: MockIDOSClient(loadConnectionDetail: { connection, timetable, _ in
+        #expect(timetable.slug == "frydekmistek")
+        #expect(connection.shareURL == "https://idos.cz/frydekmistek/spojeni/prehled/?p=abc")
+        return TransitConnectionDetail(
             information: [TransitConnectionInformation(text: "Board at the front")],
             trafficRestrictions: [TransitConnectionInformation(
                 text: "Replacement service <bus>",
@@ -1105,14 +1104,12 @@ func connectionDetailAcceptsAServiceIDAndRendersAllHumanReadableFormats(format: 
             )],
             fares: [TransitConnectionFare(section: "Praha → Brno", tariffs: ["250 Kč", "120 Kč"])]
         )
-    }), cacheDirectory: cache)
+    }))
+    let output = await runner.output(for: [
+        "connection-detail", "https://idos.cz/en/frydekmistek/spojeni/prehled/?p=abc", "-o", format,
+    ])
 
-    let search = await runner.output(for: ["connections", "Praha", "Brno", "-T", "vlaky", "-v"])
-    let serviceID = "vlaky:0-74552-18.06.2026 12:04:00"
-    #expect(search.contains(serviceID))
-    let output = await runner.output(for: ["connection-detail", serviceID, "-o", format])
-
-    #expect(output.contains("Connection detail 396829589 (Trains)"))
+    #expect(output.contains("Connection detail (Urban Public Transport Frýdek-Místek)"))
     #expect(output.contains("Traffic restrictions"))
     #expect(output.contains("Basic fares"))
     #expect(output.contains("Praha → Brno: 250 Kč · 120 Kč"))
@@ -1128,13 +1125,8 @@ func connectionDetailAcceptsAServiceIDAndRendersAllHumanReadableFormats(format: 
 }
 
 @Test func connectionDetailRendersEmptyPublishedDetails() async throws {
-    let cache = temporaryAliasFile().fileURL.deletingLastPathComponent()
-    defer { try? FileManager.default.removeItem(at: cache) }
-    let runner = englishCommandRunner(
-        client: MockIDOSClient(loadConnectionDetail: { _, _, _ in .init() }), cacheDirectory: cache
-    )
-    _ = await runner.output(for: ["connections", "Praha", "Brno", "-T", "vlaky", "-v"])
-    let args = ["connection-detail", "396829589"]
+    let runner = englishCommandRunner(client: MockIDOSClient(loadConnectionDetail: { _, _, _ in .init() }))
+    let args = ["connection-detail", "vlaky:abc"]
     let text = await runner.output(for: args + ["--language", "cs"])
     #expect(text.contains("Pro toto spojení nejsou zveřejněny žádné podrobnosti."))
     let json = await runner.output(for: args + ["-o", "json"])
@@ -1144,68 +1136,34 @@ func connectionDetailAcceptsAServiceIDAndRendersAllHumanReadableFormats(format: 
     }
 }
 
-@Test func connectionDetailRecognizesRepeatedResultsForTheSameItinerary() async throws {
-    let cache = temporaryAliasFile().fileURL.deletingLastPathComponent()
-    defer { try? FileManager.default.removeItem(at: cache) }
-    let serviceID = "vlaky:0-74552-18.06.2026 12:04:00"
-    let permalink = "https://idos.cz/vlaky/spojeni/prehled/?p=same"
-    var first = connectionResult(id: "first", duration: "3 h 40 min", legNames: ["R 1"])
-    first.shareURL = permalink
-    first.legs[0].id = serviceID
-    var second = first
-    second.id = "second"
-    let runner = englishCommandRunner(client: MockIDOSClient(
-        connectionResults: [first, second],
-        loadConnectionDetail: { connection, _, _ in
-            #expect(connection.shareURL == permalink)
-            return .init()
-        }
-    ), cacheDirectory: cache)
-    _ = await runner.output(for: ["connections", "Praha", "Brno", "-T", "vlaky"])
-
-    let byService = try jsonDictionary(await runner.output(for: ["connection-detail", serviceID, "-o", "json"]))
-    let resolvedID = try #require(byService["id"] as? String)
-    #expect(["first", "second"].contains(resolvedID))
-
-    for id in ["first", "second"] {
-        let exact = try jsonDictionary(await runner.output(for: ["connection-detail", id, "-o", "json"]))
-        #expect(exact["id"] as? String == id)
-    }
+@Test(arguments: [
+    "396829589", "vlaky:0-74552-18.06.2026 12:04:00", "vlaky:", "../vlaky:abc",
+    "https://example.test/vlaky/spojeni/prehled/?p=abc", "http://idos.cz/vlaky/spojeni/prehled/?p=abc",
+    "https://idos.cz/vlaky/odjezdy/?p=abc", "https://idos.cz/vlaky/spojeni/prehled/?p=one&p=two",
+])
+func connectionDetailRejectsInvalidReferencesBeforeFetching(input: String) async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let output = await runner.output(for: ["connection-detail", input])
+    #expect(output.contains("Invalid connection link."))
+    #expect(output.contains("kastan connections --verbose"))
 }
 
-@Test func connectionDetailRequiresAnExactConnectionWhenAServiceHasSeveralSavedRoutes() async throws {
-    let cache = temporaryAliasFile().fileURL.deletingLastPathComponent()
-    defer { try? FileManager.default.removeItem(at: cache) }
-    let serviceID = "vlaky:0-74552-18.06.2026 12:04:00"
-    var first = connectionResult(id: "first", duration: "3 h 40 min", legNames: ["R 1"])
-    first.shareURL = "https://idos.cz/vlaky/spojeni/prehled/?p=first"
-    first.legs[0].id = serviceID
-    var second = first
-    second.id = "second"
-    second.shareURL = "https://idos.cz/vlaky/spojeni/prehled/?p=second"
-    let runner = englishCommandRunner(client: MockIDOSClient(
-        connectionResults: [first, second],
-        loadConnectionDetail: { connection, _, _ in
-            #expect(connection.id == "second")
-            return .init()
-        }
-    ), cacheDirectory: cache)
-    _ = await runner.output(for: ["connections", "Praha", "Brno", "-T", "vlaky", "-v"])
-
-    let ambiguous = await runner.output(for: ["connection-detail", serviceID])
-    #expect(ambiguous.contains("matches several saved results"))
-    #expect(ambiguous.contains("first (-T vlaky), second (-T vlaky)"))
-    let exact = await runner.output(for: ["connection-detail", "second", "-T", "vlaky"])
-    #expect(exact.contains("Connection detail second (Trains)"))
+@Test func verboseSearchOmitsTheReferenceWhenIDOSPublishesNoPermalink() async {
+    let connection = connectionResult(id: "1", duration: "4 h", legNames: ["R 1"])
+    let runner = englishCommandRunner(client: MockIDOSClient(connectionResults: [connection]))
+    let output = await runner.output(for: ["connections", "Praha", "Brno", "-T", "vlaky", "--verbose"])
+    #expect(output.contains("ID: 1"))
+    #expect(!output.contains("Detail link:"))
 }
 
 @Test func connectionDetailDocumentsItsArgumentsAndRejectsUnsupportedInputs() async {
     let runner = englishCommandRunner(client: MockIDOSClient())
     let help = await runner.output(for: ["connection-detail", "--help"])
     let empty = await runner.output(for: ["connection-detail"])
-    let calendar = await runner.output(for: ["connection-detail", "396829589", "-o", "ics"])
-    #expect(help.contains("connection-detail <connection-id|service-id>"))
-    #expect(help.contains("kastan connections result heading"))
+    let calendar = await runner.output(for: ["connection-detail", "vlaky:abc", "-o", "ics"])
+    #expect(help.contains("connection-detail <reference>"))
+    #expect(help.contains("kastan connections --verbose"))
+    #expect(!help.contains("--timetable"))
     #expect(!help.contains("ics —"))
     #expect(empty.contains("Usage: kastan connection-detail"))
     #expect(calendar.contains("connection-detail") && calendar.contains("iCal"))
@@ -3012,15 +2970,14 @@ private func expectOptionConflict(
 private func englishCommandRunner(
     client: IDOSClienting = IDOSClient(),
     aliasFile: StopAliasFile = StopAliasFile(),
-    calendarImporter: CalendarImporting = SystemCalendarImporter(),
-    cacheDirectory: URL? = nil
+    calendarImporter: CalendarImporting = SystemCalendarImporter()
 ) -> CommandRunner {
     CommandRunner(
         client: client,
         aliasFile: aliasFile,
         calendarImporter: calendarImporter,
         preferredLanguageIdentifiers: ["en"],
-        environment: cacheDirectory.map { ["XDG_CACHE_HOME": $0.path] } ?? [:]
+        environment: [:]
     )
 }
 

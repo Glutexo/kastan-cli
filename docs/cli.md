@@ -271,25 +271,22 @@ couchette preference where available. Run `--help` for the command list and shar
 #### Connection Details
 
 Use `connection-detail` to load basic fares by itinerary section, traffic restrictions with links, and
-other IDOS notes for one connection. Copy its ID from the heading in `connections` or from the connections JSON.
+other IDOS notes for one connection. Copy the value after `Detail link:` in `connections --verbose`.
 
 ```sh
-swift run kastan-cli connections Praha Brno --limit 1
-swift run kastan-cli connection-detail '<connection-id>'
-swift run kastan-cli connection-detail '<connection-id>' --format json
+swift run kastan-cli connections Praha Brno --timetable vlaky --limit 1 --verbose
+swift run kastan-cli connection-detail '<reference>'
+swift run kastan-cli connection-detail '<reference>' --format json
 ```
 
-You can also pass a quoted service ID from verbose search results when it identifies a single saved connection.
-Repeated searches can return different IDs for the same permanent itinerary. In that case, the service lookup
-uses the most recently saved result. If the service appears in distinct itineraries, use the whole connection's
-ID. Use `--timetable` to narrow the lookup when the same ID occurs in several timetables.
+The reference has the form `<timetable>:<p>`, where `p` is the value from the IDOS permanent link.
+It carries the whole itinerary and can be copied to another machine. Kaštan uses the current output
+language when it opens the link. Verbose JSON exposes the same value as `detailReference` when IDOS
+supplies the link. You can also pass the full IDOS URL from `shareURL` directly.
 
-Kaštan stores the result's permanent link and its IDs under `$XDG_CACHE_HOME/kastan/connection-references`,
-or `~/.cache/kastan/connection-references` by default. Run the search again if the ID predates the cache or the
-permanent link has expired. Use the same cache directory for both commands.
-
-The command supports text, Markdown, HTML, and JSON. JSON returns `id`, `timetable`, and arrays for `fares`,
-`trafficRestrictions`, and `information`. Fare entries contain `section` and `tariffs`. Notes contain
+The command supports text, Markdown, HTML, and JSON. JSON returns the compact reference as `id`, its
+`timetable`, and arrays for `fares`, `trafficRestrictions`, and `information`. Fare entries contain
+`section` and `tariffs`. Notes contain
 `text` and a `links` array with `label` and `url` fields. Empty arrays mean IDOS supplied no entries.
 
 ### Departures
