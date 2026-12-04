@@ -76,7 +76,7 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
     #expect(options == ["--help", "--version", "--language,", "--source", "--format", "--no-color", "--no-emoji"])
     #expect(!help.contains("ics —"))
     #expect(!help.contains("--timetable"))
-    #expect(!help.contains("--details"))
+    #expect(!help.contains("--detail"))
     #expect(lines.allSatisfy { $0.count <= width })
 }
 
@@ -94,6 +94,7 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
     #expect(output.contains("--transport-mode"))
     #expect(output.contains("--add-to-calendar"))
     #expect(output.contains("--verbose"))
+    #expect(output.contains("--detail"))
     #expect(!output.contains("--details"))
     #expect(output.contains("kastan connection-detail <reference>"))
     #expect(output.contains("--max-transfers"))
@@ -651,13 +652,13 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(
         for: [
             "connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky",
-            "--verbose", "--limit", "1", "--language", "cs",
+            "--verbose", "--detail", "--limit", "1", "--language", "cs",
         ]
     )
 
     #expect(output.contains("🧭 Spojení Praha → Brno (Vlaky)"))
     #expect(output.contains("➡️  Přímý · ⚡ Nejrychlejší"))
-    #expect(output.contains("🔗 Detail: vlaky:abc"))
+    #expect(output.contains("🔗 \u{001B}[90mDetail: vlaky:abc\u{001B}[0m"))
     #expect(!output.contains("396829589"))
     #expect(!output.contains("vlaky:0-74552-18.06.2026 12:04:00"))
     #expect(output.contains("tarifní zóna P · nástupiště 4"))
@@ -786,7 +787,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
 func outputAppearanceOptionsAreIndependent(format: String, flags: [String]) async {
     let runner = englishCommandRunner(client: MockIDOSClient())
     let output = await runner.output(
-        for: flags + ["connections", "Praha", "Brno", "-T", "vlaky", "-l", "1", "-v", "-o", format, "--lang", "en"]
+        for: flags + ["connections", "Praha", "Brno", "-T", "vlaky", "-l", "1", "-v", "--detail", "-o", format, "--lang", "en"]
     )
     let hasColor = !flags.contains("--no-color")
     let hasEmoji = !flags.contains("--no-emoji")
@@ -794,12 +795,16 @@ func outputAppearanceOptionsAreIndependent(format: String, flags: [String]) asyn
     switch format {
     case "text":
         #expect(output.contains("\u{001B}[38;2;0;128;0m") == hasColor)
+        #expect(output.contains("\u{001B}[90mDetail link: vlaky:abc\u{001B}[0m") == hasColor)
         #expect(output.contains("\u{001B}[1m12:04\u{001B}[0m"))
     case "markdown":
         #expect(output.contains("style=\"color: #008000\"") == hasColor)
+        #expect(output.contains("style=\"color: #6e7781\"") == hasColor)
         #expect(output.contains("**12:04**"))
     default:
         #expect(output.contains("style=\"color: #008000\"") == hasColor)
+        #expect(output.contains("class=\"detail-reference\"") == hasColor)
+        #expect(output.contains(".detail-reference { color: #57606a; }") == hasColor)
         #expect(output.contains("color: #24292f") == hasColor)
         #expect(output.contains("<strong>12:04</strong>"))
     }
@@ -812,6 +817,7 @@ func outputAppearanceOptionsAreIndependent(format: String, flags: [String]) asyn
         #expect(output.contains("Direct · Shortest"))
     }
     #expect(output.contains("→"))
+    #expect(output.contains("Detail link:"))
     #expect(output.contains("R9 (R 981 Vysočina)"))
 }
 
@@ -1063,19 +1069,30 @@ func connectionDetailUsesThePrintedReferenceInAnotherInvocation(format: String) 
     let args = ["connections", "Praha", "Brno", "-T", "vlaky", "-l", "1", "-o", format]
     let plain = await search.output(for: args)
     let verbose = await search.output(for: args + ["--verbose"])
+    let linked = await search.output(for: args + ["--detail"])
+    let both = await search.output(for: args + ["--verbose", "--detail"])
     if format == "json" {
-        let results = try #require(try jsonDictionary(verbose)["connections"] as? [[String: Any]])
+        let results = try #require(try jsonDictionary(linked)["connections"] as? [[String: Any]])
         #expect(results.first?["id"] as? String == "396829589")
         #expect((results.first?["legs"] as? [[String: Any]])?.first?["id"] as? String == serviceID)
         #expect(results.first?["detailReference"] as? String == shortRef)
         #expect(results.first?["shareURL"] as? String == publishedLink)
         #expect(!plain.contains("detailReference"))
+        #expect(!verbose.contains("detailReference"))
+        let combinedResults = try #require(try jsonDictionary(both)["connections"] as? [[String: Any]])
+        #expect(combinedResults.first?["detailReference"] as? String == shortRef)
     } else {
-        #expect(verbose.contains("🔗 Detail link:"))
-        #expect(verbose.contains(shortRef))
-        #expect(!verbose.contains(publishedLink))
-        #expect(!plain.contains(shortRef))
+        for result in [linked, both] {
+            #expect(result.contains("Detail link:"))
+            #expect(result.contains(shortRef))
+            #expect(!result.contains(publishedLink))
+        }
+        #expect(!linked.contains("⚡ Shortest"))
+        #expect(both.contains("⚡ Shortest"))
         for result in [plain, verbose] {
+            #expect(!result.contains(shortRef))
+        }
+        for result in [plain, verbose, linked, both] {
             #expect(!result.contains("396829589"))
             #expect(!result.contains(serviceID))
         }
@@ -1151,13 +1168,13 @@ func connectionDetailRejectsInvalidReferencesBeforeFetching(input: String) async
     let runner = englishCommandRunner(client: MockIDOSClient())
     let output = await runner.output(for: ["connection-detail", input])
     #expect(output.contains("Invalid connection link."))
-    #expect(output.contains("kastan connections --verbose"))
+    #expect(output.contains("kastan connections --detail"))
 }
 
-@Test func verboseSearchOmitsTheReferenceWhenIDOSPublishesNoPermalink() async {
+@Test func detailSearchOmitsTheReferenceWhenIDOSPublishesNoPermalink() async {
     let connection = connectionResult(id: "1", duration: "4 h", legNames: ["R 1"])
     let runner = englishCommandRunner(client: MockIDOSClient(connectionResults: [connection]))
-    let output = await runner.output(for: ["connections", "Praha", "Brno", "-T", "vlaky", "--verbose"])
+    let output = await runner.output(for: ["connections", "Praha", "Brno", "-T", "vlaky", "--detail"])
     #expect(output.contains("🕒"))
     #expect(!output.contains("Detail link:"))
 }
@@ -1168,7 +1185,7 @@ func connectionDetailRejectsInvalidReferencesBeforeFetching(input: String) async
     let empty = await runner.output(for: ["connection-detail"])
     let calendar = await runner.output(for: ["connection-detail", "vlaky:abc", "-o", "ics"])
     #expect(help.contains("connection-detail <reference>"))
-    #expect(help.contains("kastan connections --verbose"))
+    #expect(help.contains("kastan connections --detail"))
     #expect(!help.contains("--timetable"))
     #expect(!help.contains("ics —"))
     #expect(empty.contains("Usage: kastan connection-detail"))
@@ -1293,7 +1310,7 @@ func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String
     )
 
     #expect(output.contains("tariff zone P · platform 4"))
-    #expect(output.contains("(3 hod 40 min)\n   🔗 Detail link: vlaky:abc\n"))
+    #expect(!output.contains("Detail link:"))
     #expect(output.contains("      🏢 České dráhy, a.s."))
     #expect(output.contains("      ⏱️ Currently no delay"))
 }
@@ -1483,14 +1500,14 @@ func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String
 
     #expect(output.contains("| Line | From | From Tariff Zone | From Platform | Departure | To | To Tariff Zone | To Platform | Arrival | Carrier | Delay |"))
     #expect(output.contains("| 🚆 <span style=\"color: #008000\">R9 (R 981 Vysočina)</span> | Praha hl.n. | P | 4 | **12:04** | Brno hl.n. | 100 |  | **15:44** | České dráhy, a.s. | Currently no delay |"))
-    #expect(output.contains("(3 hod 40 min)\n\n🔗 Detail link: `vlaky:abc`\n"))
+    #expect(!output.contains("Detail link:"))
 }
 
 @Test func connectionCommandPrintsLocalizedSemanticHTML() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(
         for: [
             "connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky",
-            "--format", "html", "--limit", "1", "--verbose", "--language", "cs",
+            "--format", "html", "--limit", "1", "--verbose", "--detail", "--language", "cs",
         ]
     )
 
@@ -1501,7 +1518,7 @@ func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String
     #expect(!output.contains("⏱️ <strong>Doba jízdy:"))
     #expect(output.contains("<span style=\"color: #008000\">R9 (R 981 Vysočina)</span>"))
     #expect(!output.contains("<th scope=\"col\">ID spoje</th>"))
-    #expect(output.contains("<p>🔗 Detail: <code>vlaky:abc</code></p>"))
+    #expect(output.contains("<p class=\"detail-reference\">🔗 Detail: <code>vlaky:abc</code></p>"))
     #expect(output.contains("Aktuálně bez zpoždění"))
 }
 
@@ -2914,16 +2931,22 @@ func connectionsRejectTheRemovedDetailsFlag(invocation: [String]) async {
 }
 
 @Test(arguments: connectionInvocations, ["ics", "ical", "calendar"])
-func connectionInvocationsRejectCalendarOutputWithImport(invocation: [String], format: String) async {
+func connectionInvocationsRejectCalendarOutputWithImportOrDetail(invocation: [String], format: String) async {
     let formatOptions = [["--format", format], ["-o", format], ["--format=\(format)"], ["-o=\(format)"]]
     for formatOption in formatOptions {
-        for flag in ["--add-to-calendar", "-c"] {
-            let conflict = "--add-to-calendar and --format ics"
+        for flag in ["--add-to-calendar", "-c", "--detail"] {
+            let conflict = flag == "--detail" ? "--detail and --format ics" : "--add-to-calendar and --format ics"
             await expectOptionConflict(invocation + [flag] + formatOption, conflict)
             await expectOptionConflict(invocation + formatOption + [flag], conflict)
         }
     }
     await expectOptionConflict(invocation + ["-co", format], "--add-to-calendar and --format ics")
+}
+
+@Test(arguments: connectionInvocations, ["--add-to-calendar", "-c"])
+func connectionInvocationsRejectCalendarImportWithDetail(invocation: [String], calendarFlag: String) async {
+    await expectOptionConflict(invocation + ["--detail", calendarFlag], "--detail and --add-to-calendar")
+    await expectOptionConflict(invocation + [calendarFlag, "--detail"], "--detail and --add-to-calendar")
 }
 
 private struct ConflictingFilterOperations: Sendable {

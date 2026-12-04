@@ -26,7 +26,7 @@
 "error.calendarImportUnavailable" = "Import do kalendáře není na tomto systému dostupný.";
 "error.unknownOption" = "Neznámá volba: {0}.";
 "error.connectionDetailsUnavailable" = "Zdroj {0} neposkytuje detail spojení.";
-"error.invalidConnectionReference" = "Neplatný odkaz na detail spojení. Použijte hodnotu za popiskem Detail z výpisu {command} connections --verbose.";
+"error.invalidConnectionReference" = "Neplatný odkaz na detail spojení. Použijte hodnotu za popiskem Detail z výpisu {command} connections --detail.";
 "output.noConnectionDetails" = "Pro toto spojení nejsou zveřejněny žádné podrobnosti.";
 "output.connectionDetail" = "Detail spojení";
 "output.connectionDetailReference" = "Detail";
@@ -37,7 +37,7 @@
 "usage.line" = "Použití: {0}";
 "usage.suggest" = "{command} suggest <text> [--timetable id] [--format text|markdown|html|json] [--limit count]";
 "usage.stations" = "{command} stations <name> [-T id] [-o text|markdown|html|json] [-l count]";
-"usage.connections" = "{command} connections route|from to|-f place -t place [-V place] [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-x] [-X count] [-M minutes] [volby-spojení] [-c] [-v] [-o text|markdown|html|json|ics] [-l count]";
+"usage.connections" = "{command} connections route|from to|-f place -t place [-V place] [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-x] [-X count] [-M minutes] [volby-spojení] [-c] [-v] [--detail] [-o text|markdown|html|json|ics] [-l count]";
 "usage.connectionDetail" = "{command} connection-detail <reference> [-o text|markdown|html|json]";
 "usage.departures" = "{command} departures station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [-o text|markdown|html|json] [-l count]";
 "usage.stationTimetables" = "{command} station-timetables -L line -f stop -t direction [-T id] [-u municipality] [-d d.m.yyyy] [-w] [-o text|markdown|html|json]";
@@ -252,9 +252,9 @@
 "help.accessibilityOptions" = "♿ Přístupnost\n--wheelchair-accessible-connections-only <true|false>\tVrátí pouze bezbariérová spojení.\n--low-floor-connections-only <true|false>\tVrátí pouze nízkopodlažní spoje.\n--train-connections-for-wheelchair-passengers <true|false>\tOmezí vlaky na spojení pro cestující na vozíku.";
 "help.travelOptions" = "🎒 Předvolby cestování\n--prefer-trains-over-buses <true|false>\tUpřednostní vlaky před autobusy.\n--train-connections-for-passengers-with-children <true|false>\tOmezí vlaky na spojení pro cestující s dětmi.\n--connections-for-passengers-with-bicycles <true|false>\tOmezí vlaky a autobusy na spojení přepravující kola.\n--prefer-busy-routes <true|false>\tUpřednostní frekventované trasy.\n--bed-or-couchette-preference <no-limitation|use|do-not-use>\tNastaví Lůžka/Lehátka, pokud je jízdní řád podporuje.\n--trains-without-compulsory-reservation-only <true|false>\tPouze vlaky bez povinné rezervace.";
 "help.stationTimetableOptions" = "🚏 Zastávkové jízdní řády\n-L, --line\tLinka MHD pro zastávkové jízdní řády\n-u, --municipality\tObec či město integrovaného systému pro zastávkové jízdní řády\n-w, --whole-week\tZobrazí zastávkový jízdní řád na celý týden";
-"help.outputOptions" = "📋 Výstup\n-o, --format\tFormát výsledků\n--no-color\tVypne barvy ve výstupu\n--no-emoji\tVynechá emoji ve výstupu\n-l, --limit\tNejvyšší počet vypsaných výsledků (kladné celé číslo)\n-v, --verbose\tZobrazí tarifní zóny, nástupiště, dopravce a zpoždění\n-c, --add-to-calendar\tOtevře první nalezené spojení jako import iCalendar";
+"help.outputOptions" = "📋 Výstup\n-o, --format\tFormát výsledků\n--no-color\tVypne barvy ve výstupu\n--no-emoji\tVynechá emoji ve výstupu\n-l, --limit\tNejvyšší počet vypsaných výsledků (kladné celé číslo)\n-v, --verbose\tZobrazí tarifní zóny, nástupiště, dopravce a zpoždění\n--detail\tZobrazí zkrácený odkaz na detail spojení\n-c, --add-to-calendar\tOtevře první nalezené spojení jako import iCalendar";
 "help.connectionVerboseLabels" = "Označí také přímá a nejrychlejší spojení.";
 "help.departureVerboseID" = "Zobrazí také ID spoje.";
-"help.connectionDetailHint" = "Hodnotu Detail z výpisu s --verbose použijte v příkazu {command} connection-detail <reference>.";
-"help.connectionDetailLookup" = "Zkopírujte hodnotu za popiskem Detail z výpisu {command} connections --verbose. Příkaz přijímá i plný odkaz IDOSu z pole shareURL ve výstupu JSON.";
+"help.connectionDetailHint" = "Odkaz použijte v příkazu {command} connection-detail <reference>.";
+"help.connectionDetailLookup" = "Zkopírujte hodnotu za popiskem Detail z výpisu {command} connections --detail. Příkaz přijímá i plný odkaz IDOSu z pole shareURL ve výstupu JSON.";
 "help.aliasLocation" = "Aliasy zastávek jsou uloženy v ~/.config/kastan/aliases.json, pokud není nastavena proměnná KASTAN_ALIAS_DATABASE.";

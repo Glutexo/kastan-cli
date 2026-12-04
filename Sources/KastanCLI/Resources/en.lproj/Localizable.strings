@@ -26,7 +26,7 @@
 "error.calendarImportUnavailable" = "Calendar import is not available on this system.";
 "error.unknownOption" = "Unknown option: {0}.";
 "error.connectionDetailsUnavailable" = "Connection details are not available from {0}.";
-"error.invalidConnectionReference" = "Invalid connection link. Use the Detail link shown by {command} connections --verbose.";
+"error.invalidConnectionReference" = "Invalid connection link. Use the Detail link shown by {command} connections --detail.";
 "output.noConnectionDetails" = "No connection details published.";
 "output.connectionDetail" = "Connection detail";
 "output.connectionDetailReference" = "Detail link";
@@ -37,7 +37,7 @@
 "usage.line" = "Usage: {0}";
 "usage.suggest" = "{command} suggest <text> [--timetable id] [--format text|markdown|html|json] [--limit count]";
 "usage.stations" = "{command} stations <name> [-T id] [-o text|markdown|html|json] [-l count]";
-"usage.connections" = "{command} connections route|from to|-f place -t place [-V place] [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-x] [-X count] [-M minutes] [journey-options] [-c] [-v] [-o text|markdown|html|json|ics] [-l count]";
+"usage.connections" = "{command} connections route|from to|-f place -t place [-V place] [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-x] [-X count] [-M minutes] [journey-options] [-c] [-v] [--detail] [-o text|markdown|html|json|ics] [-l count]";
 "usage.connectionDetail" = "{command} connection-detail <reference> [-o text|markdown|html|json]";
 "usage.departures" = "{command} departures station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [-o text|markdown|html|json] [-l count]";
 "usage.stationTimetables" = "{command} station-timetables -L line -f stop -t direction [-T id] [-u municipality] [-d d.m.yyyy] [-w] [-o text|markdown|html|json]";
@@ -252,9 +252,9 @@
 "help.accessibilityOptions" = "♿ Accessibility\n--wheelchair-accessible-connections-only <true|false>\tReturn wheelchair-accessible connections only.\n--low-floor-connections-only <true|false>\tReturn low-floor connections only.\n--train-connections-for-wheelchair-passengers <true|false>\tLimit trains to wheelchair-suitable connections.";
 "help.travelOptions" = "🎒 Travel preferences\n--prefer-trains-over-buses <true|false>\tPrefer trains over bus alternatives.\n--train-connections-for-passengers-with-children <true|false>\tLimit trains to connections suitable for children.\n--connections-for-passengers-with-bicycles <true|false>\tLimit trains and buses to connections that carry bicycles.\n--prefer-busy-routes <true|false>\tPrefer routes served more frequently.\n--bed-or-couchette-preference <no-limitation|use|do-not-use>\tSet accommodation preference when the timetable supports it.\n--trains-without-compulsory-reservation-only <true|false>\tTrains without compulsory seat reservations only.";
 "help.stationTimetableOptions" = "🚏 Station Timetables\n-L, --line\tMHD line for Station Timetables\n-u, --municipality\tIntegrated-system municipality for Station Timetables\n-w, --whole-week\tShow Station Timetables for the whole week";
-"help.outputOptions" = "📋 Output\n-o, --format\tFormat of the results\n--no-color\tDisable output colors\n--no-emoji\tOmit emoji from the output\n-l, --limit\tMaximum number of printed results (positive integer)\n-v, --verbose\tShow tariff zones, platforms, carriers, and delay details\n-c, --add-to-calendar\tOpen the first returned connection as an iCalendar import";
+"help.outputOptions" = "📋 Output\n-o, --format\tFormat of the results\n--no-color\tDisable output colors\n--no-emoji\tOmit emoji from the output\n-l, --limit\tMaximum number of printed results (positive integer)\n-v, --verbose\tShow tariff zones, platforms, carriers, and delay details\n--detail\tShow a compact link to the connection detail\n-c, --add-to-calendar\tOpen the first returned connection as an iCalendar import";
 "help.connectionVerboseLabels" = "Also marks direct and shortest connections.";
 "help.departureVerboseID" = "Also shows the service ID.";
-"help.connectionDetailHint" = "Pass the Detail link from --verbose to {command} connection-detail <reference>.";
-"help.connectionDetailLookup" = "Copy the Detail link shown by {command} connections --verbose. The full IDOS link in the JSON shareURL field also works.";
+"help.connectionDetailHint" = "Pass the link to {command} connection-detail <reference>.";
+"help.connectionDetailLookup" = "Copy the Detail link shown by {command} connections --detail. The full IDOS link in the JSON shareURL field also works.";
 "help.aliasLocation" = "Stop aliases are stored in ~/.config/kastan/aliases.json unless KASTAN_ALIAS_DATABASE is set.";

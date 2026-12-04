@@ -271,18 +271,20 @@ couchette preference where available. Run `--help` for the command list and shar
 #### Connection Details
 
 Use `connection-detail` to load basic fares by itinerary section, traffic restrictions with links, and
-other IDOS notes for one connection. Copy the value after `Detail link:` in `connections --verbose`.
+other IDOS notes for one connection. Copy the value after `Detail link:` in `connections --detail`.
 
 ```sh
-swift run kastan-cli connections Praha Brno --timetable vlaky --limit 1 --verbose
+swift run kastan-cli connections Praha Brno --timetable vlaky --limit 1 --detail
 swift run kastan-cli connection-detail '<reference>'
 swift run kastan-cli connection-detail '<reference>' --format json
 ```
 
 The reference has the form `<timetable>:<p>`, where `p` is the value from the IDOS permanent link.
 It carries the whole itinerary and can be copied to another machine. Kaštan uses the current output
-language when it opens the link. Verbose JSON exposes the same value as `detailReference` when IDOS
-supplies the link. You can also pass the full IDOS URL from `shareURL` directly.
+language when it opens the link. `--detail` works with or without `--verbose`. It prints the link in gray
+in text, Markdown, and HTML whenever IDOS supplies it. With JSON, the same value appears as
+`detailReference`. You can also pass the full IDOS URL from `shareURL` directly.
+Calendar export and import are separate actions and take their own invocations.
 
 The command supports text, Markdown, HTML, and JSON. JSON returns the compact reference as `id`, its
 `timetable`, and arrays for `fares`, `trafficRestrictions`, and `information`. Fare entries contain
@@ -394,14 +396,14 @@ swift run kastan-cli timetables --format json
 ```
 
 Text retains IDOS line colors as ANSI colors. Markdown and HTML retain them as portable inline styles. Use
-`--no-color` to omit line colors and use the browser's default colors in HTML. Use `--no-emoji` to omit emoji
+`--no-color` to omit line and detail link colors and use the browser's default colors in HTML. Use `--no-emoji` to omit emoji
 from the results, help, and error messages. Both flags apply to all commands and can be used together. Times
 retain their emphasis and JSON and iCalendar exports retain their data.
 
 HTML escapes values received from IDOS before placing them in the document. Each connection heading shows
 its departure time, arrival time, and duration when available. It includes the route's stop names when
-the first and last legs don't already show both endpoints. `--verbose` adds the detail link when available,
-marks direct and shortest displayed connections, and shows tariff zones, platforms, carriers, and delay
+the first and last legs don't already show both endpoints. `--verbose` marks direct and shortest displayed
+connections and shows tariff zones, platforms, carriers, and delay
 information when IDOS supplies them.
 Human-readable connection rows use semantic markers for their time summary, detail link, carrier, delay
 status, and transport mode; an unknown transport mode uses a generic route marker. Text output expands a compact

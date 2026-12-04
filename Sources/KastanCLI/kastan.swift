@@ -220,7 +220,7 @@ struct CommandRunner {
     ])
     private static let connectionFlags = Set([
         "--arrival", "-a", "--departure", "-p", "--add-to-calendar", "-c",
-        "--verbose", "-v",
+        "--verbose", "-v", "--detail",
     ]).union(
         TransitConnectionOption.allCases
             .filter { !$0.connectionCommandTakesValue }
@@ -614,7 +614,7 @@ struct CommandRunner {
                 additions.merge(journeyHelpAdditions(localization: localization, layout: layout)) { _, new in new }
                 formatValues += "\n" + localization.text(.helpCalendarFormatValue)
                 additions["--verbose"] = layout.paragraph(localization.text(.helpConnectionVerboseLabels), indent: 4)
-                content.append(layout.paragraph(localization.text(.helpConnectionDetailHint)))
+                additions["--detail"] = layout.paragraph(localization.text(.helpConnectionDetailHint), indent: 4)
                 additions["--help"] = localization.text(.helpTimetableFiltersHint).split(separator: "\n")
                     .enumerated().map { index, line in
                         let indent = index == 0 ? 4 : 6
@@ -934,8 +934,12 @@ struct CommandRunner {
         )
         let format = try options.outputFormat(for: "connections")
         let addToCalendar = options.contains("--add-to-calendar", short: "-c")
+        let showDetail = options.contains("--detail")
         if addToCalendar && format == .ics {
             throw CommandError.conflictingOptions("--add-to-calendar", "--format ics")
+        }
+        if showDetail && (format == .ics || addToCalendar) {
+            throw CommandError.conflictingOptions("--detail", format == .ics ? "--format ics" : "--add-to-calendar")
         }
         if addToCalendar || format == .ics {
             try requireCapability(.connectionCalendarExport)
@@ -1071,7 +1075,7 @@ struct CommandRunner {
         return try format.renderConnections(
             ConnectionsOutput(
                 request: request, connections: results, verbose: verbose,
-                detailBaseURL: verbose ? connectionDetailBaseURL : nil
+                detailBaseURL: showDetail ? connectionDetailBaseURL : nil
             ),
             localization: localization
         )
@@ -2077,7 +2081,7 @@ private enum OutputFormat: String {
                 """
                 let heading = item.heading(emphasizeTime: Markdown.bold, escape: Markdown.escape)
                 let detail = item.detailReference.map {
-                    "🔗 \(localization.text(.connectionDetailReference)): `\($0)`\n\n"
+                    detailReferenceLine($0, localization: localization) + "\n\n"
                 } ?? ""
 
                 return """
@@ -2124,7 +2128,7 @@ private enum OutputFormat: String {
                     let summary = item.heading(emphasizeTime: HTML.strong, escape: HTML.escape)
                     let heading = "<h2>\(index + 1). \(badgePrefix)\(summary)</h2>"
                     let detail = item.detailReference.map {
-                        "<p>🔗 \(HTML.escape(localization.text(.connectionDetailReference))): \(HTML.code($0))</p>\n"
+                        detailReferenceLine($0, localization: localization) + "\n"
                     } ?? ""
                     let rows = connection.legs.map { leg in
                         let lineName = HTML.lineName(leg, usesColor: localization.usesColor)
@@ -2183,6 +2187,23 @@ private enum OutputFormat: String {
             return try JSON.write(output)
         case .ics:
             throw CommandError.unsupportedOutputFormat(format: "iCal", command: "connections renderer")
+        }
+    }
+
+    func detailReferenceLine(_ reference: String, localization: Localization) -> String {
+        let label = localization.text(.connectionDetailReference)
+        switch self {
+        case .text:
+            let link = "\(label): \(reference)"
+            return "🔗 \(localization.usesColor ? Terminal.gray(link) : link)"
+        case .markdown:
+            let link = "🔗 \(Markdown.escape(label)): `\(reference)`"
+            return localization.usesColor ? "<span style=\"color: #6e7781\">\(link)</span>" : link
+        case .html:
+            let attributes = localization.usesColor ? " class=\"detail-reference\"" : ""
+            return "<p\(attributes)>🔗 \(HTML.escape(label)): \(HTML.code(reference))</p>"
+        case .json, .ics:
+            return ""
         }
     }
 
@@ -3118,7 +3139,7 @@ private struct ConnectionOutput: Encodable {
         let prefix = labelPrefix(includeDetails: includeDetails, localization: localization)
         var result = "\(number). \(prefix)\(heading(emphasizeTime: Terminal.bold, escape: { $0 }))"
         if let detailReference {
-            result += "\n   🔗 \(localization.text(.connectionDetailReference)): \(detailReference)"
+            result += "\n   " + OutputFormat.text.detailReferenceLine(detailReference, localization: localization)
         }
 
         if !connection.legs.isEmpty {
@@ -3591,6 +3612,7 @@ private enum JSON {
 /// Applies terminal emphasis required by Kaštan's text output without changing its textual content.
 private enum Terminal {
     private static let boldCode = "\u{001B}[1m"
+    private static let grayCode = "\u{001B}[90m"
     private static let resetCode = "\u{001B}[0m"
 
     static func bold(_ text: String) -> String {
@@ -3599,6 +3621,10 @@ private enum Terminal {
         }
 
         return "\(boldCode)\(text)\(resetCode)"
+    }
+
+    static func gray(_ text: String) -> String {
+        "\(grayCode)\(text)\(resetCode)"
     }
 
     static func lineName(_ name: String, mode: TransitTransportMode?) -> String {
@@ -3739,10 +3765,12 @@ private enum HTML {
         th, td { border-color: #d0d7de; }
         th, code { background: #f6f8fa; }
         .error, .warning { border-left-color: #cf222e; }
+        .detail-reference { color: #57606a; }
         @media (prefers-color-scheme: dark) {
           body { color: #f0f6fc; background: #0d1117; }
           th, td { border-color: #30363d; }
           th, code { background: #161b22; }
+          .detail-reference { color: #8b949e; }
         }
     """
 
