@@ -289,7 +289,7 @@ Use `--format ics` to export the linked itinerary to a calendar file. On macOS, 
 
 ```sh
 swift run kastan-cli connection-detail '<reference>' --format ics > connection.ics
-swift run kastan-cli connection-detail '<reference>' --add-to-calendar
+swift run kastan-cli connection-detail '<reference>' -c
 ```
 
 The detail output supports text, Markdown, HTML, and JSON. JSON returns the compact reference as `id`,

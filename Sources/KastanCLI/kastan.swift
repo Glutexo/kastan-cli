@@ -615,7 +615,14 @@ struct CommandRunner {
                 sections.append(contentsOf: journeyHelpSections(localization: localization))
                 additions.merge(journeyHelpAdditions(localization: localization, layout: layout)) { _, new in new }
                 additions["--verbose"] = layout.paragraph(localization.text(.helpConnectionVerboseLabels), indent: 4)
-                additions["--detail"] = layout.paragraph(localization.text(.helpConnectionDetailHint), indent: 4)
+                let detailExample = localization.text(.helpConnectionDetailExampleCommand)
+                additions["--detail"] = [
+                    layout.paragraph(localization.text(.helpConnectionDetailHint), indent: 4),
+                    layout.paragraph(localization.text(.helpConnectionCalendarExportExample), indent: 4),
+                    layout.shellExample("\(detailExample) --format ics > connection.ics", indent: 6),
+                    layout.paragraph(localization.text(.helpConnectionCalendarImportExample), indent: 4),
+                    layout.shellExample("\(detailExample) -c", indent: 6),
+                ].joined(separator: "\n")
                 additions["--help"] = localization.text(.helpTimetableFiltersHint).split(separator: "\n")
                     .enumerated().map { index, line in
                         let indent = index == 0 ? 4 : 6

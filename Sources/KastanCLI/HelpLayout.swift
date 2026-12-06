@@ -9,6 +9,17 @@ struct HelpLayout {
         wrap(text.split(whereSeparator: \.isWhitespace), indent: indent, continuationIndent: continuationIndent)
     }
 
+    /// Keeps wrapped examples pasteable into a POSIX shell.
+    func shellExample(_ text: String, indent: Int) -> String {
+        if indent + text.count <= width {
+            return String(repeating: " ", count: indent) + text
+        }
+
+        return HelpLayout(width: width - 2)
+            .paragraph(text, indent: indent, continuationIndent: indent + 2)
+            .replacingOccurrences(of: "\n", with: " \\\n")
+    }
+
     func synopsis(_ text: Substring) -> String {
         let line = String(text)
         let matches = Self.synopsisPattern?.matches(in: line, range: NSRange(line.startIndex..., in: line))

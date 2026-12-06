@@ -96,7 +96,7 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
     #expect(output.contains("--verbose"))
     #expect(output.contains("--detail"))
     #expect(!output.contains("--details"))
-    #expect(output.contains("kastan connection-detail <reference>"))
+    #expect(output.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains("kastan connection-detail <reference>"))
     #expect(output.contains("--max-transfers"))
     #expect(output.contains("--min-transfer-time"))
     #expect(output.contains("--max-transfer-time"))
@@ -169,6 +169,25 @@ func connectionHelpGroupsOptionsAndWrapsLongEntries(width: Int, language: String
     #expect(!unwrappedHelp.contains("Výchozí hodnotu určuje zdroj dat a jízdní řád."))
     #expect(!unwrappedHelp.contains("The data source supplies the default for the timetable."))
     #expect(lines.allSatisfy { $0.count <= width })
+}
+
+@Test(arguments: [40, 60, 80], ["cs", "en"])
+func detailHelpShowsCopyableCalendarExamples(width: Int, language: String) async throws {
+    let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
+    let help = await runner.output(for: ["connections", "--help", "--language", language])
+    let lines = help.split(separator: "\n")
+    let detail = try #require(lines.firstIndex { $0 == "  --detail" || $0.hasPrefix("  --detail ") })
+    let exampleLines = lines.dropFirst(detail + 1).prefix { $0.hasPrefix("    ") }
+    let formatted = exampleLines.joined(separator: "\n")
+    let unwrapped = formatted.replacingOccurrences(of: "\\\n", with: "")
+        .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    let export = language == "cs" ? "Export do souboru .ics" : "Export to an .ics file"
+    let calendarImport = language == "cs" ? "Import do kalendáře na macOS" : "Import into Calendar on macOS"
+
+    #expect(unwrapped.contains("\(export) kastan connection-detail '<reference>' --format ics > connection.ics"))
+    #expect(unwrapped.contains("\(calendarImport) kastan connection-detail '<reference>' -c"))
+    #expect(exampleLines.allSatisfy { $0.count <= width })
+    #expect(formatted.contains(" \\\n") == (width < 80))
 }
 
 @Test(arguments: [

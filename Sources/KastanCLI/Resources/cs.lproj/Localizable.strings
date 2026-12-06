@@ -255,6 +255,9 @@
 "help.outputOptions" = "📋 Výstup\n-o, --format\tFormát výsledků\n--no-color\tVypne barvy ve výstupu\n--no-emoji\tVynechá emoji ve výstupu\n-l, --limit\tNejvyšší počet vypsaných výsledků (kladné celé číslo)\n-v, --verbose\tZobrazí tarifní zóny, nástupiště, dopravce a zpoždění\n--detail\tZobrazí zkrácený odkaz na detail spojení\n-c, --add-to-calendar\tOtevře spojení z odkazu jako import iCalendar";
 "help.connectionVerboseLabels" = "Označí také přímá a nejrychlejší spojení.";
 "help.departureVerboseID" = "Zobrazí také ID spoje.";
-"help.connectionDetailHint" = "Odkaz použijte v příkazu {command} connection-detail <reference>.";
+"help.connectionDetailHint" = "Zkopírujte hodnotu za popiskem Detail a použijte ji v příkazu {command} connection-detail <reference>.";
+"help.connectionDetailExampleCommand" = "{command} connection-detail '<reference>'";
+"help.connectionCalendarExportExample" = "Export do souboru .ics";
+"help.connectionCalendarImportExample" = "Import do kalendáře na macOS";
 "help.connectionDetailLookup" = "Zkopírujte hodnotu za popiskem Detail z výpisu {command} connections --detail. Příkaz přijímá i plný odkaz IDOSu z pole shareURL ve výstupu JSON.";
 "help.aliasLocation" = "Aliasy zastávek jsou uloženy v ~/.config/kastan/aliases.json, pokud není nastavena proměnná KASTAN_ALIAS_DATABASE.";
