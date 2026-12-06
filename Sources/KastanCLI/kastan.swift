@@ -570,6 +570,18 @@ struct CommandRunner {
         return defaults.mapValues { localization.text(.helpDefaultValue, $0) }
     }
 
+    private func connectionCalendarHelpExamples(
+        localization: Localization, layout: HelpLayout
+    ) -> (export: String, calendarImport: String) {
+        let command = localization.text(.helpConnectionDetailExampleCommand)
+        let export = layout.paragraph(localization.text(.helpConnectionCalendarExportExample), indent: 4)
+        let calendarImport = layout.paragraph(localization.text(.helpConnectionCalendarImportExample), indent: 4)
+        return (
+            export + "\n" + layout.shellExample("\(command) --format ics > connection.ics", indent: 6),
+            calendarImport + "\n" + layout.shellExample("\(command) -c", indent: 6)
+        )
+    }
+
     /// Shows shared options in the command overview and detailed options in individual command help.
     private func help(
         localization: Localization,
@@ -586,8 +598,11 @@ struct CommandRunner {
         )
         let layout = helpLayout
         var sections = [localization.text(.helpGeneralOptions, sourceDescription)]
-        var additions = ["--language": layout.valueList(localization.text(.helpLanguageValues))]
-        var formatValues = localization.text(.helpOutputFormatValues)
+        let formatValues = localization.text(.helpOutputFormatValues)
+        var additions = [
+            "--language": layout.valueList(localization.text(.helpLanguageValues)),
+            "--format": layout.valueList(formatValues),
+        ]
         var content: [String] = []
         let showsIDOSExamples = includesSelectedDataSource ? dataSource.descriptor.id == .idos
             : dataSourceRegistry.descriptors.contains { $0.id == .idos }
@@ -615,13 +630,11 @@ struct CommandRunner {
                 sections.append(contentsOf: journeyHelpSections(localization: localization))
                 additions.merge(journeyHelpAdditions(localization: localization, layout: layout)) { _, new in new }
                 additions["--verbose"] = layout.paragraph(localization.text(.helpConnectionVerboseLabels), indent: 4)
-                let detailExample = localization.text(.helpConnectionDetailExampleCommand)
+                let examples = connectionCalendarHelpExamples(localization: localization, layout: layout)
                 additions["--detail"] = [
                     layout.paragraph(localization.text(.helpConnectionDetailHint), indent: 4),
-                    layout.paragraph(localization.text(.helpConnectionCalendarExportExample), indent: 4),
-                    layout.shellExample("\(detailExample) --format ics > connection.ics", indent: 6),
-                    layout.paragraph(localization.text(.helpConnectionCalendarImportExample), indent: 4),
-                    layout.shellExample("\(detailExample) -c", indent: 6),
+                    examples.export,
+                    examples.calendarImport,
                 ].joined(separator: "\n")
                 additions["--help"] = localization.text(.helpTimetableFiltersHint).split(separator: "\n")
                     .enumerated().map { index, line in
@@ -637,7 +650,10 @@ struct CommandRunner {
                 sections.append(localization.text(.helpStationTimetableOptions))
             }
             if command == .connectionDetail {
-                formatValues += "\n" + localization.text(.helpCalendarFormatValue)
+                let examples = connectionCalendarHelpExamples(localization: localization, layout: layout)
+                let formats = layout.valueList(formatValues + "\n" + localization.text(.helpCalendarFormatValue))
+                additions["--format"] = formats + "\n" + examples.export
+                additions["--add-to-calendar"] = examples.calendarImport
                 content.append(layout.paragraph(localization.text(.helpConnectionDetailLookup)))
             }
             if command.optionNames.contains("--timetable") {
@@ -665,7 +681,6 @@ struct CommandRunner {
             content.append(layout.paragraph(localization.text(.helpShorthandHint)))
         }
 
-        additions["--format"] = layout.valueList(formatValues)
         sections.append(localization.text(.helpOutputOptions))
         var optionNames = Self.formatOptions.union(command?.optionNames ?? [])
             .union(Self.appearanceOptions)

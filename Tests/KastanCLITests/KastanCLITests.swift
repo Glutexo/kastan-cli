@@ -172,22 +172,31 @@ func connectionHelpGroupsOptionsAndWrapsLongEntries(width: Int, language: String
 }
 
 @Test(arguments: [40, 60, 80], ["cs", "en"])
-func detailHelpShowsCopyableCalendarExamples(width: Int, language: String) async throws {
+func calendarHelpShowsCopyableExamplesUnderTheirOptions(width: Int, language: String) async throws {
     let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
-    let help = await runner.output(for: ["connections", "--help", "--language", language])
-    let lines = help.split(separator: "\n")
-    let detail = try #require(lines.firstIndex { $0 == "  --detail" || $0.hasPrefix("  --detail ") })
-    let exampleLines = lines.dropFirst(detail + 1).prefix { $0.hasPrefix("    ") }
-    let formatted = exampleLines.joined(separator: "\n")
-    let unwrapped = formatted.replacingOccurrences(of: "\\\n", with: "")
-        .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    let searchHelp = await runner.output(for: ["connections", "--help", "--language", language])
+    let detailHelp = await runner.output(for: ["connection-detail", "--help", "--language", language])
     let export = language == "cs" ? "Export do souboru .ics" : "Export to an .ics file"
     let calendarImport = language == "cs" ? "Import do kalendáře na macOS" : "Import into Calendar on macOS"
+    let options = [
+        (searchHelp, "  --detail", true, true),
+        (detailHelp, "  -o, --format", true, false),
+        (detailHelp, "  -c, --add-to-calendar", false, true),
+    ]
 
-    #expect(unwrapped.contains("\(export) kastan connection-detail '<reference>' --format ics > connection.ics"))
-    #expect(unwrapped.contains("\(calendarImport) kastan connection-detail '<reference>' -c"))
-    #expect(exampleLines.allSatisfy { $0.count <= width })
-    #expect(formatted.contains(" \\\n") == (width < 80))
+    for (help, option, showsExport, showsImport) in options {
+        let lines = help.split(separator: "\n")
+        let start = try #require(lines.firstIndex { $0 == option || $0.hasPrefix("\(option) ") })
+        let exampleLines = lines.dropFirst(start + 1).prefix { $0.hasPrefix("    ") }
+        let formatted = exampleLines.joined(separator: "\n")
+        let unwrapped = formatted.replacingOccurrences(of: "\\\n", with: "")
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+
+        #expect(unwrapped.contains("\(export) kastan connection-detail '<reference>' --format ics > connection.ics") == showsExport)
+        #expect(unwrapped.contains("\(calendarImport) kastan connection-detail '<reference>' -c") == showsImport)
+        #expect(exampleLines.allSatisfy { $0.count <= width })
+        #expect(formatted.contains(" \\\n") == (width == 40 || (width == 60 && showsExport)))
+    }
 }
 
 @Test(arguments: [
