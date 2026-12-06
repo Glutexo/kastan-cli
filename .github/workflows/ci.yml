@@ -40,7 +40,7 @@ jobs:
           captures="$(mktemp -d)"
           trap 'rm -rf "$captures"' EXIT
 
-          "$bin" --language en --help | grep -F 'kastan-cli connections'
+          "$bin" connections --language en --help | grep -F 'kastan-cli connections'
 
           "$bin" --source mock timetables --format json >"$captures/out" 2>"$captures/err"
           grep -F '"slug" : "mock"' "$captures/out"
@@ -60,6 +60,6 @@ jobs:
           sh Scripts/install-cli.sh "$build_dir" "$prefix"
           export PATH="$prefix/bin:$PATH"
           test "$(command -v kastan)" = "$prefix/bin/kastan"
-          kastan --language cs --help | grep -F 'kastan connections'
+          kastan connections --language cs --help | grep -F 'kastan connections'
           kastan --language cs --help | grep -F '🌰 Použití:'
           sh Scripts/install-cli.sh "$build_dir" "$prefix"
