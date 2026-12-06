@@ -8,7 +8,8 @@ updates. The rolling `main` tag tracks the default branch and `sha-<commit>` ide
 
 The container runs as the unprivileged numeric user `65532` and includes the CA certificates and libraries
 required to reach IDOS over HTTPS.
-Container builds run on Linux. Use `--format ics` and redirect to a host file for calendar export.
+Container builds run on Linux. Use `connection-detail '<reference>' --format ics` and redirect
+the output to a host file for calendar export.
 
 ## CLI Image
 

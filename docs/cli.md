@@ -109,7 +109,7 @@ swift test
 ```
 
 All query, alias, and output-format commands build on all three platforms. On Windows and Linux, use
-`--format ics` instead of macOS-only `--add-to-calendar`.
+`connection-detail '<reference>' --format ics` to export a calendar file.
 
 ### Install on Your PATH
 
@@ -284,10 +284,11 @@ It carries the whole itinerary and can be copied to another machine. Kaštan use
 language when it opens the link. `--detail` works with or without `--verbose`. It prints the link in gray
 in text, Markdown, and HTML whenever IDOS supplies it. With JSON, the same value appears as
 `detailReference`. You can also pass the full IDOS URL from `shareURL` directly.
-On macOS, add `-c` or `--add-to-calendar` to `connection-detail` to open an iCalendar import for the linked
-itinerary.
+Use `--format ics` to export the linked itinerary to a calendar file. On macOS, use `-c` or
+`--add-to-calendar` to open an iCalendar import directly. Choose one calendar action per invocation.
 
 ```sh
+swift run kastan-cli connection-detail '<reference>' --format ics > connection.ics
 swift run kastan-cli connection-detail '<reference>' --add-to-calendar
 ```
 
@@ -384,8 +385,8 @@ Uncategorized information keeps its full text and uses a generic information mar
 Data and alias commands support `text`, `markdown`, `html`, and `json`; text is the default. HTML output is a
 self-contained UTF-8 document with the same localized semantic labels, transport symbols, line colors, and
 result details as the other human-readable formats. Redirect it to a file to open the result in a browser or
-use it as a rich message body. Connections also support `ics` for the first returned connection.
-On macOS, `connection-detail --add-to-calendar` opens the linked itinerary in the system calendar
+use it as a rich message body. `connection-detail --format ics` exports the linked itinerary as iCalendar.
+On macOS, `connection-detail --add-to-calendar` opens the same itinerary in the system calendar
 application. Human-readable text in either calendar form follows the selected CLI language.
 
 ```sh
@@ -394,7 +395,7 @@ swift run kastan-cli connections Praha Brno --format markdown
 swift run kastan-cli connections Praha Brno --format html > connections.html
 swift run kastan-cli connections Praha Brno --no-color --no-emoji
 swift run kastan-cli connections Praha Brno --verbose
-swift run kastan-cli connections Praha Brno --format ics > connection.ics
+swift run kastan-cli connection-detail '<reference>' --format ics > connection.ics
 swift run kastan-cli connection-detail '<reference>' --add-to-calendar
 swift run kastan-cli departures --station Praha --format json
 swift run kastan-cli station-timetables -L 154 -f "Strašnická" -t "Sídliště Libuš" -T pid --format markdown

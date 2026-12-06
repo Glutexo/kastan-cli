@@ -119,7 +119,7 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
     #expect(output.contains("Show tariff zones"))
     #expect(!output.contains("service ID"))
     #expect(output.contains("json — structured data for scripts"))
-    #expect(output.contains("ics — calendar file for the first returned connection"))
+    #expect(!output.contains("ics —"))
     #expect(output.contains("Direct connections only"))
     #expect(!output.contains("--jr"))
     #expect(output.contains("--version"))
@@ -862,14 +862,13 @@ func outputAppearanceAppliesToDeparturesAndServiceNotes(format: String) async {
     }
 }
 
-@Test(arguments: ["json", "ics"])
-func outputAppearanceLeavesStructuredOutputIntact(format: String) async {
+@Test func outputAppearanceLeavesJSONIntact() async {
     let runner = englishCommandRunner(client: MockIDOSClient())
-    let arguments = ["connections", "Praha", "Brno", "-T", "vlaky", "-d", "18.6.2026", "-m", "12:04", "-o", format]
+    let arguments = ["connections", "Praha", "Brno", "-T", "vlaky", "-d", "18.6.2026", "-m", "12:04", "-o", "json"]
     let output = await runner.output(for: arguments)
     let unstyled = await runner.output(for: arguments + ["--no-color", "--no-emoji"])
 
-    #expect(output.hasPrefix(format == "json" ? "{" : "BEGIN:VCALENDAR"))
+    #expect(output.hasPrefix("{"))
     #expect(unstyled == output)
 }
 
@@ -1183,15 +1182,15 @@ func connectionDetailRejectsInvalidReferencesBeforeFetching(input: String) async
     let runner = englishCommandRunner(client: MockIDOSClient())
     let help = await runner.output(for: ["connection-detail", "--help"])
     let empty = await runner.output(for: ["connection-detail"])
-    let calendar = await runner.output(for: ["connection-detail", "vlaky:abc", "-o", "ics"])
+    let wrongFormat = await runner.output(for: ["connection-detail", "vlaky:abc", "-o", "pdf"])
     #expect(help.contains("connection-detail <reference>"))
     #expect(help.contains("-c, --add-to-calendar"))
     #expect(help.contains("Open the linked connection"))
     #expect(help.contains("kastan connections --detail"))
     #expect(!help.contains("--timetable"))
-    #expect(!help.contains("ics —"))
+    #expect(help.contains("ics — calendar file for the linked connection"))
     #expect(empty.contains("Usage: kastan connection-detail"))
-    #expect(calendar.contains("connection-detail") && calendar.contains("iCal"))
+    #expect(wrongFormat.contains("Invalid output format: pdf"))
 }
 
 @Test func connectionDetailRejectsUnsupportedDataSources() async {
@@ -1654,27 +1653,28 @@ func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String
     #expect(request["trainsWithoutCompulsoryReservationOnly"] as? Bool == true)
 }
 
-@Test func connectionCommandPrintsIDOSCalendar() async {
-    let output = await englishCommandRunner(client: MockIDOSClient()).output(
-        for: ["connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky", "--format", "ics"]
-    )
-
-    #expect(output.contains("BEGIN:VCALENDAR"))
-    #expect(output.contains("SUMMARY:Connection Praha hl.n. >> Brno hl.n."))
-    #expect(output.contains("END:VCALENDAR"))
-}
-
-@Test func connectionCommandPrintsIDOSCalendarInSelectedLanguage() async {
-    let output = await englishCommandRunner(
-        client: MockIDOSClient(expectedCalendarLanguage: .czech)
-    ).output(
+@Test(arguments: ["ics", "ical", "calendar"], [AppLanguage.english, .czech])
+func connectionDetailExportsTheLinkedItinerary(format: String, language: AppLanguage) async {
+    let summary = language == .czech ? "Spojení Praha hl.n. → Brno hl.n." : "Connection Praha hl.n. → Brno hl.n."
+    let calendar = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "SUMMARY:🚆 \(summary)", "END:VEVENT",
+                    "END:VCALENDAR", ""].joined(separator: "\r\n")
+    let runner = englishCommandRunner(client: MockIDOSClient(
+        failConnectionsWithNetworkError: true,
+        loadPermanentCalendar: { permalink, timetable, selectedLanguage in
+            #expect(permalink.absoluteString == "https://idos.cz/vlaky/spojeni/prehled/?p=abc")
+            #expect(timetable.identifier == "vlaky")
+            #expect(selectedLanguage == language.idosLanguage)
+            return calendar
+        }
+    ))
+    let reference = language == .czech ? "vlaky:abc" : "https://idos.cz/en/vlaky/spojeni/prehled/?p=abc"
+    let output = await runner.output(
         for: [
-            "connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky",
-            "--format", "ics", "--language", "cs",
+            "connection-detail", reference, "--format", format, "--language", language.rawValue, "--no-color", "--no-emoji",
         ]
     )
 
-    #expect(output.contains("SUMMARY:Spojení Praha hl.n. >> Brno hl.n."))
+    #expect(output == calendar)
 }
 
 @Test(arguments: ["-c", "--add-to-calendar"], ["text", "markdown", "html", "json"])
@@ -2940,12 +2940,28 @@ func connectionsRejectTheRemovedDetailsFlag(invocation: [String]) async {
 }
 
 @Test(arguments: connectionInvocations, ["ics", "ical", "calendar"])
-func connectionInvocationsRejectCalendarOutputWithDetail(invocation: [String], format: String) async {
+func connectionInvocationsRejectCalendarOutput(invocation: [String], format: String) async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
     let formatOptions = [["--format", format], ["-o", format], ["--format=\(format)"], ["-o=\(format)"]]
     for formatOption in formatOptions {
-        await expectOptionConflict(invocation + ["--detail"] + formatOption, "--detail and --format ics")
-        await expectOptionConflict(invocation + formatOption + ["--detail"], "--detail and --format ics")
+        for flags in [formatOption, ["--detail"] + formatOption] {
+            let output = await runner.output(for: invocation + flags)
+            #expect(output.contains("iCal output is not available for connections."))
+        }
     }
+}
+
+@Test(arguments: ["ics", "ical", "calendar"])
+func connectionDetailRejectsExportWithCalendarImport(format: String) async {
+    let invocation = ["connection-detail", "vlaky:abc"]
+    let formatOptions = [["--format", format], ["-o", format], ["--format=\(format)"], ["-o=\(format)"]]
+    for formatOption in formatOptions {
+        for flag in ["--add-to-calendar", "-c"] {
+            await expectOptionConflict(invocation + [flag] + formatOption, "--add-to-calendar and --format ics")
+            await expectOptionConflict(invocation + formatOption + [flag], "--add-to-calendar and --format ics")
+        }
+    }
+    await expectOptionConflict(invocation + ["-co", format], "--add-to-calendar and --format ics")
 }
 
 @Test(arguments: connectionInvocations, ["--add-to-calendar", "-c"])
@@ -3100,7 +3116,6 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, 
     var expectedStationTimetableFrom = "Strašnická"
     var expectedStationTimetableTo = "Sídliště Libuš"
     var expectedStationTimetableLanguage: IDOSLanguage = .english
-    var expectedCalendarLanguage: IDOSLanguage = .english
     var loadConnectionSearchOptions: (@Sendable (TransitTimetable, TransitLanguage) throws -> TransitConnectionSearchOptions)?
     var loadConnectionDetail: (@Sendable (TransitConnection, TransitTimetable, TransitLanguage) throws -> TransitConnectionDetail)?
     var loadPermanentCalendar: (@Sendable (URL, TransitTimetable, TransitLanguage) throws -> String)?
@@ -3236,10 +3251,6 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, 
         ]
     }
 
-    func connectionCalendar(for connection: IDOSConnection, timetable: IDOSTimetable) async throws -> String {
-        calendar(for: connection, timetable: timetable, language: .english)
-    }
-
     func connectionCalendar(at permalink: URL, timetable: TransitTimetable, language: TransitLanguage) async throws -> String {
         let load = try #require(loadPermanentCalendar)
         return try load(permalink, timetable, language)
@@ -3263,35 +3274,6 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, 
         language: TransitLanguage
     ) async throws -> [TransitConnectionFare] {
         try await connectionDetail(for: connection, timetable: timetable, language: language).fares
-    }
-
-    func connectionCalendar(
-        for connection: IDOSConnection,
-        timetable: IDOSTimetable,
-        language: IDOSLanguage
-    ) async throws -> String {
-        calendar(for: connection, timetable: timetable, language: language)
-    }
-
-    private func calendar(
-        for connection: IDOSConnection,
-        timetable: IDOSTimetable,
-        language: IDOSLanguage
-    ) -> String {
-        #expect(timetable.slug == expectedConnectionTimetable)
-        #expect(connection.id == "396829589")
-        #expect(language == expectedCalendarLanguage)
-
-        let summary = language == .czech
-            ? "Spojení Praha hl.n. >> Brno hl.n."
-            : "Connection Praha hl.n. >> Brno hl.n."
-
-        return """
-        BEGIN:VCALENDAR
-        VERSION:2.0
-        SUMMARY:\(summary)
-        END:VCALENDAR
-        """
     }
 
     func findDepartures(request: IDOSDeparturesRequest) async throws -> [IDOSDeparture] {

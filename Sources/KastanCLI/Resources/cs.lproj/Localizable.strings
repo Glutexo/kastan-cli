@@ -37,8 +37,8 @@
 "usage.line" = "Použití: {0}";
 "usage.suggest" = "{command} suggest <text> [--timetable id] [--format text|markdown|html|json] [--limit count]";
 "usage.stations" = "{command} stations <name> [-T id] [-o text|markdown|html|json] [-l count]";
-"usage.connections" = "{command} connections route|from to|-f place -t place [-V place] [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-x] [-X count] [-M minutes] [volby-spojení] [-v] [--detail] [-o text|markdown|html|json|ics] [-l count]";
-"usage.connectionDetail" = "{command} connection-detail <reference> [-c] [-o text|markdown|html|json]";
+"usage.connections" = "{command} connections route|from to|-f place -t place [-V place] [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-x] [-X count] [-M minutes] [volby-spojení] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
+"usage.connectionDetail" = "{command} connection-detail <reference> [-c] [-o text|markdown|html|json|ics]";
 "usage.departures" = "{command} departures station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [-o text|markdown|html|json] [-l count]";
 "usage.stationTimetables" = "{command} station-timetables -L line -f stop -t direction [-T id] [-u municipality] [-d d.m.yyyy] [-w] [-o text|markdown|html|json]";
 "usage.service" = "{command} service <service-id> [-T id] [-o text|markdown|html|json]";
@@ -200,7 +200,7 @@
 "help.accommodationValues" = "Hodnoty pro lůžka a lehátka\nno-limitation\tBez omezení\nuse\tVyžaduje lůžko nebo lehátko\ndo-not-use\tVyžaduje cestu bez lůžka nebo lehátka";
 "help.languageValues" = "Jazyky výstupu\ncs\tčeština\nen\tangličtina";
 "help.outputFormatValues" = "Výstupní formáty\ntext\ttextový výpis pro terminál\nmarkdown\tformátovaný text v Markdownu\nhtml\tsamostatná stránka pro prohlížeč\njson\tstrukturovaná data pro skripty";
-"help.calendarFormatValue" = "ics\tkalendářový soubor pro první nalezené spojení";
+"help.calendarFormatValue" = "ics\tkalendářový soubor pro spojení z odkazu";
 "help.transportMode.highest-quality-train" = "vlak nejvyšší kvality (SC, ICE, …)";
 "help.transportMode.higher-quality-train" = "vlak vyšší kvality (EC, IC, …)";
 "help.transportMode.interregional-train" = "meziregionální vlak (R, …)";

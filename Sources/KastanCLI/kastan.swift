@@ -113,7 +113,7 @@ struct KastanApp {
             executableName: ProcessInfo.processInfo.processName
         ) {
         case .success(let output):
-            print(output)
+            print(output, terminator: output.utf8.last == UInt8(ascii: "\n") ? "" : "\n")
         case .failure(let message):
             FileHandle.standardError.write(Data((message + "\n").utf8))
             exit(1)
@@ -614,7 +614,6 @@ struct CommandRunner {
             if command == .connections {
                 sections.append(contentsOf: journeyHelpSections(localization: localization))
                 additions.merge(journeyHelpAdditions(localization: localization, layout: layout)) { _, new in new }
-                formatValues += "\n" + localization.text(.helpCalendarFormatValue)
                 additions["--verbose"] = layout.paragraph(localization.text(.helpConnectionVerboseLabels), indent: 4)
                 additions["--detail"] = layout.paragraph(localization.text(.helpConnectionDetailHint), indent: 4)
                 additions["--help"] = localization.text(.helpTimetableFiltersHint).split(separator: "\n")
@@ -631,6 +630,7 @@ struct CommandRunner {
                 sections.append(localization.text(.helpStationTimetableOptions))
             }
             if command == .connectionDetail {
+                formatValues += "\n" + localization.text(.helpCalendarFormatValue)
                 content.append(layout.paragraph(localization.text(.helpConnectionDetailLookup)))
             }
             if command.optionNames.contains("--timetable") {
@@ -936,12 +936,6 @@ struct CommandRunner {
         )
         let format = try options.outputFormat(for: "connections")
         let showDetail = options.contains("--detail")
-        if showDetail && format == .ics {
-            throw CommandError.conflictingOptions("--detail", "--format ics")
-        }
-        if format == .ics {
-            try requireCapability(.connectionCalendarExport)
-        }
         let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? Self.defaultConnectionLimit
         let isArrival = try options.isArrivalTimeMode()
         let typeFilter = try placeTypeFilter(in: options)
@@ -1043,20 +1037,9 @@ struct CommandRunner {
             preferBusyRoutes: preferBusyRoutes,
             bedOrCouchettePreference: bedOrCouchettePreference,
             trainsWithoutCompulsoryReservationOnly: trainsWithoutCompulsoryReservationOnly,
-            resultLimit: format == .ics ? 1 : limit
+            resultLimit: limit
         )
         let connections = try await dataSource.findConnections(request: request)
-        if format == .ics {
-            guard let connection = connections.first else {
-                throw CommandError.noConnectionsToExport
-            }
-
-            return try await dataSource.connectionCalendar(
-                for: connection,
-                timetable: request.timetable,
-                language: localization.language.idosLanguage
-            )
-        }
 
         let results = Array(connections.prefix(limit))
         let verbose = options.contains("--verbose", short: "-v")
@@ -1078,6 +1061,10 @@ struct CommandRunner {
         let options = CommandOptions(arguments)
         try options.rejectUnknownOptions(allowedFlags: Self.calendarImportFlags, allowedValueOptions: Self.formatOptions)
         let format = try options.outputFormat(for: Command.connectionDetail.rawValue)
+        let addToCalendar = options.contains("--add-to-calendar", short: "-c")
+        if addToCalendar && format == .ics {
+            throw CommandError.conflictingOptions("--add-to-calendar", "--format ics")
+        }
         let positional = positionalValues(in: options)
         guard positional.count == 1, let input = positional.first, !input.isEmpty else {
             throw CommandError.usage(.usageConnectionDetail)
@@ -1094,12 +1081,15 @@ struct CommandRunner {
         }
         let timetable = try dataSource.resolveTimetable(reference.timetable)
         let language = localization.language.idosLanguage
-        if options.contains("--add-to-calendar", short: "-c") {
+        if addToCalendar || format == .ics {
             try requireCapability(.connectionCalendarExport)
             guard let exporter = dataSource as? any IDOSPermanentCalendarProviding else {
-                throw CommandError.calendarImportUnavailable
+                throw IDOSError.calendarUnavailable
             }
             let calendar = try await exporter.connectionCalendar(at: permalink, timetable: timetable, language: language)
+            if format == .ics {
+                return calendar
+            }
             let url = try calendarImporter.add(calendar: calendar, fileName: "kastan.ics")
             return try format.renderCalendarImport(
                 CalendarImportOutput(reference: reference.compact, timetable: timetable, path: url.path),
@@ -1752,7 +1742,6 @@ private enum CommandError: Error {
     case placeChoiceUnavailable
     case invalidPlaceSelection(String)
     case placeSelectionContext(String, String, String)
-    case noConnectionsToExport
     case usage(LocalizationKey)
 
     func message(localization: Localization) -> String {
@@ -1831,8 +1820,6 @@ private enum CommandError: Error {
             return localization.text(.invalidPlaceSelection, flag)
         case .placeSelectionContext(let flag, let source, let timetable):
             return localization.text(.placeSelectionContext, flag, source, timetable)
-        case .noConnectionsToExport:
-            return localization.text(.idosNoConnections)
         case .usage(let key):
             return localization.text(.usageLine, localization.text(key))
         }
@@ -4191,7 +4178,7 @@ private struct CommandOptions {
 
     func outputFormat(for command: String) throws -> OutputFormat {
         let format = try OutputFormat.resolve(value(for: "--format", short: "-o"))
-        if format == .ics && command != "connections" {
+        if format == .ics && command != "connection-detail" {
             throw CommandError.unsupportedOutputFormat(format: "iCal", command: command)
         }
         return format
