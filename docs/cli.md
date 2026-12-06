@@ -284,12 +284,18 @@ It carries the whole itinerary and can be copied to another machine. Kaštan use
 language when it opens the link. `--detail` works with or without `--verbose`. It prints the link in gray
 in text, Markdown, and HTML whenever IDOS supplies it. With JSON, the same value appears as
 `detailReference`. You can also pass the full IDOS URL from `shareURL` directly.
-Calendar export and import are separate actions and take their own invocations.
+On macOS, add `-c` or `--add-to-calendar` to `connection-detail` to open an iCalendar import for the linked
+itinerary.
 
-The command supports text, Markdown, HTML, and JSON. JSON returns the compact reference as `id`, its
-`timetable`, and arrays for `fares`, `trafficRestrictions`, and `information`. Fare entries contain
+```sh
+swift run kastan-cli connection-detail '<reference>' --add-to-calendar
+```
+
+The detail output supports text, Markdown, HTML, and JSON. JSON returns the compact reference as `id`,
+its `timetable`, and arrays for `fares`, `trafficRestrictions`, and `information`. Fare entries contain
 `section` and `tariffs`. Notes contain
 `text` and a `links` array with `label` and `url` fields. Empty arrays mean IDOS supplied no entries.
+The calendar-import confirmation in JSON contains `reference`, `timetable`, and `path`.
 
 ### Departures
 
@@ -378,9 +384,9 @@ Uncategorized information keeps its full text and uses a generic information mar
 Data and alias commands support `text`, `markdown`, `html`, and `json`; text is the default. HTML output is a
 self-contained UTF-8 document with the same localized semantic labels, transport symbols, line colors, and
 result details as the other human-readable formats. Redirect it to a file to open the result in a browser or
-use it as a rich message body. Connections also support `ics` for the first returned connection. On macOS,
-`--add-to-calendar` opens that IDOS calendar file in the system calendar application. Human-readable text in
-either calendar form follows the selected CLI language.
+use it as a rich message body. Connections also support `ics` for the first returned connection.
+On macOS, `connection-detail --add-to-calendar` opens the linked itinerary in the system calendar
+application. Human-readable text in either calendar form follows the selected CLI language.
 
 ```sh
 swift run kastan-cli suggest Praha --format json
@@ -389,7 +395,7 @@ swift run kastan-cli connections Praha Brno --format html > connections.html
 swift run kastan-cli connections Praha Brno --no-color --no-emoji
 swift run kastan-cli connections Praha Brno --verbose
 swift run kastan-cli connections Praha Brno --format ics > connection.ics
-swift run kastan-cli connections Praha Brno --add-to-calendar
+swift run kastan-cli connection-detail '<reference>' --add-to-calendar
 swift run kastan-cli departures --station Praha --format json
 swift run kastan-cli station-timetables -L 154 -f "Strašnická" -t "Sídliště Libuš" -T pid --format markdown
 swift run kastan-cli timetables --format json

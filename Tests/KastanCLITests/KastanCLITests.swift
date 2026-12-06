@@ -92,7 +92,7 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
     #expect(output.contains("--via"))
     #expect(output.contains("--direct"))
     #expect(output.contains("--transport-mode"))
-    #expect(output.contains("--add-to-calendar"))
+    #expect(!output.contains("--add-to-calendar"))
     #expect(output.contains("--verbose"))
     #expect(output.contains("--detail"))
     #expect(!output.contains("--details"))
@@ -1185,6 +1185,8 @@ func connectionDetailRejectsInvalidReferencesBeforeFetching(input: String) async
     let empty = await runner.output(for: ["connection-detail"])
     let calendar = await runner.output(for: ["connection-detail", "vlaky:abc", "-o", "ics"])
     #expect(help.contains("connection-detail <reference>"))
+    #expect(help.contains("-c, --add-to-calendar"))
+    #expect(help.contains("Open the linked connection"))
     #expect(help.contains("kastan connections --detail"))
     #expect(!help.contains("--timetable"))
     #expect(!help.contains("ics —"))
@@ -1675,32 +1677,39 @@ func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String
     #expect(output.contains("SUMMARY:Spojení Praha hl.n. >> Brno hl.n."))
 }
 
-@Test func connectionCommandAddsIDOSCalendar() async {
-    let output = await englishCommandRunner(
-        client: MockIDOSClient(),
-        calendarImporter: MockCalendarImporter(path: "/tmp/kastan-test.ics")
-    ).output(
-        for: ["connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky", "--add-to-calendar"]
+@Test(arguments: ["-c", "--add-to-calendar"], ["text", "markdown", "html", "json"])
+func connectionDetailImportsTheLinkedItinerary(flag: String, format: String) async throws {
+    let calendar = """
+    BEGIN:VCALENDAR
+    VERSION:2.0
+    BEGIN:VEVENT
+    SUMMARY:Praha hl.n. → Brno hl.n.
+    END:VEVENT
+    END:VCALENDAR
+    """
+    let runner = englishCommandRunner(
+        client: MockIDOSClient(
+            failConnectionsWithNetworkError: true,
+            loadPermanentCalendar: { permalink, timetable, language in
+                #expect(permalink.absoluteString == "https://idos.cz/vlaky/spojeni/prehled/?p=abc")
+                #expect(timetable.identifier == "vlaky")
+                #expect(language == .english)
+                return calendar
+            }
+        ),
+        calendarImporter: MockCalendarImporter(path: "/tmp/kastan-test.ics", expectedCalendar: calendar)
     )
-
-    #expect(output.contains("📅 Opened calendar import for Praha → Brno"))
+    let reference = flag == "-c" ? "vlaky:abc" : "https://idos.cz/en/vlaky/spojeni/prehled/?p=abc"
+    let output = await runner.output(for: ["connection-detail", reference, flag, "-o", format])
     #expect(output.contains("/tmp/kastan-test.ics"))
-}
-
-@Test func connectionCommandAddsIDOSCalendarAsJSON() async throws {
-    let output = await englishCommandRunner(
-        client: MockIDOSClient(),
-        calendarImporter: MockCalendarImporter(path: "/tmp/kastan-test.ics")
-    ).output(
-        for: [
-            "connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky",
-            "--add-to-calendar", "--format", "json",
-        ]
-    )
-    let json = try jsonDictionary(output)
-
-    #expect(json["path"] as? String == "/tmp/kastan-test.ics")
-    #expect((json["connection"] as? [String: Any])?["id"] as? String == "396829589")
+    if format == "json" {
+        let json = try jsonDictionary(output)
+        #expect(json["path"] as? String == "/tmp/kastan-test.ics")
+        #expect(json["reference"] as? String == "vlaky:abc")
+        #expect((json["timetable"] as? [String: Any])?["slug"] as? String == "vlaky")
+    } else {
+        #expect(output.contains(format == "text" ? "Opened calendar import" : "Calendar Import"))
+    }
 }
 
 @Test func connectionCommandPrintsJSONWithVia() async throws {
@@ -2931,22 +2940,19 @@ func connectionsRejectTheRemovedDetailsFlag(invocation: [String]) async {
 }
 
 @Test(arguments: connectionInvocations, ["ics", "ical", "calendar"])
-func connectionInvocationsRejectCalendarOutputWithImportOrDetail(invocation: [String], format: String) async {
+func connectionInvocationsRejectCalendarOutputWithDetail(invocation: [String], format: String) async {
     let formatOptions = [["--format", format], ["-o", format], ["--format=\(format)"], ["-o=\(format)"]]
     for formatOption in formatOptions {
-        for flag in ["--add-to-calendar", "-c", "--detail"] {
-            let conflict = flag == "--detail" ? "--detail and --format ics" : "--add-to-calendar and --format ics"
-            await expectOptionConflict(invocation + [flag] + formatOption, conflict)
-            await expectOptionConflict(invocation + formatOption + [flag], conflict)
-        }
+        await expectOptionConflict(invocation + ["--detail"] + formatOption, "--detail and --format ics")
+        await expectOptionConflict(invocation + formatOption + ["--detail"], "--detail and --format ics")
     }
-    await expectOptionConflict(invocation + ["-co", format], "--add-to-calendar and --format ics")
 }
 
 @Test(arguments: connectionInvocations, ["--add-to-calendar", "-c"])
-func connectionInvocationsRejectCalendarImportWithDetail(invocation: [String], calendarFlag: String) async {
-    await expectOptionConflict(invocation + ["--detail", calendarFlag], "--detail and --add-to-calendar")
-    await expectOptionConflict(invocation + [calendarFlag, "--detail"], "--detail and --add-to-calendar")
+func connectionInvocationsRejectCalendarImport(invocation: [String], calendarFlag: String) async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let output = await runner.output(for: invocation + [calendarFlag])
+    #expect(output.contains("Unknown option: \(calendarFlag)."))
 }
 
 private struct ConflictingFilterOperations: Sendable {
@@ -3044,7 +3050,7 @@ private func timetableName(in output: String) throws -> String? {
     return timetables.first?["displayName"] as? String
 }
 
-private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding {
+private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, IDOSPermanentCalendarProviding {
     let descriptor = TransitDataSourceDescriptor.idos
     var expectedConnectionTimetable = "vlaky"
     var expectedFrom = "Praha"
@@ -3097,6 +3103,7 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding {
     var expectedCalendarLanguage: IDOSLanguage = .english
     var loadConnectionSearchOptions: (@Sendable (TransitTimetable, TransitLanguage) throws -> TransitConnectionSearchOptions)?
     var loadConnectionDetail: (@Sendable (TransitConnection, TransitTimetable, TransitLanguage) throws -> TransitConnectionDetail)?
+    var loadPermanentCalendar: (@Sendable (URL, TransitTimetable, TransitLanguage) throws -> String)?
     var loadStationTimetableStops: (@Sendable (String, String, TransitTimetable, TransitStationTimetableMunicipality?) throws -> [TransitSuggestion])?
 
     func knownConnectionSearchOptions(for timetable: TransitTimetable) -> TransitConnectionSearchOptions? {
@@ -3231,6 +3238,11 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding {
 
     func connectionCalendar(for connection: IDOSConnection, timetable: IDOSTimetable) async throws -> String {
         calendar(for: connection, timetable: timetable, language: .english)
+    }
+
+    func connectionCalendar(at permalink: URL, timetable: TransitTimetable, language: TransitLanguage) async throws -> String {
+        let load = try #require(loadPermanentCalendar)
+        return try load(permalink, timetable, language)
     }
 
     func connectionDetail(
@@ -3446,10 +3458,14 @@ private func mockServiceDetail(
 
 private struct MockCalendarImporter: CalendarImporting {
     var path: String
+    var expectedCalendar: String? = nil
 
     func add(calendar: String, fileName: String) throws -> URL {
         #expect(calendar.contains("BEGIN:VCALENDAR"))
-        #expect(fileName == "kastan-396829589.ics")
+        #expect(fileName == "kastan.ics")
+        if let expectedCalendar {
+            #expect(calendar == expectedCalendar)
+        }
 
         return URL(fileURLWithPath: path)
     }

@@ -187,7 +187,8 @@ struct CommandRunner {
             case .stationTimetables: stationTimetableValueOptions.union(stationTimetableFlags)
             case .service: serviceValueOptions
             case .aliases: aliasAddValueOptions
-            case .connectionDetail, .timetables: formatOptions
+            case .connectionDetail: formatOptions.union(calendarImportFlags)
+            case .timetables: formatOptions
             }
         }
 
@@ -214,12 +215,13 @@ struct CommandRunner {
         "--station", "-s", "--from", "-f", "--date", "-d", "--time", "-m",
     ])
     private static let stationTimetableFlags: Set<String> = ["--whole-week", "-w"]
+    private static let calendarImportFlags: Set<String> = ["--add-to-calendar", "-c"]
     private static let stationTimetableValueOptions = serviceValueOptions.union([
         "--line", "-L", "--from", "-f", "--to", "-t", "--municipality", "-u", "--date", "-d",
         placeTypeOption,
     ])
     private static let connectionFlags = Set([
-        "--arrival", "-a", "--departure", "-p", "--add-to-calendar", "-c",
+        "--arrival", "-a", "--departure", "-p",
         "--verbose", "-v", "--detail",
     ]).union(
         TransitConnectionOption.allCases
@@ -933,15 +935,11 @@ struct CommandRunner {
             allowedValueOptions: Self.connectionValueOptions
         )
         let format = try options.outputFormat(for: "connections")
-        let addToCalendar = options.contains("--add-to-calendar", short: "-c")
         let showDetail = options.contains("--detail")
-        if addToCalendar && format == .ics {
-            throw CommandError.conflictingOptions("--add-to-calendar", "--format ics")
+        if showDetail && format == .ics {
+            throw CommandError.conflictingOptions("--detail", "--format ics")
         }
-        if showDetail && (format == .ics || addToCalendar) {
-            throw CommandError.conflictingOptions("--detail", format == .ics ? "--format ics" : "--add-to-calendar")
-        }
-        if addToCalendar || format == .ics {
+        if format == .ics {
             try requireCapability(.connectionCalendarExport)
         }
         let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? Self.defaultConnectionLimit
@@ -1045,29 +1043,19 @@ struct CommandRunner {
             preferBusyRoutes: preferBusyRoutes,
             bedOrCouchettePreference: bedOrCouchettePreference,
             trainsWithoutCompulsoryReservationOnly: trainsWithoutCompulsoryReservationOnly,
-            resultLimit: format == .ics || addToCalendar ? 1 : limit
+            resultLimit: format == .ics ? 1 : limit
         )
         let connections = try await dataSource.findConnections(request: request)
-        if format == .ics || addToCalendar {
+        if format == .ics {
             guard let connection = connections.first else {
                 throw CommandError.noConnectionsToExport
             }
 
-            let calendar = try await dataSource.connectionCalendar(
+            return try await dataSource.connectionCalendar(
                 for: connection,
                 timetable: request.timetable,
                 language: localization.language.idosLanguage
             )
-            if addToCalendar {
-                let output = CalendarImportOutput(
-                    request: request,
-                    connection: connection,
-                    path: try calendarImporter.add(calendar: calendar, fileName: "kastan-\(connection.id).ics").path
-                )
-                return try format.renderCalendarImport(output, localization: localization)
-            }
-
-            return calendar
         }
 
         let results = Array(connections.prefix(limit))
@@ -1088,7 +1076,7 @@ struct CommandRunner {
 
     private func connectionDetailOutput(for arguments: [String], localization: Localization) async throws -> String {
         let options = CommandOptions(arguments)
-        try options.rejectUnknownOptions(allowedValueOptions: Self.formatOptions)
+        try options.rejectUnknownOptions(allowedFlags: Self.calendarImportFlags, allowedValueOptions: Self.formatOptions)
         let format = try options.outputFormat(for: Command.connectionDetail.rawValue)
         let positional = positionalValues(in: options)
         guard positional.count == 1, let input = positional.first, !input.isEmpty else {
@@ -1105,6 +1093,20 @@ struct CommandRunner {
             throw CommandError.invalidConnectionReference
         }
         let timetable = try dataSource.resolveTimetable(reference.timetable)
+        let language = localization.language.idosLanguage
+        if options.contains("--add-to-calendar", short: "-c") {
+            try requireCapability(.connectionCalendarExport)
+            guard let exporter = dataSource as? any IDOSPermanentCalendarProviding else {
+                throw CommandError.calendarImportUnavailable
+            }
+            let calendar = try await exporter.connectionCalendar(at: permalink, timetable: timetable, language: language)
+            let url = try calendarImporter.add(calendar: calendar, fileName: "kastan.ics")
+            return try format.renderCalendarImport(
+                CalendarImportOutput(reference: reference.compact, timetable: timetable, path: url.path),
+                localization: localization
+            )
+        }
+
         // The IDOS provider reloads the actual itinerary behind the permalink.
         let connection = TransitConnection(
             dataSourceID: timetable.dataSourceID, timetableIdentifier: timetable.identifier,
@@ -1112,7 +1114,7 @@ struct CommandRunner {
             duration: "", legs: [], shareURL: permalink.absoluteString
         )
         let detail = try await provider.connectionDetail(
-            for: connection, timetable: timetable, language: localization.language.idosLanguage
+            for: connection, timetable: timetable, language: language
         )
         return try format.renderConnectionDetail(
             ConnectionDetailOutput(id: reference.compact, timetable: timetable, detail: detail),
@@ -2387,17 +2389,11 @@ private enum OutputFormat: String {
     func renderCalendarImport(_ output: CalendarImportOutput, localization: Localization) throws -> String {
         switch self {
         case .text, .ics:
-            let message = localization.text(
-                .calendarOpened,
-                routeDescription(output.request, localization: localization),
-                output.path
-            )
-            return "📅 \(message)"
+            return "📅 \(localization.text(.calendarOpened, output.path))"
         case .markdown:
             return """
             ## 📅 \(localization.text(.calendarImport))
 
-            **\(localization.text(.connection)):** \(Markdown.bold(output.connection.departureTime)) \(Markdown.escape(output.connection.departureStation)) → \(Markdown.bold(output.connection.arrivalTime)) \(Markdown.escape(output.connection.arrivalStation))
             **\(localization.text(.file)):** `\(Markdown.escape(output.path))`
             """
         case .html:
@@ -2408,8 +2404,6 @@ private enum OutputFormat: String {
                 body: """
                 <h1>📅 \(HTML.escape(title))</h1>
                 <dl>
-                  <dt>\(HTML.escape(localization.text(.connection)))</dt>
-                  <dd>\(HTML.strong(output.connection.departureTime)) \(HTML.escape(output.connection.departureStation)) → \(HTML.strong(output.connection.arrivalTime)) \(HTML.escape(output.connection.arrivalStation))</dd>
                   <dt>\(HTML.escape(localization.text(.file)))</dt>
                   <dd>\(HTML.code(output.path))</dd>
                 </dl>
@@ -3329,8 +3323,8 @@ private struct ServiceDetailOutput: Codable {
 }
 
 private struct CalendarImportOutput: Codable {
-    var request: TransitConnectionRequest
-    var connection: TransitConnection
+    var reference: String
+    var timetable: TransitTimetable
     var path: String
 }
 
@@ -3567,6 +3561,20 @@ private func normalizedSuggestionText(_ value: String) -> String {
         .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
         .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "cs_CZ"))
         .lowercased()
+}
+
+protocol IDOSPermanentCalendarProviding {
+    func connectionCalendar(at permalink: URL, timetable: TransitTimetable, language: TransitLanguage) async throws -> String
+}
+
+extension IDOSDataSource: IDOSPermanentCalendarProviding {
+    func connectionCalendar(at permalink: URL, timetable: TransitTimetable, language: TransitLanguage) async throws -> String {
+        // The native export loads the itinerary linked by shareURL. Empty stops disable its service-search fallback.
+        let link = TransitServiceDetail(
+            id: permalink.absoluteString, timetable: timetable, name: "", stops: [], shareURL: permalink.absoluteString
+        )
+        return try await serviceCalendar(for: link, language: language)
+    }
 }
 
 protocol CalendarImporting {
