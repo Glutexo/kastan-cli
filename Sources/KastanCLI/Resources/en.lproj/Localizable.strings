@@ -255,9 +255,12 @@
 "help.outputOptions" = "📋 Output\n-o, --format\tFormat of the results\n--no-color\tDisable output colors\n--no-emoji\tOmit emoji from the output\n-l, --limit\tMaximum number of printed results (positive integer)\n-v, --verbose\tShow tariff zones, platforms, carriers, and delay details\n--detail\tShow a compact link to the connection detail\n-c, --add-to-calendar\tOpen the linked connection as an iCalendar import";
 "help.connectionVerboseLabels" = "Also marks direct and shortest connections.";
 "help.departureVerboseID" = "Also shows the service ID.";
-"help.connectionDetailHint" = "Copy the value after Detail link and pass it to {command} connection-detail <reference>.";
-"help.connectionDetailExampleCommand" = "{command} connection-detail '<reference>'";
+"help.connectionDetailHint" = "Copy the whole value after “{0}:”, including the timetable prefix.";
+"help.connectionDetailWorkflow" = "From search to connection detail";
+"help.connectionDetailSearchCommand" = "{command} connections Praha Brno -T vlaky -l 1 --detail";
+"help.connectionDetailExampleOutput" = "Example output line";
+"help.connectionDetailExampleCommand" = "{command} connection-detail '{0}'";
 "help.connectionCalendarExportExample" = "Export to an .ics file";
 "help.connectionCalendarImportExample" = "Import into Calendar on macOS";
-"help.connectionDetailLookup" = "Copy the Detail link shown by {command} connections --detail. The full IDOS link in the JSON shareURL field also works.";
+"help.connectionDetailLookup" = "The full IDOS link in the JSON shareURL field also works.";
 "help.aliasLocation" = "Stop aliases are stored in ~/.config/kastan/aliases.json unless KASTAN_ALIAS_DATABASE is set.";

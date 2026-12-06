@@ -271,10 +271,22 @@ couchette preference where available. Run `--help` for the command list and shar
 #### Connection Details
 
 Use `connection-detail` to load basic fares by itinerary section, traffic restrictions with links, and
-other IDOS notes for one connection. Copy the value after `Detail link:` in `connections --detail`.
+other IDOS notes for one connection. First request the detail link in the search results.
 
 ```sh
 swift run kastan-cli connections Praha Brno --timetable vlaky --limit 1 --detail
+```
+
+The results include a line like this.
+
+```text
+🔗 Detail link: vlaky:abc.123
+```
+
+Copy the whole value after `Detail link:`, including the timetable prefix. In this example the
+value is `vlaky:abc.123`. Use the value from your own search in the next command.
+
+```sh
 swift run kastan-cli connection-detail '<reference>'
 swift run kastan-cli connection-detail '<reference>' --format json
 ```

@@ -570,10 +570,27 @@ struct CommandRunner {
         return defaults.mapValues { localization.text(.helpDefaultValue, $0) }
     }
 
+    private func connectionDetailHelpExample(
+        localization: Localization, layout: HelpLayout, indent: Int
+    ) -> String {
+        let reference = "vlaky:abc.123"
+        let label = localization.text(.connectionDetailReference)
+        return [
+            layout.paragraph(localization.text(.helpConnectionDetailWorkflow), indent: indent),
+            layout.shellExample(localization.text(.helpConnectionDetailSearchCommand), indent: indent + 2),
+            layout.paragraph(localization.text(.helpConnectionDetailExampleOutput), indent: indent),
+            layout.paragraph("🔗 \(label): \(reference)", indent: indent + 2),
+            layout.paragraph(localization.text(.helpConnectionDetailHint, label), indent: indent),
+            layout.shellExample(
+                localization.text(.helpConnectionDetailExampleCommand, reference), indent: indent + 2
+            ),
+        ].joined(separator: "\n")
+    }
+
     private func connectionCalendarHelpExamples(
         localization: Localization, layout: HelpLayout
     ) -> (export: String, calendarImport: String) {
-        let command = localization.text(.helpConnectionDetailExampleCommand)
+        let command = localization.text(.helpConnectionDetailExampleCommand, "<reference>")
         let export = layout.paragraph(localization.text(.helpConnectionCalendarExportExample), indent: 4)
         let calendarImport = layout.paragraph(localization.text(.helpConnectionCalendarImportExample), indent: 4)
         return (
@@ -632,7 +649,7 @@ struct CommandRunner {
                 additions["--verbose"] = layout.paragraph(localization.text(.helpConnectionVerboseLabels), indent: 4)
                 let examples = connectionCalendarHelpExamples(localization: localization, layout: layout)
                 additions["--detail"] = [
-                    layout.paragraph(localization.text(.helpConnectionDetailHint), indent: 4),
+                    connectionDetailHelpExample(localization: localization, layout: layout, indent: 4),
                     examples.export,
                     examples.calendarImport,
                 ].joined(separator: "\n")
@@ -654,6 +671,7 @@ struct CommandRunner {
                 let formats = layout.valueList(formatValues + "\n" + localization.text(.helpCalendarFormatValue))
                 additions["--format"] = formats + "\n" + examples.export
                 additions["--add-to-calendar"] = examples.calendarImport
+                content.append(connectionDetailHelpExample(localization: localization, layout: layout, indent: 0))
                 content.append(layout.paragraph(localization.text(.helpConnectionDetailLookup)))
             }
             if command.optionNames.contains("--timetable") {

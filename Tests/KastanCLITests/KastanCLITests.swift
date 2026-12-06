@@ -96,7 +96,7 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
     #expect(output.contains("--verbose"))
     #expect(output.contains("--detail"))
     #expect(!output.contains("--details"))
-    #expect(output.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains("kastan connection-detail <reference>"))
+    #expect(output.contains("kastan connection-detail 'vlaky:abc.123'"))
     #expect(output.contains("--max-transfers"))
     #expect(output.contains("--min-transfer-time"))
     #expect(output.contains("--max-transfer-time"))
@@ -169,6 +169,32 @@ func connectionHelpGroupsOptionsAndWrapsLongEntries(width: Int, language: String
     #expect(!unwrappedHelp.contains("Výchozí hodnotu určuje zdroj dat a jízdní řád."))
     #expect(!unwrappedHelp.contains("The data source supplies the default for the timetable."))
     #expect(lines.allSatisfy { $0.count <= width })
+}
+
+@Test(arguments: [40, 60, 80], ["cs", "en"])
+func connectionHelpShowsExactlyWhichPartOfTheDetailLineToCopy(width: Int, language: String) async {
+    let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
+    let heading = language == "cs" ? "Od vyhledání k detailu" : "From search to connection detail"
+    let exampleOutput = language == "cs" ? "Ukázkový řádek výstupu" : "Example output line"
+    let label = language == "cs" ? "Detail" : "Detail link"
+    let instructions = language == "cs"
+        ? "Zkopírujte celou hodnotu za popiskem „Detail:“ včetně předpony jízdního řádu."
+        : "Copy the whole value after “Detail link:”, including the timetable prefix."
+    let example = [
+        heading,
+        "kastan connections Praha Brno -T vlaky -l 1 --detail",
+        exampleOutput,
+        "🔗 \(label): vlaky:abc.123",
+        instructions,
+        "kastan connection-detail 'vlaky:abc.123'",
+    ].joined(separator: " ")
+
+    for command in ["connections", "connection-detail"] {
+        let help = await runner.output(for: [command, "--help", "--language", language])
+        let unwrapped = help.replacingOccurrences(of: "\\\n", with: "")
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        #expect(unwrapped.contains(example))
+    }
 }
 
 @Test(arguments: [40, 60, 80], ["cs", "en"])
@@ -1214,7 +1240,7 @@ func connectionDetailRejectsInvalidReferencesBeforeFetching(input: String) async
     #expect(help.contains("connection-detail <reference>"))
     #expect(help.contains("-c, --add-to-calendar"))
     #expect(help.contains("Open the linked connection"))
-    #expect(help.contains("kastan connections --detail"))
+    #expect(help.contains("kastan connections Praha Brno -T vlaky -l 1 --detail"))
     #expect(!help.contains("--timetable"))
     #expect(help.contains("ics — calendar file for the linked connection"))
     #expect(empty.contains("Usage: kastan connection-detail"))
