@@ -187,7 +187,7 @@ struct CommandRunner {
             case .stationTimetables: stationTimetableValueOptions.union(stationTimetableFlags)
             case .service: serviceValueOptions
             case .aliases: aliasAddValueOptions
-            case .connectionDetail: formatOptions.union(calendarImportFlags)
+            case .connectionDetail: formatOptions.union(connectionDetailFlags)
             case .timetables: formatOptions
             }
         }
@@ -215,7 +215,7 @@ struct CommandRunner {
         "--station", "-s", "--from", "-f", "--date", "-d", "--time", "-m",
     ])
     private static let stationTimetableFlags: Set<String> = ["--whole-week", "-w"]
-    private static let calendarImportFlags: Set<String> = ["--add-to-calendar", "-c"]
+    private static let connectionDetailFlags: Set<String> = ["--add-to-calendar", "-c", "--verbose", "-v"]
     private static let stationTimetableValueOptions = serviceValueOptions.union([
         "--line", "-L", "--from", "-f", "--to", "-t", "--municipality", "-u", "--date", "-d",
         placeTypeOption,
@@ -702,7 +702,8 @@ struct CommandRunner {
             content.append(layout.paragraph(localization.text(.helpShorthandHint)))
         }
 
-        sections.append(localization.text(.helpOutputOptions))
+        let verboseDescription = command == .connectionDetail ? LocalizationKey.helpConnectionDetailVerbose : .helpVerbose
+        sections.append(localization.text(.helpOutputOptions, localization.text(verboseDescription)))
         var optionNames = Self.formatOptions.union(command?.optionNames ?? [])
             .union(Self.appearanceOptions)
             .union(["--help", "--version", "--language", "--source"])
@@ -1102,7 +1103,7 @@ struct CommandRunner {
 
     private func connectionDetailOutput(for arguments: [String], localization: Localization) async throws -> String {
         let options = CommandOptions(arguments)
-        try options.rejectUnknownOptions(allowedFlags: Self.calendarImportFlags, allowedValueOptions: Self.formatOptions)
+        try options.rejectUnknownOptions(allowedFlags: Self.connectionDetailFlags, allowedValueOptions: Self.formatOptions)
         let format = try options.outputFormat(for: Command.connectionDetail.rawValue)
         let addToCalendar = options.contains("--add-to-calendar", short: "-c")
         if addToCalendar && format == .ics {
@@ -1151,6 +1152,7 @@ struct CommandRunner {
         )
         return try format.renderConnectionDetail(
             ConnectionDetailOutput(id: reference.compact, timetable: timetable, detail: detail),
+            verbose: options.contains("--verbose", short: "-v"),
             localization: localization
         )
     }
@@ -2239,11 +2241,13 @@ private enum OutputFormat: String {
         }
     }
 
-    func renderConnectionDetail(_ detail: ConnectionDetailOutput, localization: Localization) throws -> String {
+    func renderConnectionDetail(
+        _ detail: ConnectionDetailOutput, verbose: Bool, localization: Localization
+    ) throws -> String {
         let sections = detail.sections(localization: localization)
         let timetable = localization.timetableName(detail.timetable)
         let title = "\(localization.text(.connectionDetail)) (\(timetable))"
-        let availability = detail.availabilityNote(localization: localization)
+        let availability = verbose ? detail.availabilityNote(localization: localization) : nil
 
         switch self {
         case .text:

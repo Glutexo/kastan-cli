@@ -1237,7 +1237,10 @@ func connectionDetailAcceptsTheFullLinkAndRendersAllHumanReadableFormats(format:
     let runner = englishCommandRunner(client: MockIDOSClient(loadConnectionDetail: { _, _, _ in .init() }))
     let args = ["connection-detail", "vlaky:abc"]
     let text = await runner.output(for: args + ["--language", "cs"])
-    #expect(text.contains("IDOS u tohoto spojení neuvádí základní jízdné ani výluky."))
+    let verbose = await runner.output(for: args + ["--language", "cs", "-v"])
+    let note = "IDOS u tohoto spojení neuvádí základní jízdné ani výluky."
+    #expect(!text.contains(note))
+    #expect(verbose.contains(note))
     let json = await runner.output(for: args + ["-o", "json"])
     let detail = try jsonDictionary(json)
     for key in ["fares", "trafficRestrictions", "information"] {
@@ -1265,11 +1268,14 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
             connection: itinerary
         )
     }))
-    let output = await runner.output(for: ["connection-detail", "vlaky:abc", "-o", format, "--language", "cs"])
+    let args = ["connection-detail", "vlaky:abc", "-o", format, "--language", "cs"]
+    let output = await runner.output(for: args)
+    let verbose = await runner.output(for: args + ["--verbose"])
 
     if format == "json" {
         let json = try jsonDictionary(output)
         #expect(Set(json.keys) == ["id", "timetable", "fares", "trafficRestrictions", "information"])
+        #expect(verbose == output)
         return
     }
     let heading = try #require(output.range(of: "Frýdek-Místek →"))
@@ -1280,7 +1286,10 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
     #expect(output.contains("Veřovice (52 min)"))
     #expect(output.contains("2026"))
     #expect(output.contains("S6 (Os 3136)"))
-    #expect(output.contains("IDOS u tohoto spojení neuvádí základní jízdné ani výluky."))
+    let note = "IDOS u tohoto spojení neuvádí základní jízdné ani výluky."
+    #expect(!output.contains(note))
+    #expect(verbose.contains(note))
+    #expect(verbose.contains("České dráhy, a.s."))
     #expect(output.contains(url.absoluteString))
     #expect(output.contains("🏢 "))
     #expect(output.components(separatedBy: "České dráhy, a.s.").count == 2)
@@ -1314,6 +1323,10 @@ func connectionDetailRejectsInvalidReferencesBeforeFetching(input: String) async
     #expect(help.contains("connection-detail <reference>"))
     #expect(help.contains("-c, --add-to-calendar"))
     #expect(help.contains("Open the linked connection"))
+    #expect(help.contains("-v, --verbose"))
+    let unwrappedHelp = help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    #expect(unwrappedHelp.contains("Indicate when IDOS lists no basic fares or traffic restrictions"))
+    #expect(!help.contains("Show tariff zones"))
     #expect(help.contains("kastan connections Praha Brno -T vlaky -l 1 --detail"))
     #expect(!help.contains("--timetable"))
     #expect(help.contains("ics — calendar file for the linked connection"))
