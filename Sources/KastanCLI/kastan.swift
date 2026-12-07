@@ -2258,14 +2258,15 @@ private enum OutputFormat: String {
                 }
             ).joined(separator: "\n")
             let content = sections.map { section in
+                let indent = section.heading == nil ? "" : "  "
                 let rows = section.rows.map { row in
                     let links = row.note.links.map { link in
                         let label = row.note.leadingLink == link ? "" : "\(link.label): "
-                        return "    \(label)\(link.url.absoluteString)"
+                        return "\(indent)  \(label)\(link.url.absoluteString)"
                     }
-                    return (["  \(row.symbol) \(row.note.text)"] + links).joined(separator: "\n")
+                    return (["\(indent)\(row.symbol) \(row.note.text)"] + links).joined(separator: "\n")
                 }
-                return ([section.heading] + rows).joined(separator: "\n")
+                return ([section.heading].compactMap(\.self) + rows).joined(separator: "\n")
             }.joined(separator: "\n\n")
             return ["🔎 \(title)", summary, availability ?? "", content]
                 .filter { !$0.isEmpty }.joined(separator: "\n\n")
@@ -2278,7 +2279,8 @@ private enum OutputFormat: String {
                 let rows = section.rows.map { row in
                     "\(row.symbol) \(HTML.detailNote(row.note, escapingText: Markdown.detailText))"
                 }
-                return "### \(section.heading)\n\n" + rows.joined(separator: "  \n")
+                let heading = section.heading.map { "### \($0)\n\n" } ?? ""
+                return heading + rows.joined(separator: "  \n")
             }.joined(separator: "\n\n")
             return ["## 🔎 \(Markdown.escape(title))", summary, availability.map(Markdown.escape) ?? "", content]
                 .filter { !$0.isEmpty }.joined(separator: "\n\n")
@@ -2289,7 +2291,8 @@ private enum OutputFormat: String {
             ).map { "<p>\($0)</p>" }
             let content = sections.map { section in
                 let rows = section.rows.map { "<p>\($0.symbol) \(HTML.detailNote($0.note))</p>" }.joined(separator: "\n")
-                return "<h2>\(HTML.escape(section.heading))</h2>\n\(rows)"
+                let heading = section.heading.map { "<h2>\(HTML.escape($0))</h2>\n" } ?? ""
+                return heading + rows
             }
             let availabilityParagraphs = availability.map { ["<p>\(HTML.escape($0))</p>"] } ?? []
             return HTML.document(
@@ -3338,7 +3341,7 @@ private struct ConnectionDetailOutput: Encodable {
         }
     }
 
-    func sections(localization: Localization) -> [(heading: String, rows: [Row])] {
+    func sections(localization: Localization) -> [(heading: String?, rows: [Row])] {
         let fareRows = fares.map { fare in
             let description = [fare.section, fare.tariffs.joined(separator: " · ")]
                 .filter { !$0.isEmpty }.joined(separator: ": ")
@@ -3350,11 +3353,12 @@ private struct ConnectionDetailOutput: Encodable {
         let informationRows = information.map { note in
             Row(note: note, symbol: TransitServiceInformation(text: note.text).symbol)
         }
-        return [
+        let sections: [(heading: String?, rows: [Row])] = [
             ("⚠️ \(localization.text(.trafficRestrictions))", restrictionRows),
             ("🎫 \(localization.text(.basicFares))", fareRows),
-            ("ℹ️ \(localization.text(.information))", informationRows),
-        ].filter { !$0.1.isEmpty }
+            (nil, informationRows),
+        ]
+        return sections.filter { !$0.rows.isEmpty }
     }
 }
 

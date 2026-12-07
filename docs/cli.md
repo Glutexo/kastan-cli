@@ -308,7 +308,8 @@ swift run kastan-cli connection-detail '<reference>' -c
 
 Text, Markdown, and HTML show the linked journey's stops, times, duration, departure date, and service names
 when IDOS supplies them. Use `--verbose` (`-v`) to also see when IDOS lists no basic fares or traffic restrictions.
-Each fare and note is marked with an emoji for its category. Use `--no-emoji` to hide the markers.
+Each fare and note is marked with an emoji for its category. General notes follow any published fares and
+traffic restrictions directly. Use `--no-emoji` to hide the markers.
 JSON returns the compact reference as `id`,
 its `timetable`, and arrays for `fares`, `trafficRestrictions`, and `information`. Fare entries contain
 `section` and `tariffs`. Notes contain

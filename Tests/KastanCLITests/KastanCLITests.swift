@@ -1213,6 +1213,7 @@ func connectionDetailAcceptsTheFullLinkAndRendersAllHumanReadableFormats(format:
     #expect(output.contains("Connection detail (Urban Public Transport Frýdek-Místek)"))
     #expect(output.contains("Traffic restrictions"))
     #expect(output.contains("Basic fares"))
+    #expect(!output.contains("ℹ️ Information"))
     #expect(output.contains("🎫 Praha → Brno: 250 Kč · 120 Kč"))
     #expect(output.contains("ℹ️ Board at the front"))
     #expect(output.contains("🛜 Wi-Fi available"))
@@ -1292,6 +1293,11 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
     #expect(verbose.contains("České dráhy, a.s."))
     #expect(output.contains(url.absoluteString))
     #expect(output.contains("🏢 "))
+    #expect(!output.contains("ℹ️ Informace"))
+    #expect(!verbose.contains("ℹ️ Informace"))
+    if format == "text" {
+        #expect(output.contains("\n\n🏢 České dráhy, a.s."))
+    }
     #expect(output.components(separatedBy: "České dráhy, a.s.").count == 2)
 }
 
