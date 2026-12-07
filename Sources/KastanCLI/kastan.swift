@@ -1150,11 +1150,43 @@ struct CommandRunner {
         let detail = try await provider.connectionDetail(
             for: connection, timetable: timetable, language: language
         )
+        let legs: [ConnectionDetailOutput.Leg] = if format == .json {
+            []
+        } else {
+            try await connectionDetailLegs(detail.connection?.legs ?? [], timetable: timetable, language: language)
+        }
         return try format.renderConnectionDetail(
-            ConnectionDetailOutput(id: reference.compact, timetable: timetable, detail: detail),
+            ConnectionDetailOutput(id: reference.compact, timetable: timetable, detail: detail, legs: legs),
             verbose: options.contains("--verbose", short: "-v"),
             localization: localization
         )
+    }
+
+    private func connectionDetailLegs(
+        _ legs: [TransitConnectionLeg], timetable: TransitTimetable, language: TransitLanguage
+    ) async throws -> [ConnectionDetailOutput.Leg] {
+        var routes: [String: [TransitServiceStop]] = [:]
+        var result: [ConnectionDetailOutput.Leg] = []
+        for leg in legs {
+            try Task.checkCancellation()
+            guard let id = leg.id, !id.isEmpty, leg.transportMode != .walk,
+                  dataSource.descriptor.capabilities.contains(.serviceDetails)
+            else {
+                result.append(.init(service: leg, route: []))
+                continue
+            }
+            if routes[id] == nil {
+                do {
+                    let service = try await dataSource.serviceDetail(id: id, timetable: timetable, language: language)
+                    routes[id] = service.stops
+                } catch {
+                    try Task.checkCancellation()
+                    routes[id] = []
+                }
+            }
+            result.append(.init(service: leg, route: routes[id] ?? []))
+        }
+        return result
     }
 
     private func departuresOutput(for arguments: [String], localization: Localization) async throws -> String {
@@ -2251,12 +2283,12 @@ private enum OutputFormat: String {
 
         switch self {
         case .text:
-            let summary = detail.summaryLines(
+            let summary = detail.itineraryBlocks(
                 localization: localization, emphasizeTime: Terminal.bold, escape: { $0 },
                 lineName: { leg in
                     localization.usesColor ? leg.displayName : Terminal.lineName(leg.name, mode: leg.transportMode)
-                }
-            ).joined(separator: "\n")
+                }, stopIndent: "  ", verbose: verbose
+            ).map { $0.joined(separator: "\n") }.joined(separator: "\n\n")
             let content = sections.map { section in
                 let indent = section.heading == nil ? "" : "  "
                 let rows = section.rows.map { row in
@@ -2271,10 +2303,10 @@ private enum OutputFormat: String {
             return ["🔎 \(title)", summary, availability ?? "", content]
                 .filter { !$0.isEmpty }.joined(separator: "\n\n")
         case .markdown:
-            let summary = detail.summaryLines(
+            let summary = detail.itineraryBlocks(
                 localization: localization, emphasizeTime: Markdown.bold, escape: Markdown.escape,
-                lineName: { Markdown.lineName($0, usesColor: localization.usesColor) }
-            ).joined(separator: "  \n")
+                lineName: { Markdown.lineName($0, usesColor: localization.usesColor) }, verbose: verbose
+            ).map { $0.joined(separator: "  \n") }.joined(separator: "\n\n")
             let content = sections.map { section in
                 let rows = section.rows.map { row in
                     "\(row.symbol) \(HTML.detailNote(row.note, escapingText: Markdown.detailText))"
@@ -2285,10 +2317,10 @@ private enum OutputFormat: String {
             return ["## 🔎 \(Markdown.escape(title))", summary, availability.map(Markdown.escape) ?? "", content]
                 .filter { !$0.isEmpty }.joined(separator: "\n\n")
         case .html:
-            let summary = detail.summaryLines(
+            let summary = detail.itineraryBlocks(
                 localization: localization, emphasizeTime: HTML.strong, escape: HTML.escape,
-                lineName: { HTML.lineName($0, usesColor: localization.usesColor) }
-            ).map { "<p>\($0)</p>" }
+                lineName: { HTML.lineName($0, usesColor: localization.usesColor) }, verbose: verbose
+            ).map { "<p>\($0.joined(separator: "<br>\n"))</p>" }
             let content = sections.map { section in
                 let rows = section.rows.map { "<p>\($0.symbol) \(HTML.detailNote($0.note))</p>" }.joined(separator: "\n")
                 let heading = section.heading.map { "<h2>\(HTML.escape($0))</h2>\n" } ?? ""
@@ -3284,17 +3316,59 @@ private struct ConnectionDetailOutput: Encodable {
         let symbol: String
     }
 
+    struct Leg {
+        let service: TransitConnectionLeg
+        let intermediateStops: ArraySlice<TransitServiceStop>?
+
+        init(service: TransitConnectionLeg, route: [TransitServiceStop]) {
+            self.service = service
+            let boarding = Self.matches(service.fromStation, time: service.departureTime, in: route) {
+                $0.departureTime ?? $0.arrivalTime
+            }
+            let alighting = Self.matches(service.toStation, time: service.arrivalTime, in: route) {
+                $0.arrivalTime ?? $0.departureTime
+            }
+            let bounds = boarding.flatMap { start in alighting.filter { $0 > start }.map { start...$0 } }
+            intermediateStops = bounds.count == 1 ? bounds.first.map { route[($0.lowerBound + 1)..<$0.upperBound] } : nil
+        }
+
+        var stops: [TransitServiceStop] {
+            [.init(name: service.fromStation, departureTime: service.departureTime)]
+                + (intermediateStops.map(Array.init) ?? [])
+                + [.init(name: service.toStation, arrivalTime: service.arrivalTime)]
+        }
+
+        /// Match the exact times when published, using the ordered station names when the time is absent.
+        private static func matches(
+            _ name: String, time: String, in route: [TransitServiceStop], stopTime: (TransitServiceStop) -> String?
+        ) -> [Int] {
+            let name = normalizedSuggestionText(name).filter { $0.isLetter || $0.isNumber }
+            guard !name.isEmpty else { return [] }
+            let namedStops = route.indices.filter { index in
+                normalizedSuggestionText(route[index].name).filter { $0.isLetter || $0.isNumber } == name
+            }
+            guard let time = CLITransitRequestFormatting.serviceTime(from: time) else { return namedStops }
+            let timedStops = namedStops.map { index in
+                (index: index, time: CLITransitRequestFormatting.serviceTime(from: stopTime(route[index])))
+            }
+            let exact = timedStops.filter { $0.time == time }.map(\.index)
+            return exact.isEmpty ? timedStops.filter { $0.time == nil }.map(\.index) : exact
+        }
+    }
+
     let id: String
     let timetable: TransitTimetable
     let connection: TransitConnection?
+    let legs: [Leg]
     let information: [TransitConnectionInformation]
     let trafficRestrictions: [TransitConnectionInformation]
     let fares: [Fare]
 
-    init(id: String, timetable: TransitTimetable, detail: TransitConnectionDetail) {
+    init(id: String, timetable: TransitTimetable, detail: TransitConnectionDetail, legs: [Leg]) {
         self.id = id
         self.timetable = timetable
         connection = detail.connection
+        self.legs = legs
         information = detail.information
         trafficRestrictions = detail.trafficRestrictions
         fares = detail.fares.map { Fare(section: $0.section, tariffs: $0.tariffs) }
@@ -3304,12 +3378,14 @@ private struct ConnectionDetailOutput: Encodable {
         case id, timetable, information, trafficRestrictions, fares
     }
 
-    func summaryLines(
+    func itineraryBlocks(
         localization: Localization,
         emphasizeTime: (String) -> String,
         escape: (String) -> String,
-        lineName: (TransitConnectionLeg) -> String
-    ) -> [String] {
+        lineName: (TransitConnectionLeg) -> String,
+        stopIndent: String = "",
+        verbose: Bool
+    ) -> [[String]] {
         guard let connection else { return [] }
         let route = connection.heading(emphasizeTime: emphasizeTime, escape: escape, showEndpoints: true)
         let date = connection.departureDate.flatMap { date -> String? in
@@ -3324,8 +3400,18 @@ private struct ConnectionDetailOutput: Encodable {
             formatter.dateStyle = .medium
             return "📅 \(escape(formatter.string(from: day)))"
         }
-        let legs = connection.legs.filter { !$0.name.isEmpty }.map(lineName).joined(separator: " → ")
-        return [route, date, legs.isEmpty ? nil : legs].compactMap(\.self)
+        let legs = legs.map { leg in
+            let stops = leg.stops.map { stop in
+                let times = [stop.arrivalTime == stop.departureTime ? nil : stop.arrivalTime, stop.departureTime]
+                    .compactMap(\.self).filter { !$0.isEmpty }.map(emphasizeTime).joined(separator: " → ")
+                return stopIndent + ["📍", times, escape(stop.name)].filter { !$0.isEmpty }.joined(separator: " ")
+            }
+            let unavailable = verbose && leg.intermediateStops == nil && leg.service.transportMode != .walk
+                ? [stopIndent + "ℹ️ " + escape(localization.text(.connectionStopsUnavailable))] : []
+            let service = lineName(leg.service)
+            return (service.isEmpty ? [] : [service]) + stops + unavailable
+        }
+        return [[route, date].compactMap(\.self)] + legs
     }
 
     func availabilityNote(localization: Localization) -> String? {

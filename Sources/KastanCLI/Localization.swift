@@ -141,6 +141,7 @@ enum LocalizationKey: String, CaseIterable {
     case noConnectionFares = "output.noConnectionFares"
     case noConnectionRestrictions = "output.noConnectionRestrictions"
     case noConnectionFaresOrRestrictions = "output.noConnectionFaresOrRestrictions"
+    case connectionStopsUnavailable = "output.connectionStopsUnavailable"
     case basicFares = "output.basicFares"
     case trafficRestrictions = "output.trafficRestrictions"
     case arrivals = "output.arrivals"

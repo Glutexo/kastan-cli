@@ -1290,6 +1290,8 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
     let note = "IDOS u tohoto spojení neuvádí základní jízdné ani výluky."
     #expect(!output.contains(note))
     #expect(verbose.contains(note))
+    #expect(!output.contains("Mezilehlé zastávky nejsou dostupné."))
+    #expect(verbose.contains("Mezilehlé zastávky nejsou dostupné."))
     #expect(verbose.contains("České dráhy, a.s."))
     #expect(output.contains(url.absoluteString))
     #expect(output.contains("🏢 "))
@@ -1299,6 +1301,80 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
         #expect(output.contains("\n\n🏢 České dráhy, a.s."))
     }
     #expect(output.components(separatedBy: "České dráhy, a.s.").count == 2)
+}
+
+@Test(arguments: ["text", "markdown", "html", "json"])
+func connectionDetailShowsOnlyStopsOnTheBoardedPartOfTheService(format: String) async {
+    let serviceID = "vlaky:0-69725-07.12.2026 19:02:00"
+    let itinerary = TransitConnection(
+        timetableIdentifier: "vlaky", id: "967177289", departureTime: "19:02", departureStation: "Frýdek-Místek",
+        arrivalTime: "19:54", arrivalStation: "Veřovice", duration: "52 min", legs: [TransitConnectionLeg(
+            name: "S6 (Os 3136)", id: serviceID, transportMode: .train, departureTime: "19:02", fromStation: "Frýdek-Místek",
+            arrivalTime: "19:54", toStation: "Veřovice"
+        )]
+    )
+    let runner = englishCommandRunner(client: MockIDOSClient(
+        loadConnectionDetail: { _, _, _ in .init(connection: itinerary) },
+        loadServiceDetail: { id, timetable, language in
+            #expect(format != "json")
+            #expect(id == serviceID)
+            #expect(timetable.slug == "vlaky")
+            #expect(language == .czech)
+            return TransitServiceDetail(id: id, timetable: timetable, name: "S6 (Os 3136)", stops: [
+                .init(name: "Frýdek-Místek", departureTime: "18:02"),
+                .init(name: "Earlier branch", departureTime: "18:06"),
+                .init(name: "Veřovice", arrivalTime: "18:54"),
+                .init(name: "Frýdek-Místek", departureTime: "19:02"),
+                .init(name: "Baška", departureTime: "19:06"),
+                .init(name: "Frýdlant n.Ostr.", arrivalTime: "19:16", departureTime: "19:20"),
+                .init(name: "Veřovice", arrivalTime: "19:54", departureTime: "19:59"),
+                .init(name: "Mořkov hl.trať", departureTime: "20:05"),
+            ])
+        }
+    ))
+    let output = await runner.output(for: ["connection-detail", "vlaky:abc", "-o", format, "--language", "cs"])
+    if format == "json" {
+        #expect(!output.contains("Baška"))
+        return
+    }
+    #expect(output.contains("19:06"))
+    #expect(output.contains("Baška"))
+    #expect(output.contains("19:16"))
+    #expect(output.contains("19:20"))
+    #expect(output.contains("Frýdlant n.Ostr."))
+    #expect(!output.contains("Earlier branch"))
+    #expect(!output.contains("19:59"))
+    #expect(!output.contains("Mořkov"))
+}
+
+@Test func connectionDetailKeepsOtherLegsWhenOneServiceRouteFails() async {
+    let itinerary = TransitConnection(
+        timetableIdentifier: "vlaky", id: "22", departureTime: "11:00", departureStation: "Praha",
+        arrivalTime: "14:00", arrivalStation: "Brno", duration: "3 h", legs: [
+            .init(name: "R 1", id: "first", transportMode: .train, departureTime: "11:00", fromStation: "Praha",
+                  arrivalTime: "12:00", toStation: "Pardubice"),
+            .init(name: "R 2", id: "second", transportMode: .train, departureTime: "12:30", fromStation: "Pardubice",
+                  arrivalTime: "14:00", toStation: "Brno"),
+        ]
+    )
+    let runner = englishCommandRunner(client: MockIDOSClient(
+        loadConnectionDetail: { _, _, _ in .init(connection: itinerary) },
+        loadServiceDetail: { id, timetable, _ in
+            if id == "first" { throw IDOSError.invalidResponse }
+            return TransitServiceDetail(id: id, timetable: timetable, name: "R 2", stops: [
+                .init(name: "Pardubice", departureTime: "12:30"),
+                .init(name: "Svitavy", departureTime: "13:10"),
+                .init(name: "Brno", departureTime: "14:00"),
+            ])
+        }
+    ))
+    let output = await runner.output(for: ["connection-detail", "vlaky:abc", "--verbose"])
+    #expect(output.contains("R 1\n"))
+    #expect(output.contains("12:00"))
+    #expect(output.contains("R 2\n"))
+    #expect(output.contains("13:10"))
+    #expect(output.contains("Svitavy"))
+    #expect(output.components(separatedBy: "Intermediate stops are unavailable.").count == 2)
 }
 
 @Test(arguments: [
@@ -1331,7 +1407,7 @@ func connectionDetailRejectsInvalidReferencesBeforeFetching(input: String) async
     #expect(help.contains("Open the linked connection"))
     #expect(help.contains("-v, --verbose"))
     let unwrappedHelp = help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    #expect(unwrappedHelp.contains("Indicate when IDOS lists no basic fares or traffic restrictions"))
+    #expect(unwrappedHelp.contains("Show when intermediate stops, basic fares, or traffic restrictions are unavailable"))
     #expect(!help.contains("Show tariff zones"))
     #expect(help.contains("kastan connections Praha Brno -T vlaky -l 1 --detail"))
     #expect(!help.contains("--timetable"))
@@ -3265,6 +3341,7 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, 
     var expectedStationTimetableLanguage: IDOSLanguage = .english
     var loadConnectionSearchOptions: (@Sendable (TransitTimetable, TransitLanguage) throws -> TransitConnectionSearchOptions)?
     var loadConnectionDetail: (@Sendable (TransitConnection, TransitTimetable, TransitLanguage) throws -> TransitConnectionDetail)?
+    var loadServiceDetail: (@Sendable (String, TransitTimetable, TransitLanguage) throws -> TransitServiceDetail)?
     var loadPermanentCalendar: (@Sendable (URL, TransitTimetable, TransitLanguage) throws -> String)?
     var loadStationTimetableStops: (@Sendable (String, String, TransitTimetable, TransitStationTimetableMunicipality?) throws -> [TransitSuggestion])?
 
@@ -3529,6 +3606,7 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, 
         timetable: IDOSTimetable,
         language: IDOSLanguage
     ) async throws -> IDOSServiceDetail {
+        if let loadServiceDetail { return try loadServiceDetail(id, timetable, language) }
         #expect(id == "vlaky:0-74552-18.06.2026 12:04:00")
         #expect(timetable.slug == expectedServiceTimetable)
         #expect(language == expectedServiceLanguage)
