@@ -3,11 +3,32 @@ import Kastan
 import Testing
 @testable import KastanCommandLine
 
-@Test func defaultOutputNamesApplication() async {
-    let output = await englishCommandRunner(client: MockIDOSClient()).output(for: [])
+@Test(arguments: ["cs", "en"])
+func bareInvocationShowsTheCommandOverview(language: String) async {
+    let runner = CommandRunner(
+        client: MockIDOSClient(), preferredLanguageIdentifiers: [language], environment: ["COLUMNS": "60"]
+    )
+    guard case .success(let output) = await runner.run([], executableName: "kastan-cli") else {
+        Issue.record("Expected the command overview on a bare invocation")
+        return
+    }
 
-    #expect(output.contains("🌰 Kaštan"))
-    #expect(output.contains("Search IDOS connections, departures, station timetables, stations, service routes"))
+    let help = await runner.run(["--help"], executableName: "kastan-cli")
+    guard case .success(let helpOutput) = help else {
+        Issue.record("Expected root help")
+        return
+    }
+    let heading = language == "cs" ? "📚 Příkazy" : "📚 Commands"
+    let commandList = helpOutput.components(separatedBy: "\n\n").first { $0.hasPrefix(heading + "\n") }
+    let commandHint = language == "cs" ? "kastan-cli <příkaz> --help" : "kastan-cli <command> --help"
+    let generalHint = language == "cs" ? "Nápovědu zobrazíte příkazem" : "Run kastan-cli --help for usage."
+
+    #expect(output.hasPrefix("🌰 Kaštan\n\n"))
+    #expect(output.components(separatedBy: "\n\n").contains { $0 == commandList })
+    #expect(output.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(commandHint))
+    #expect(output.contains(generalHint))
+    #expect(!output.contains("--version"))
+    #expect(output.split(separator: "\n").allSatisfy { $0.count <= 60 })
 }
 
 @Test(arguments: [

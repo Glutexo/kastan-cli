@@ -117,7 +117,7 @@ On macOS and Linux, build and install the release executable and its language re
 
 ```sh
 make install-cli
-kastan --help
+kastan
 ```
 
 The default installation is `~/.local/bin/kastan`. Include `~/.local/bin` in your `PATH` to run it from any
@@ -126,9 +126,11 @@ directory. Run `make install-cli` again after updating the checkout to refresh t
 
 ## Commands
 
-Use the main help for the command list and shared options. Add a command name to see its syntax and options.
+Run `kastan` without arguments to list the available commands and their descriptions. Use `kastan --help`
+for the shared options or `kastan <command> --help` for a command's syntax and options.
 
 ```sh
+swift run kastan-cli
 swift run kastan-cli --help
 swift run kastan-cli station-timetables --help
 ```

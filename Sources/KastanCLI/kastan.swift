@@ -362,11 +362,20 @@ struct CommandRunner {
                 return .success(version)
             }
 
+            guard let command = arguments.first else {
+                let layout = helpLayout
+                let overview = ["🌰 Kaštan", layout.paragraph(localization.text(.appDescription))]
+                    + commandList(localization: localization, layout: layout)
+                    + [layout.paragraph(localization.text(.appHelpHint))]
+                return .success(present(overview.joined(separator: "\n\n")))
+            }
             guard let dataSource = sourceInvocation.dataSource else {
                 throw CommandError.sourceRequired(availableDataSourceIDs)
             }
             let activeRunner = CommandRunner(activeDataSource: dataSource, copying: self)
-            let output = try await activeRunner.commandOutput(for: arguments, localization: localization)
+            let output = try await activeRunner.commandOutput(
+                for: command, arguments: arguments, localization: localization
+            )
             return .success(present(output, as: OutputFormat.requested(in: arguments)))
         } catch {
             let format = OutputFormat.requested(in: arguments)
@@ -381,16 +390,9 @@ struct CommandRunner {
         }
     }
 
-    private func commandOutput(for arguments: [String], localization: Localization) async throws -> String {
-        guard let command = arguments.first else {
-            return """
-            🌰 Kaštan
-
-            \(localization.text(.appDescription))
-            \(localization.text(.appHelpHint))
-            """
-        }
-
+    private func commandOutput(
+        for command: String, arguments: [String], localization: Localization
+    ) async throws -> String {
         let commandArguments = Array(arguments.dropFirst())
         switch Command(argument: command) {
         case .suggest:
@@ -599,6 +601,12 @@ struct CommandRunner {
         )
     }
 
+    private func commandList(localization: Localization, layout: HelpLayout) -> [String] {
+        let rows = Command.allCases.map { "\($0.rawValue)\t\(localization.text($0.summary))" }
+        let section = ([localization.text(.helpCommandsHeading)] + rows).joined(separator: "\n")
+        return [layout.section(section), layout.paragraph(localization.text(.helpCommandHint))].compactMap { $0 }
+    }
+
     /// Shows shared options in the command overview and detailed options in individual command help.
     private func help(
         localization: Localization,
@@ -690,12 +698,7 @@ struct CommandRunner {
                 additions["--timetable"] = timetableHelp.joined(separator: "\n")
             }
         } else {
-            let commands = Command.allCases.map { "\($0.rawValue)\t\(localization.text($0.summary))" }
-            let commandList = ([localization.text(.helpCommandsHeading)] + commands).joined(separator: "\n")
-            if let group = layout.section(commandList) {
-                content.append(group)
-            }
-            content.append(layout.paragraph(localization.text(.helpCommandHint)))
+            content += commandList(localization: localization, layout: layout)
             content.append(layout.paragraph(localization.text(.helpShorthandHint)))
         }
 
