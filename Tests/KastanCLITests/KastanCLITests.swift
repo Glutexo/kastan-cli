@@ -1285,7 +1285,8 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
     #expect(output.contains("19:02"))
     #expect(output.contains("19:54"))
     #expect(output.contains("Veřovice (52 min)"))
-    #expect(output.contains("2026"))
+    let words = output.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    #expect(words.contains("📅 7. prosince 2026"))
     #expect(output.contains("S6 (Os 3136)"))
     let note = "IDOS u tohoto spojení neuvádí základní jízdné ani výluky."
     #expect(!output.contains(note))
@@ -1299,6 +1300,8 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
     #expect(!verbose.contains("ℹ️ Informace"))
     if format == "text" {
         #expect(output.contains("\n\n🏢 České dráhy, a.s."))
+        let english = await runner.output(for: ["connection-detail", "vlaky:abc", "--language", "en"])
+        #expect(english.contains("December 7, 2026"))
     }
     #expect(output.components(separatedBy: "České dráhy, a.s.").count == 2)
 }

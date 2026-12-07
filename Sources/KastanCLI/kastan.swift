@@ -3414,7 +3414,7 @@ private struct ConnectionDetailOutput: Encodable {
             formatter.locale = Locale(identifier: localization.language.rawValue)
             formatter.calendar = calendar
             formatter.timeZone = calendar.timeZone
-            formatter.dateStyle = .medium
+            formatter.dateStyle = .long
             return "📅 \(escape(formatter.string(from: day)))"
         }
         let legs = legs.map { leg in
