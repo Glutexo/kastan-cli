@@ -311,8 +311,9 @@ times when IDOS supplies them. The departure date uses the full month name in th
 Use `--verbose` (`-v`) to show each service's full route, with a continuous line marking the section from
 boarding to alighting. Verbose output also reports when the full route, basic fares, or traffic restrictions
 are unavailable.
-Each fare and note is marked with an emoji for its category. General notes follow any published fares and
-traffic restrictions directly. Use `--no-emoji` to hide the markers.
+Basic fares are grouped by journey section, with one line per tariff. Each tariff and note has an emoji for
+its category. General notes follow any published fares and traffic restrictions directly. Use `--no-emoji`
+to hide the markers.
 JSON returns the compact reference as `id`,
 its `timetable`, and arrays for `fares`, `trafficRestrictions`, and `information`. Fare entries contain
 `section` and `tariffs`. Notes contain

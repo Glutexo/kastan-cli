@@ -2291,14 +2291,18 @@ private enum OutputFormat: String {
             ).map { $0.joined(separator: "\n") }.joined(separator: "\n\n")
             let content = sections.map { section in
                 let indent = section.heading == nil ? "" : "  "
-                let rows = section.rows.map { row in
-                    let links = row.note.links.map { link in
-                        let label = row.note.leadingLink == link ? "" : "\(link.label): "
-                        return "\(indent)  \(label)\(link.url.absoluteString)"
+                let groups = section.groups.flatMap { group in
+                    let rowIndent = group.heading == nil ? indent : indent + "  "
+                    let rows = group.rows.map { row in
+                        let links = row.note.links.map { link in
+                            let label = row.note.leadingLink == link ? "" : "\(link.label): "
+                            return "\(rowIndent)  \(label)\(link.url.absoluteString)"
+                        }
+                        return (["\(rowIndent)\(row.symbol) \(row.note.text)"] + links).joined(separator: "\n")
                     }
-                    return (["\(indent)\(row.symbol) \(row.note.text)"] + links).joined(separator: "\n")
+                    return group.heading.map { [indent + $0] + rows } ?? rows
                 }
-                return ([section.heading].compactMap(\.self) + rows).joined(separator: "\n")
+                return ([section.heading].compactMap(\.self) + groups).joined(separator: "\n")
             }.joined(separator: "\n\n")
             return ["🔎 \(title)", summary, availability ?? "", content]
                 .filter { !$0.isEmpty }.joined(separator: "\n\n")
@@ -2308,11 +2312,15 @@ private enum OutputFormat: String {
                 lineName: { Markdown.lineName($0, usesColor: localization.usesColor) }, verbose: verbose
             ).map { $0.joined(separator: "  \n") }.joined(separator: "\n\n")
             let content = sections.map { section in
-                let rows = section.rows.map { row in
-                    "\(row.symbol) \(HTML.detailNote(row.note, escapingText: Markdown.detailText))"
+                let groups = section.groups.map { group in
+                    let rows = group.rows.map { row in
+                        "\(row.symbol) \(HTML.detailNote(row.note, escapingText: Markdown.detailText))"
+                    }
+                    let heading = group.heading.map { ["**\(Markdown.detailText($0))**"] } ?? []
+                    return (heading + rows).joined(separator: "  \n")
                 }
                 let heading = section.heading.map { "### \($0)\n\n" } ?? ""
-                return heading + rows.joined(separator: "  \n")
+                return heading + groups.joined(separator: "\n\n")
             }.joined(separator: "\n\n")
             return ["## 🔎 \(Markdown.escape(title))", summary, availability.map(Markdown.escape) ?? "", content]
                 .filter { !$0.isEmpty }.joined(separator: "\n\n")
@@ -2322,9 +2330,13 @@ private enum OutputFormat: String {
                 lineName: { HTML.lineName($0, usesColor: localization.usesColor) }, verbose: verbose
             ).map { "<p>\($0.joined(separator: "<br>\n"))</p>" }
             let content = sections.map { section in
-                let rows = section.rows.map { "<p>\($0.symbol) \(HTML.detailNote($0.note))</p>" }.joined(separator: "\n")
+                let groups = section.groups.map { group in
+                    let rows = group.rows.map { "<p>\($0.symbol) \(HTML.detailNote($0.note))</p>" }
+                    let heading = group.heading.map { ["<h3>\(HTML.escape($0))</h3>"] } ?? []
+                    return (heading + rows).joined(separator: "\n")
+                }
                 let heading = section.heading.map { "<h2>\(HTML.escape($0))</h2>\n" } ?? ""
-                return heading + rows
+                return heading + groups.joined(separator: "\n")
             }
             let availabilityParagraphs = availability.map { ["<p>\(HTML.escape($0))</p>"] } ?? []
             return HTML.document(
@@ -3316,6 +3328,11 @@ private struct ConnectionDetailOutput: Encodable {
         let symbol: String
     }
 
+    struct Group {
+        let heading: String?
+        let rows: [Row]
+    }
+
     struct Leg {
         let service: TransitConnectionLeg
         private let route: [TransitServiceStop]
@@ -3450,11 +3467,13 @@ private struct ConnectionDetailOutput: Encodable {
         }
     }
 
-    func sections(localization: Localization) -> [(heading: String?, rows: [Row])] {
-        let fareRows = fares.map { fare in
-            let description = [fare.section, fare.tariffs.joined(separator: " · ")]
-                .filter { !$0.isEmpty }.joined(separator: ": ")
-            return Row(note: TransitConnectionInformation(text: description), symbol: TransitServiceInformation.Category.fareConditions.symbol)
+    func sections(localization: Localization) -> [(heading: String?, groups: [Group])] {
+        let fareGroups = fares.map { fare in
+            let rows = fare.tariffs.map {
+                Row(note: TransitConnectionInformation(text: $0), symbol: TransitServiceInformation.Category.fareConditions.symbol)
+            }
+            let heading = fare.section.isEmpty ? nil : fare.section.replacingOccurrences(of: " > ", with: " → ")
+            return Group(heading: heading, rows: rows)
         }
         let restrictionRows = trafficRestrictions.map { note in
             Row(note: note, symbol: TransitServiceInformation(text: note.text, fallbackCategory: .trafficRestriction).symbol)
@@ -3462,12 +3481,15 @@ private struct ConnectionDetailOutput: Encodable {
         let informationRows = information.map { note in
             Row(note: note, symbol: TransitServiceInformation(text: note.text).symbol)
         }
-        let sections: [(heading: String?, rows: [Row])] = [
-            ("⚠️ \(localization.text(.trafficRestrictions))", restrictionRows),
-            ("🎫 \(localization.text(.basicFares))", fareRows),
-            (nil, informationRows),
+        let sections: [(heading: String?, groups: [Group])] = [
+            ("⚠️ \(localization.text(.trafficRestrictions))", [Group(heading: nil, rows: restrictionRows)]),
+            ("🎫 \(localization.text(.basicFares))", fareGroups),
+            (nil, [Group(heading: nil, rows: informationRows)]),
         ]
-        return sections.filter { !$0.rows.isEmpty }
+        return sections.compactMap { section in
+            let groups = section.groups.filter { !$0.rows.isEmpty }
+            return groups.isEmpty ? nil : (section.heading, groups)
+        }
     }
 }
 

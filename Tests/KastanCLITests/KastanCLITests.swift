@@ -1202,7 +1202,10 @@ func connectionDetailAcceptsTheFullLinkAndRendersAllHumanReadableFormats(format:
                 text: "Replacement service <bus>",
                 links: [.init(label: "Notice", url: url), .init(label: "Unsafe", url: unsafeURL)]
             )],
-            fares: [TransitConnectionFare(section: "Praha → Brno", tariffs: ["250 Kč", "120 Kč"])]
+            fares: [
+                TransitConnectionFare(section: "Praha > Brno", tariffs: ["250 Kč", "120 Kč", "175 Kč"]),
+                TransitConnectionFare(section: "Brno > Břeclav", tariffs: ["80 Kč"]),
+            ]
         )
     }))
     let arguments = [
@@ -1214,7 +1217,10 @@ func connectionDetailAcceptsTheFullLinkAndRendersAllHumanReadableFormats(format:
     #expect(output.contains("Traffic restrictions"))
     #expect(output.contains("Basic fares"))
     #expect(!output.contains("ℹ️ Information"))
-    #expect(output.contains("🎫 Praha → Brno: 250 Kč · 120 Kč"))
+    let expectedFares = ["Praha → Brno", "🎫 250 Kč", "🎫 120 Kč", "🎫 175 Kč", "Brno → Břeclav", "🎫 80 Kč"]
+    let fareLines = output.split(separator: "\n").filter { line in expectedFares.contains { line.contains($0) } }
+    #expect(fareLines.count == expectedFares.count)
+    #expect(zip(fareLines, expectedFares).allSatisfy { $0.contains($1) })
     #expect(output.contains("ℹ️ Board at the front"))
     #expect(output.contains("🛜 Wi-Fi available"))
     if format == "text" {
