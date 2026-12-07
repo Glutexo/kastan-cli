@@ -272,8 +272,8 @@ couchette preference where available. Run `--help` for the command list and shar
 
 #### Connection Details
 
-Use `connection-detail` to load basic fares by itinerary section, traffic restrictions with links, and
-other IDOS notes for one connection. First request the detail link in the search results.
+Use `connection-detail` to see the itinerary, basic fares by section, linked traffic restrictions,
+and other IDOS notes for one connection. First request the detail link in the search results.
 
 ```sh
 swift run kastan-cli connections Praha Brno --timetable vlaky --limit 1 --detail
@@ -306,7 +306,9 @@ swift run kastan-cli connection-detail '<reference>' --format ics > connection.i
 swift run kastan-cli connection-detail '<reference>' -c
 ```
 
-The detail output supports text, Markdown, HTML, and JSON. JSON returns the compact reference as `id`,
+Text, Markdown, and HTML show the linked journey's stops, times, duration, departure date, and service names
+when IDOS supplies them. The detail also indicates when IDOS lists no basic fares or traffic restrictions.
+JSON returns the compact reference as `id`,
 its `timetable`, and arrays for `fares`, `trafficRestrictions`, and `information`. Fare entries contain
 `section` and `tariffs`. Notes contain
 `text` and a `links` array with `label` and `url` fields. Empty arrays mean IDOS supplied no entries.

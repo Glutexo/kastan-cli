@@ -27,7 +27,9 @@
 "error.unknownOption" = "Unknown option: {0}.";
 "error.connectionDetailsUnavailable" = "Connection details are not available from {0}.";
 "error.invalidConnectionReference" = "Invalid connection link. Use the Detail link shown by {command} connections --detail.";
-"output.noConnectionDetails" = "No connection details published.";
+"output.noConnectionFares" = "IDOS does not list basic fares for this connection.";
+"output.noConnectionRestrictions" = "IDOS does not list traffic restrictions for this connection.";
+"output.noConnectionFaresOrRestrictions" = "IDOS does not list basic fares or traffic restrictions for this connection.";
 "output.connectionDetail" = "Connection detail";
 "output.connectionDetailReference" = "Detail link";
 "output.basicFares" = "Basic fares";
@@ -239,7 +241,7 @@
 "help.suggestSummary" = "Suggest places by name";
 "help.stationsSummary" = "Find stations and stops by name";
 "help.connectionsSummary" = "Find connections between places";
-"help.connectionDetailSummary" = "Show fares, disruptions, and notes for a connection by link";
+"help.connectionDetailSummary" = "Show the itinerary, fares, disruptions, and notes for a connection link";
 "help.departuresSummary" = "Show departures or arrivals at a stop";
 "help.stationTimetablesSummary" = "Show a line’s timetable at a stop";
 "help.serviceSummary" = "Show the route and details of a service";

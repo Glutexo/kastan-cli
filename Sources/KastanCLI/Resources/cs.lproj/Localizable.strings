@@ -27,7 +27,9 @@
 "error.unknownOption" = "Neznámá volba: {0}.";
 "error.connectionDetailsUnavailable" = "Zdroj {0} neposkytuje detail spojení.";
 "error.invalidConnectionReference" = "Neplatný odkaz na detail spojení. Použijte hodnotu za popiskem Detail z výpisu {command} connections --detail.";
-"output.noConnectionDetails" = "Pro toto spojení nejsou zveřejněny žádné podrobnosti.";
+"output.noConnectionFares" = "IDOS u tohoto spojení neuvádí základní jízdné.";
+"output.noConnectionRestrictions" = "IDOS u tohoto spojení neuvádí výluky.";
+"output.noConnectionFaresOrRestrictions" = "IDOS u tohoto spojení neuvádí základní jízdné ani výluky.";
 "output.connectionDetail" = "Detail spojení";
 "output.connectionDetailReference" = "Detail";
 "output.basicFares" = "Základní jízdné";
@@ -239,7 +241,7 @@
 "help.suggestSummary" = "Našeptá místa podle názvu";
 "help.stationsSummary" = "Vyhledá stanice a zastávky podle názvu";
 "help.connectionsSummary" = "Vyhledá spojení mezi místy";
-"help.connectionDetailSummary" = "Zobrazí jízdné, výluky a poznámky ke spojení podle odkazu";
+"help.connectionDetailSummary" = "Zobrazí trasu, jízdné, výluky a poznámky ke spojení podle odkazu";
 "help.departuresSummary" = "Zobrazí odjezdy nebo příjezdy ze zastávky";
 "help.stationTimetablesSummary" = "Zobrazí zastávkový jízdní řád linky";
 "help.serviceSummary" = "Zobrazí trasu a podrobnosti konkrétního spoje";

@@ -1225,12 +1225,51 @@ func connectionDetailAcceptsTheFullLinkAndRendersAllHumanReadableFormats(format:
     let runner = englishCommandRunner(client: MockIDOSClient(loadConnectionDetail: { _, _, _ in .init() }))
     let args = ["connection-detail", "vlaky:abc"]
     let text = await runner.output(for: args + ["--language", "cs"])
-    #expect(text.contains("Pro toto spojení nejsou zveřejněny žádné podrobnosti."))
+    #expect(text.contains("IDOS u tohoto spojení neuvádí základní jízdné ani výluky."))
     let json = await runner.output(for: args + ["-o", "json"])
     let detail = try jsonDictionary(json)
     for key in ["fares", "trafficRestrictions", "information"] {
         #expect((detail[key] as? [Any])?.isEmpty == true)
     }
+}
+
+@Test(arguments: ["text", "markdown", "html", "json"])
+func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(format: String) async throws {
+    let url = try #require(URL(string: "https://www.cd.cz"))
+    let itinerary = TransitConnection(
+        timetableIdentifier: "vlaky", id: "967177289", departureDate: .init(year: 2026, month: 12, day: 7),
+        departureTime: "19:02", departureStation: "Frýdek-Místek", arrivalTime: "19:54", arrivalStation: "Veřovice",
+        duration: "52 min", legs: [TransitConnectionLeg(
+            name: "S6 (Os 3136)", transportMode: .train, departureTime: "19:02", fromStation: "Frýdek-Místek",
+            arrivalTime: "19:54", toStation: "Veřovice"
+        )]
+    )
+    let runner = englishCommandRunner(client: MockIDOSClient(loadConnectionDetail: { _, _, _ in
+        TransitConnectionDetail(
+            information: [.init(
+                text: "České dráhy, a.s.; +420 221 111 122", links: [.init(label: "České dráhy, a.s.", url: url)]
+            )],
+            connection: itinerary
+        )
+    }))
+    let output = await runner.output(for: ["connection-detail", "vlaky:abc", "-o", format, "--language", "cs"])
+
+    if format == "json" {
+        let json = try jsonDictionary(output)
+        #expect(Set(json.keys) == ["id", "timetable", "fares", "trafficRestrictions", "information"])
+        return
+    }
+    let heading = try #require(output.range(of: "Frýdek-Místek →"))
+    let information = try #require(output.range(of: "České dráhy, a.s."))
+    #expect(heading.lowerBound < information.lowerBound)
+    #expect(output.contains("19:02"))
+    #expect(output.contains("19:54"))
+    #expect(output.contains("Veřovice (52 min)"))
+    #expect(output.contains("2026"))
+    #expect(output.contains("S6 (Os 3136)"))
+    #expect(output.contains("IDOS u tohoto spojení neuvádí základní jízdné ani výluky."))
+    #expect(output.contains(url.absoluteString))
+    #expect(output.components(separatedBy: "České dráhy, a.s.").count == 2)
 }
 
 @Test(arguments: [

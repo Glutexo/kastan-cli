@@ -1,13 +1,13 @@
 {
-  "originHash" : "dbd9ab5098245183f0bd505c52f20031ecf51cad5c22539420a317e56343e098",
+  "originHash" : "292646c85806c3b1a507b78a3f9acf6e47f9956b5ce1e761bf3d40f0625bf02c",
   "pins" : [
     {
       "identity" : "kastan",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Glutexo/kastan.git",
       "state" : {
-        "revision" : "0ba7c8ea092d5f93043a94cf82caeef5ebd425b7",
-        "version" : "0.10.7"
+        "revision" : "70cf08d3b127d95d0b8e200b89aee845347b13eb",
+        "version" : "0.10.8"
       }
     }
   ],

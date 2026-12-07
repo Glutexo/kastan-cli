@@ -2111,7 +2111,7 @@ private enum OutputFormat: String {
                 | \(localization.text(.line)) | \(localization.text(.from)) | \(localization.text(.departure)) | \(localization.text(.to)) | \(localization.text(.arrival)) |
                 | --- | --- | --- | --- | --- |
                 """
-                let heading = item.heading(emphasizeTime: Markdown.bold, escape: Markdown.escape)
+                let heading = connection.heading(emphasizeTime: Markdown.bold, escape: Markdown.escape)
                 let detail = item.detailReference.map {
                     detailReferenceLine($0, localization: localization) + "\n\n"
                 } ?? ""
@@ -2157,7 +2157,7 @@ private enum OutputFormat: String {
                     let badgePrefix = badges.isEmpty
                         ? ""
                         : "<span class=\"badges\">\(HTML.escape(badges.joined(separator: " · ")))</span> — "
-                    let summary = item.heading(emphasizeTime: HTML.strong, escape: HTML.escape)
+                    let summary = connection.heading(emphasizeTime: HTML.strong, escape: HTML.escape)
                     let heading = "<h2>\(index + 1). \(badgePrefix)\(summary)</h2>"
                     let detail = item.detailReference.map {
                         detailReferenceLine($0, localization: localization) + "\n"
@@ -2243,33 +2243,54 @@ private enum OutputFormat: String {
         let sections = detail.sections(localization: localization)
         let timetable = localization.timetableName(detail.timetable)
         let title = "\(localization.text(.connectionDetail)) (\(timetable))"
-        let empty = "ℹ️ \(localization.text(.noConnectionDetails))"
+        let availability = detail.availabilityNote(localization: localization)
 
         switch self {
         case .text:
+            let summary = detail.summaryLines(
+                localization: localization, emphasizeTime: Terminal.bold, escape: { $0 },
+                lineName: { leg in
+                    localization.usesColor ? leg.displayName : Terminal.lineName(leg.name, mode: leg.transportMode)
+                }
+            ).joined(separator: "\n")
             let content = sections.map { section in
                 let rows = section.rows.map { row in
-                    let links = row.links.map { "    \($0.label): \($0.url.absoluteString)" }
+                    let links = row.links.map { link in
+                        let label = row.leadingLink == link ? "" : "\(link.label): "
+                        return "    \(label)\(link.url.absoluteString)"
+                    }
                     return (["  • \(row.text)"] + links).joined(separator: "\n")
                 }
                 return ([section.heading] + rows).joined(separator: "\n")
             }.joined(separator: "\n\n")
-            return "🔎 \(title)\n\n\(content.isEmpty ? empty : content)"
+            return ["🔎 \(title)", summary, availability ?? "", content]
+                .filter { !$0.isEmpty }.joined(separator: "\n\n")
         case .markdown:
+            let summary = detail.summaryLines(
+                localization: localization, emphasizeTime: Markdown.bold, escape: Markdown.escape,
+                lineName: { Markdown.lineName($0, usesColor: localization.usesColor) }
+            ).joined(separator: "  \n")
             let content = sections.map { section in
                 let rows = section.rows.map { "- \(HTML.detailNote($0, escapingText: Markdown.detailText))" }
                 return "### \(section.heading)\n\n" + rows.joined(separator: "\n")
             }.joined(separator: "\n\n")
-            return "## 🔎 \(Markdown.escape(title))\n\n\(content.isEmpty ? Markdown.escape(empty) : content)"
+            return ["## 🔎 \(Markdown.escape(title))", summary, availability.map(Markdown.escape) ?? "", content]
+                .filter { !$0.isEmpty }.joined(separator: "\n\n")
         case .html:
+            let summary = detail.summaryLines(
+                localization: localization, emphasizeTime: HTML.strong, escape: HTML.escape,
+                lineName: { HTML.lineName($0, usesColor: localization.usesColor) }
+            ).map { "<p>\($0)</p>" }
             let content = sections.map { section in
                 let rows = section.rows.map { "<li>\(HTML.detailNote($0))</li>" }.joined(separator: "\n")
                 return "<h2>\(HTML.escape(section.heading))</h2>\n<ul>\n\(rows)\n</ul>"
-            }.joined(separator: "\n")
+            }
+            let availabilityParagraphs = availability.map { ["<p>\(HTML.escape($0))</p>"] } ?? []
             return HTML.document(
                 title: title,
                 localization: localization,
-                body: "<h1>🔎 \(HTML.escape(title))</h1>\n\(content.isEmpty ? "<p>\(HTML.escape(empty))</p>" : content)"
+                body: (["<h1>🔎 \(HTML.escape(title))</h1>"] + summary + availabilityParagraphs + content)
+                    .joined(separator: "\n")
             )
         case .json:
             return try JSON.write(detail)
@@ -3144,24 +3165,9 @@ private struct ConnectionOutput: Encodable {
         return labels.isEmpty ? "" : "\(labels.joined(separator: " · ")) — "
     }
 
-    func heading(emphasizeTime: (String) -> String, escape: (String) -> String) -> String {
-        var departure = emphasizeTime(connection.departureTime)
-        var arrival = emphasizeTime(connection.arrivalTime)
-
-        // Match the desktop app: keep the route if the leg rows don't already show both endpoints.
-        if connection.legs.first?.fromStation != connection.departureStation ||
-            connection.legs.last?.toStation != connection.arrivalStation {
-            departure += " \(escape(connection.departureStation))"
-            arrival += " \(escape(connection.arrivalStation))"
-        }
-
-        let duration = connection.duration.isEmpty ? "" : " (\(escape(connection.duration)))"
-        return "🕒 \(departure) → \(arrival)\(duration)"
-    }
-
     func summaryLine(number: Int, includeDetails: Bool, localization: Localization) -> String {
         let prefix = labelPrefix(includeDetails: includeDetails, localization: localization)
-        var result = "\(number). \(prefix)\(heading(emphasizeTime: Terminal.bold, escape: { $0 }))"
+        var result = "\(number). \(prefix)\(connection.heading(emphasizeTime: Terminal.bold, escape: { $0 }))"
         if let detailReference {
             result += "\n   " + OutputFormat.text.detailReferenceLine(detailReference, localization: localization)
         }
@@ -3266,6 +3272,7 @@ private struct ConnectionDetailOutput: Encodable {
 
     let id: String
     let timetable: TransitTimetable
+    let connection: TransitConnection?
     let information: [TransitConnectionInformation]
     let trafficRestrictions: [TransitConnectionInformation]
     let fares: [Fare]
@@ -3273,9 +3280,51 @@ private struct ConnectionDetailOutput: Encodable {
     init(id: String, timetable: TransitTimetable, detail: TransitConnectionDetail) {
         self.id = id
         self.timetable = timetable
+        connection = detail.connection
         information = detail.information
         trafficRestrictions = detail.trafficRestrictions
         fares = detail.fares.map { Fare(section: $0.section, tariffs: $0.tariffs) }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, timetable, information, trafficRestrictions, fares
+    }
+
+    func summaryLines(
+        localization: Localization,
+        emphasizeTime: (String) -> String,
+        escape: (String) -> String,
+        lineName: (TransitConnectionLeg) -> String
+    ) -> [String] {
+        guard let connection else { return [] }
+        let route = connection.heading(emphasizeTime: emphasizeTime, escape: escape, showEndpoints: true)
+        let date = connection.departureDate.flatMap { date -> String? in
+            guard let timeZone = TimeZone(secondsFromGMT: 0) else { return nil }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timeZone
+            guard let day = date.date(in: calendar) else { return nil }
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: localization.language.rawValue)
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.dateStyle = .medium
+            return "📅 \(escape(formatter.string(from: day)))"
+        }
+        let legs = connection.legs.filter { !$0.name.isEmpty }.map(lineName).joined(separator: " → ")
+        return [route, date, legs.isEmpty ? nil : legs].compactMap(\.self)
+    }
+
+    func availabilityNote(localization: Localization) -> String? {
+        switch (fares.isEmpty, trafficRestrictions.isEmpty) {
+        case (true, true):
+            return "ℹ️ \(localization.text(.noConnectionFaresOrRestrictions))"
+        case (true, false):
+            return "ℹ️ \(localization.text(.noConnectionFares))"
+        case (false, true):
+            return "ℹ️ \(localization.text(.noConnectionRestrictions))"
+        case (false, false):
+            return nil
+        }
     }
 
     func sections(localization: Localization) -> [(heading: String, rows: [TransitConnectionInformation])] {
@@ -3286,13 +3335,35 @@ private struct ConnectionDetailOutput: Encodable {
         }
         return [
             ("⚠️ \(localization.text(.trafficRestrictions))", trafficRestrictions),
-            ("ℹ️ \(localization.text(.information))", information),
             ("🎫 \(localization.text(.basicFares))", fareRows),
+            ("ℹ️ \(localization.text(.information))", information),
         ].filter { !$0.1.isEmpty }
     }
 }
 
+private extension TransitConnectionInformation {
+    var leadingLink: Link? {
+        guard links.count == 1, let link = links.first, !link.label.isEmpty, text.hasPrefix(link.label) else {
+            return nil
+        }
+        return link
+    }
+}
+
 private extension TransitConnection {
+    func heading(
+        emphasizeTime: (String) -> String, escape: (String) -> String, showEndpoints: Bool = false
+    ) -> String {
+        var departure = emphasizeTime(departureTime)
+        var arrival = emphasizeTime(arrivalTime)
+        if showEndpoints || legs.first?.fromStation != departureStation || legs.last?.toStation != arrivalStation {
+            departure += " \(escape(departureStation))"
+            arrival += " \(escape(arrivalStation))"
+        }
+        let travelTime = duration.isEmpty ? "" : " (\(escape(duration)))"
+        return "🕒 \(departure) → \(arrival)\(travelTime)"
+    }
+
     /// Converts the IDOS overall-time label into a value that can be compared within one result list.
     var durationInMinutes: Int? {
         guard let expression = try? NSRegularExpression(pattern: #"(\d+)\s*([[:alpha:]]+)"#) else {
@@ -3759,6 +3830,9 @@ private enum HTML {
                   ["https", "http", "mailto", "tel"].contains(scheme)
             else { return nil }
             return "<a href=\"\(escape(link.url.absoluteString))\">\(escapingText(link.label))</a>"
+        }
+        if let link = note.leadingLink, let anchor = links.first {
+            return anchor + escapingText(String(note.text.dropFirst(link.label.count)))
         }
         return ([escapingText(note.text)] + links).joined(separator: " · ")
     }
