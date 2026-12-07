@@ -2255,11 +2255,11 @@ private enum OutputFormat: String {
             ).joined(separator: "\n")
             let content = sections.map { section in
                 let rows = section.rows.map { row in
-                    let links = row.links.map { link in
-                        let label = row.leadingLink == link ? "" : "\(link.label): "
+                    let links = row.note.links.map { link in
+                        let label = row.note.leadingLink == link ? "" : "\(link.label): "
                         return "    \(label)\(link.url.absoluteString)"
                     }
-                    return (["  • \(row.text)"] + links).joined(separator: "\n")
+                    return (["  \(row.symbol) \(row.note.text)"] + links).joined(separator: "\n")
                 }
                 return ([section.heading] + rows).joined(separator: "\n")
             }.joined(separator: "\n\n")
@@ -2271,8 +2271,10 @@ private enum OutputFormat: String {
                 lineName: { Markdown.lineName($0, usesColor: localization.usesColor) }
             ).joined(separator: "  \n")
             let content = sections.map { section in
-                let rows = section.rows.map { "- \(HTML.detailNote($0, escapingText: Markdown.detailText))" }
-                return "### \(section.heading)\n\n" + rows.joined(separator: "\n")
+                let rows = section.rows.map { row in
+                    "\(row.symbol) \(HTML.detailNote(row.note, escapingText: Markdown.detailText))"
+                }
+                return "### \(section.heading)\n\n" + rows.joined(separator: "  \n")
             }.joined(separator: "\n\n")
             return ["## 🔎 \(Markdown.escape(title))", summary, availability.map(Markdown.escape) ?? "", content]
                 .filter { !$0.isEmpty }.joined(separator: "\n\n")
@@ -2282,8 +2284,8 @@ private enum OutputFormat: String {
                 lineName: { HTML.lineName($0, usesColor: localization.usesColor) }
             ).map { "<p>\($0)</p>" }
             let content = sections.map { section in
-                let rows = section.rows.map { "<li>\(HTML.detailNote($0))</li>" }.joined(separator: "\n")
-                return "<h2>\(HTML.escape(section.heading))</h2>\n<ul>\n\(rows)\n</ul>"
+                let rows = section.rows.map { "<p>\($0.symbol) \(HTML.detailNote($0.note))</p>" }.joined(separator: "\n")
+                return "<h2>\(HTML.escape(section.heading))</h2>\n\(rows)"
             }
             let availabilityParagraphs = availability.map { ["<p>\(HTML.escape($0))</p>"] } ?? []
             return HTML.document(
@@ -3270,6 +3272,11 @@ private struct ConnectionDetailOutput: Encodable {
         let tariffs: [String]
     }
 
+    struct Row {
+        let note: TransitConnectionInformation
+        let symbol: String
+    }
+
     let id: String
     let timetable: TransitTimetable
     let connection: TransitConnection?
@@ -3327,16 +3334,22 @@ private struct ConnectionDetailOutput: Encodable {
         }
     }
 
-    func sections(localization: Localization) -> [(heading: String, rows: [TransitConnectionInformation])] {
+    func sections(localization: Localization) -> [(heading: String, rows: [Row])] {
         let fareRows = fares.map { fare in
             let description = [fare.section, fare.tariffs.joined(separator: " · ")]
                 .filter { !$0.isEmpty }.joined(separator: ": ")
-            return TransitConnectionInformation(text: description)
+            return Row(note: TransitConnectionInformation(text: description), symbol: TransitServiceInformation.Category.fareConditions.symbol)
+        }
+        let restrictionRows = trafficRestrictions.map { note in
+            Row(note: note, symbol: TransitServiceInformation(text: note.text, fallbackCategory: .trafficRestriction).symbol)
+        }
+        let informationRows = information.map { note in
+            Row(note: note, symbol: TransitServiceInformation(text: note.text).symbol)
         }
         return [
-            ("⚠️ \(localization.text(.trafficRestrictions))", trafficRestrictions),
+            ("⚠️ \(localization.text(.trafficRestrictions))", restrictionRows),
             ("🎫 \(localization.text(.basicFares))", fareRows),
-            ("ℹ️ \(localization.text(.information))", information),
+            ("ℹ️ \(localization.text(.information))", informationRows),
         ].filter { !$0.1.isEmpty }
     }
 }

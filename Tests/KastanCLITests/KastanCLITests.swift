@@ -1194,7 +1194,10 @@ func connectionDetailAcceptsTheFullLinkAndRendersAllHumanReadableFormats(format:
         #expect(timetable.slug == "frydekmistek")
         #expect(connection.shareURL == "https://idos.cz/frydekmistek/spojeni/prehled/?p=abc")
         return TransitConnectionDetail(
-            information: [TransitConnectionInformation(text: "Board at the front")],
+            information: [
+                TransitConnectionInformation(text: "Board at the front"),
+                TransitConnectionInformation(text: "Wi-Fi available"),
+            ],
             trafficRestrictions: [TransitConnectionInformation(
                 text: "Replacement service <bus>",
                 links: [.init(label: "Notice", url: url), .init(label: "Unsafe", url: unsafeURL)]
@@ -1202,23 +1205,32 @@ func connectionDetailAcceptsTheFullLinkAndRendersAllHumanReadableFormats(format:
             fares: [TransitConnectionFare(section: "Praha → Brno", tariffs: ["250 Kč", "120 Kč"])]
         )
     }))
-    let output = await runner.output(for: [
+    let arguments = [
         "connection-detail", "https://idos.cz/en/frydekmistek/spojeni/prehled/?p=abc", "-o", format,
-    ])
+    ]
+    let output = await runner.output(for: arguments)
 
     #expect(output.contains("Connection detail (Urban Public Transport Frýdek-Místek)"))
     #expect(output.contains("Traffic restrictions"))
     #expect(output.contains("Basic fares"))
-    #expect(output.contains("Praha → Brno: 250 Kč · 120 Kč"))
-    #expect(output.contains("Board at the front"))
+    #expect(output.contains("🎫 Praha → Brno: 250 Kč · 120 Kč"))
+    #expect(output.contains("ℹ️ Board at the front"))
+    #expect(output.contains("🛜 Wi-Fi available"))
     if format == "text" {
-        #expect(output.contains("Replacement service <bus>"))
+        #expect(output.contains("🚧 Replacement service <bus>"))
         #expect(output.contains("Notice: \(url.absoluteString)"))
     } else {
-        #expect(output.contains("Replacement service &lt;bus&gt;"))
+        #expect(output.contains("🚧 Replacement service &lt;bus&gt;"))
         #expect(output.contains("<a href=\"https://example.test/traffic?from=Praha&amp;to=Brno\">Notice</a>"))
         #expect(!output.contains("javascript:"))
     }
+    #expect(!output.contains("•"))
+    #expect(!output.contains("\n- "))
+    #expect(!output.contains("<li>"))
+
+    let plain = await runner.output(for: arguments + ["--no-emoji"])
+    #expect(plain.contains("Wi-Fi available"))
+    #expect(!plain.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F })
 }
 
 @Test func connectionDetailRendersEmptyPublishedDetails() async throws {
@@ -1247,7 +1259,8 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
     let runner = englishCommandRunner(client: MockIDOSClient(loadConnectionDetail: { _, _, _ in
         TransitConnectionDetail(
             information: [.init(
-                text: "České dráhy, a.s.; +420 221 111 122", links: [.init(label: "České dráhy, a.s.", url: url)]
+                text: "České dráhy, a.s.; nábřeží L. Svobody 1222/12, 110 15 Praha 1; +420 221 111 122",
+                links: [.init(label: "České dráhy, a.s.", url: url)]
             )],
             connection: itinerary
         )
@@ -1269,6 +1282,7 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
     #expect(output.contains("S6 (Os 3136)"))
     #expect(output.contains("IDOS u tohoto spojení neuvádí základní jízdné ani výluky."))
     #expect(output.contains(url.absoluteString))
+    #expect(output.contains("🏢 "))
     #expect(output.components(separatedBy: "České dráhy, a.s.").count == 2)
 }
 
