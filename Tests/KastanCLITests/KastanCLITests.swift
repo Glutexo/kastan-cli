@@ -1290,8 +1290,8 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
     let note = "IDOS u tohoto spojení neuvádí základní jízdné ani výluky."
     #expect(!output.contains(note))
     #expect(verbose.contains(note))
-    #expect(!output.contains("Mezilehlé zastávky nejsou dostupné."))
-    #expect(verbose.contains("Mezilehlé zastávky nejsou dostupné."))
+    #expect(!output.contains("Celá trasa spoje není dostupná."))
+    #expect(verbose.contains("Celá trasa spoje není dostupná."))
     #expect(verbose.contains("České dráhy, a.s."))
     #expect(output.contains(url.absoluteString))
     #expect(output.contains("🏢 "))
@@ -1304,7 +1304,7 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
 }
 
 @Test(arguments: ["text", "markdown", "html", "json"])
-func connectionDetailShowsOnlyStopsOnTheBoardedPartOfTheService(format: String) async {
+func connectionDetailShowsTheBoardedSegmentOrTheFullServiceRoute(format: String) async {
     let serviceID = "vlaky:0-69725-07.12.2026 19:02:00"
     let itinerary = TransitConnection(
         timetableIdentifier: "vlaky", id: "967177289", departureTime: "19:02", departureStation: "Frýdek-Místek",
@@ -1332,9 +1332,12 @@ func connectionDetailShowsOnlyStopsOnTheBoardedPartOfTheService(format: String) 
             ])
         }
     ))
-    let output = await runner.output(for: ["connection-detail", "vlaky:abc", "-o", format, "--language", "cs"])
+    let arguments = ["connection-detail", "vlaky:abc", "-o", format, "--language", "cs"]
+    let output = await runner.output(for: arguments)
+    let verbose = await runner.output(for: arguments + ["--verbose"])
     if format == "json" {
         #expect(!output.contains("Baška"))
+        #expect(output == verbose)
         return
     }
     #expect(output.contains("19:06"))
@@ -1345,6 +1348,14 @@ func connectionDetailShowsOnlyStopsOnTheBoardedPartOfTheService(format: String) 
     #expect(!output.contains("Earlier branch"))
     #expect(!output.contains("19:59"))
     #expect(!output.contains("Mořkov"))
+    #expect(verbose.contains("Earlier branch"))
+    #expect(verbose.contains("Baška"))
+    #expect(verbose.contains("Mořkov hl.trať"))
+    let lines = verbose.split(separator: "\n")
+    #expect(lines.filter { $0.contains("Frýdek-Místek · Nástup") }.count == 1)
+    #expect(lines.contains { $0.contains("19:02") && $0.contains("Frýdek-Místek · Nástup") })
+    #expect(lines.filter { $0.contains("Veřovice · Výstup") }.count == 1)
+    #expect(lines.contains { $0.contains("19:54") && $0.contains("19:59") && $0.contains("Veřovice · Výstup") })
 }
 
 @Test func connectionDetailKeepsOtherLegsWhenOneServiceRouteFails() async {
@@ -1374,7 +1385,7 @@ func connectionDetailShowsOnlyStopsOnTheBoardedPartOfTheService(format: String) 
     #expect(output.contains("R 2\n"))
     #expect(output.contains("13:10"))
     #expect(output.contains("Svitavy"))
-    #expect(output.components(separatedBy: "Intermediate stops are unavailable.").count == 2)
+    #expect(output.components(separatedBy: "The full service route is unavailable.").count == 2)
 }
 
 @Test(arguments: [
@@ -1407,7 +1418,7 @@ func connectionDetailRejectsInvalidReferencesBeforeFetching(input: String) async
     #expect(help.contains("Open the linked connection"))
     #expect(help.contains("-v, --verbose"))
     let unwrappedHelp = help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    #expect(unwrappedHelp.contains("Show when intermediate stops, basic fares, or traffic restrictions are unavailable"))
+    #expect(unwrappedHelp.contains("Show each full service route, mark boarding and alighting"))
     #expect(!help.contains("Show tariff zones"))
     #expect(help.contains("kastan connections Praha Brno -T vlaky -l 1 --detail"))
     #expect(!help.contains("--timetable"))

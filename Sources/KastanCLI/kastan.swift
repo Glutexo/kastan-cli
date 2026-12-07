@@ -3318,10 +3318,12 @@ private struct ConnectionDetailOutput: Encodable {
 
     struct Leg {
         let service: TransitConnectionLeg
-        let intermediateStops: ArraySlice<TransitServiceStop>?
+        private let route: [TransitServiceStop]
+        private let boardedRange: ClosedRange<Int>?
 
         init(service: TransitConnectionLeg, route: [TransitServiceStop]) {
             self.service = service
+            self.route = route
             let boarding = Self.matches(service.fromStation, time: service.departureTime, in: route) {
                 $0.departureTime ?? $0.arrivalTime
             }
@@ -3329,13 +3331,28 @@ private struct ConnectionDetailOutput: Encodable {
                 $0.arrivalTime ?? $0.departureTime
             }
             let bounds = boarding.flatMap { start in alighting.filter { $0 > start }.map { start...$0 } }
-            intermediateStops = bounds.count == 1 ? bounds.first.map { route[($0.lowerBound + 1)..<$0.upperBound] } : nil
+            boardedRange = bounds.count == 1 ? bounds.first : nil
         }
 
-        var stops: [TransitServiceStop] {
-            [.init(name: service.fromStation, departureTime: service.departureTime)]
-                + (intermediateStops.map(Array.init) ?? [])
+        func stops(verbose: Bool) -> [(stop: TransitServiceStop, role: LocalizationKey?)] {
+            if verbose, !route.isEmpty {
+                return route.enumerated().map { index, stop in
+                    if index == boardedRange?.lowerBound { return (stop, .boarding) }
+                    if index == boardedRange?.upperBound { return (stop, .alighting) }
+                    return (stop, nil)
+                }
+            }
+            let intermediate = boardedRange.map { Array(route[($0.lowerBound + 1)..<$0.upperBound]) } ?? []
+            let segment = [TransitServiceStop(name: service.fromStation, departureTime: service.departureTime)]
+                + intermediate
                 + [.init(name: service.toStation, arrivalTime: service.arrivalTime)]
+            return segment.map { ($0, nil) }
+        }
+
+        var routeNote: LocalizationKey? {
+            guard service.transportMode != .walk else { return nil }
+            if route.isEmpty { return .connectionRouteUnavailable }
+            return boardedRange == nil ? .connectionRouteUnmatched : nil
         }
 
         /// Match the exact times when published, using the ordered station names when the time is absent.
@@ -3401,15 +3418,16 @@ private struct ConnectionDetailOutput: Encodable {
             return "📅 \(escape(formatter.string(from: day)))"
         }
         let legs = legs.map { leg in
-            let stops = leg.stops.map { stop in
+            let stops = leg.stops(verbose: verbose).map { row in
+                let stop = row.stop
                 let times = [stop.arrivalTime == stop.departureTime ? nil : stop.arrivalTime, stop.departureTime]
                     .compactMap(\.self).filter { !$0.isEmpty }.map(emphasizeTime).joined(separator: " → ")
-                return stopIndent + ["📍", times, escape(stop.name)].filter { !$0.isEmpty }.joined(separator: " ")
+                let label = row.role.map { " · " + escape(localization.text($0)) } ?? ""
+                return stopIndent + ["📍", times, escape(stop.name)].filter { !$0.isEmpty }.joined(separator: " ") + label
             }
-            let unavailable = verbose && leg.intermediateStops == nil && leg.service.transportMode != .walk
-                ? [stopIndent + "ℹ️ " + escape(localization.text(.connectionStopsUnavailable))] : []
+            let note = verbose ? leg.routeNote.map { [stopIndent + "ℹ️ " + escape(localization.text($0))] } ?? [] : []
             let service = lineName(leg.service)
-            return (service.isEmpty ? [] : [service]) + stops + unavailable
+            return (service.isEmpty ? [] : [service]) + stops + note
         }
         return [[route, date].compactMap(\.self)] + legs
     }

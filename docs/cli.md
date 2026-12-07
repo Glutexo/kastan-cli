@@ -307,8 +307,9 @@ swift run kastan-cli connection-detail '<reference>' -c
 ```
 
 Text, Markdown, and HTML list each leg's boarding, intermediate, and alighting stops with their scheduled
-times when IDOS supplies them. Use `--verbose` (`-v`) to see when intermediate stops, basic fares, or traffic
-restrictions are unavailable.
+times when IDOS supplies them. Use `--verbose` (`-v`) to show each service's full route and mark where you
+board and alight. Verbose output also reports when the full route, basic fares, or traffic restrictions are
+unavailable.
 Each fare and note is marked with an emoji for its category. General notes follow any published fares and
 traffic restrictions directly. Use `--no-emoji` to hide the markers.
 JSON returns the compact reference as `id`,

@@ -30,7 +30,10 @@
 "output.noConnectionFares" = "IDOS u tohoto spojení neuvádí základní jízdné.";
 "output.noConnectionRestrictions" = "IDOS u tohoto spojení neuvádí výluky.";
 "output.noConnectionFaresOrRestrictions" = "IDOS u tohoto spojení neuvádí základní jízdné ani výluky.";
-"output.connectionStopsUnavailable" = "Mezilehlé zastávky nejsou dostupné.";
+"output.connectionRouteUnavailable" = "Celá trasa spoje není dostupná.";
+"output.connectionRouteUnmatched" = "Nástup a výstup se nepodařilo přiřadit k zastávkám spoje.";
+"output.boarding" = "Nástup";
+"output.alighting" = "Výstup";
 "output.connectionDetail" = "Detail spojení";
 "output.connectionDetailReference" = "Detail";
 "output.basicFares" = "Základní jízdné";
@@ -257,7 +260,7 @@
 "help.stationTimetableOptions" = "🚏 Zastávkové jízdní řády\n-L, --line\tLinka MHD pro zastávkové jízdní řády\n-u, --municipality\tObec či město integrovaného systému pro zastávkové jízdní řády\n-w, --whole-week\tZobrazí zastávkový jízdní řád na celý týden";
 "help.outputOptions" = "📋 Výstup\n-o, --format\tFormát výsledků\n--no-color\tVypne barvy ve výstupu\n--no-emoji\tVynechá emoji ve výstupu\n-l, --limit\tNejvyšší počet vypsaných výsledků (kladné celé číslo)\n-v, --verbose\t{0}\n--detail\tZobrazí zkrácený odkaz na detail spojení\n-c, --add-to-calendar\tOtevře spojení z odkazu jako import iCalendar";
 "help.verbose" = "Zobrazí tarifní zóny, nástupiště, dopravce a zpoždění";
-"help.connectionDetailVerbose" = "Upozorní na chybějící údaje o jízdném, výlukách nebo mezilehlých zastávkách";
+"help.connectionDetailVerbose" = "Zobrazí celou trasu každého spoje s označením nástupu a výstupu a upozorní na chybějící údaje";
 "help.connectionVerboseLabels" = "Označí také přímá a nejrychlejší spojení.";
 "help.departureVerboseID" = "Zobrazí také ID spoje.";
 "help.connectionDetailHint" = "Zkopírujte celou hodnotu za popiskem „{0}:“ včetně předpony jízdního řádu.";
