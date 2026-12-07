@@ -1356,9 +1356,17 @@ func connectionDetailShowsTheBoardedSegmentOrTheFullServiceRoute(format: String)
     #expect(verbose.contains("Mořkov hl.trať"))
     let lines = verbose.split(separator: "\n")
     #expect(lines.filter { $0.contains("Frýdek-Místek · Nástup") }.count == 1)
-    #expect(lines.contains { $0.contains("19:02") && $0.contains("Frýdek-Místek · Nástup") })
+    #expect(lines.contains { $0.contains("╭─") && $0.contains("19:02") && $0.contains("Frýdek-Místek · Nástup") })
     #expect(lines.filter { $0.contains("Veřovice · Výstup") }.count == 1)
-    #expect(lines.contains { $0.contains("19:54") && $0.contains("19:59") && $0.contains("Veřovice · Výstup") })
+    #expect(lines.contains { $0.contains("╰─") && $0.contains("19:54") && $0.contains("19:59") && $0.contains("Veřovice · Výstup") })
+    #expect(lines.filter { $0.contains("│") }.count == 2)
+    #expect(lines.contains { $0.contains("│") && $0.contains("Baška") })
+    #expect(!output.contains("╭─"))
+
+    let plainVerbose = await runner.output(for: arguments + ["--verbose", "--no-color", "--no-emoji"])
+    for marker in ["╭─", "│", "╰─"] {
+        #expect(plainVerbose.contains(marker))
+    }
 }
 
 @Test func connectionDetailKeepsOtherLegsWhenOneServiceRouteFails() async {

@@ -3334,19 +3334,24 @@ private struct ConnectionDetailOutput: Encodable {
             boardedRange = bounds.count == 1 ? bounds.first : nil
         }
 
-        func stops(verbose: Bool) -> [(stop: TransitServiceStop, role: LocalizationKey?)] {
+        func stops(verbose: Bool) -> [(stop: TransitServiceStop, marker: String, role: LocalizationKey?)] {
             if verbose, !route.isEmpty {
+                guard let boardedRange else { return route.map { ($0, "📍", nil) } }
+                // Nonbreaking spaces keep the route markers aligned in rendered Markdown and HTML.
                 return route.enumerated().map { index, stop in
-                    if index == boardedRange?.lowerBound { return (stop, .boarding) }
-                    if index == boardedRange?.upperBound { return (stop, .alighting) }
-                    return (stop, nil)
+                    switch index {
+                    case boardedRange.lowerBound: return (stop, "╭─", .boarding)
+                    case boardedRange.upperBound: return (stop, "╰─", .alighting)
+                    case boardedRange: return (stop, "│\u{00A0}", nil)
+                    default: return (stop, "\u{00A0}\u{00A0}", nil)
+                    }
                 }
             }
             let intermediate = boardedRange.map { Array(route[($0.lowerBound + 1)..<$0.upperBound]) } ?? []
             let segment = [TransitServiceStop(name: service.fromStation, departureTime: service.departureTime)]
                 + intermediate
                 + [.init(name: service.toStation, arrivalTime: service.arrivalTime)]
-            return segment.map { ($0, nil) }
+            return segment.map { ($0, "📍", nil) }
         }
 
         var routeNote: LocalizationKey? {
@@ -3423,7 +3428,7 @@ private struct ConnectionDetailOutput: Encodable {
                 let times = [stop.arrivalTime == stop.departureTime ? nil : stop.arrivalTime, stop.departureTime]
                     .compactMap(\.self).filter { !$0.isEmpty }.map(emphasizeTime).joined(separator: " → ")
                 let label = row.role.map { " · " + escape(localization.text($0)) } ?? ""
-                return stopIndent + ["📍", times, escape(stop.name)].filter { !$0.isEmpty }.joined(separator: " ") + label
+                return stopIndent + [row.marker, times, escape(stop.name)].filter { !$0.isEmpty }.joined(separator: " ") + label
             }
             let note = verbose ? leg.routeNote.map { [stopIndent + "ℹ️ " + escape(localization.text($0))] } ?? [] : []
             let service = lineName(leg.service)
