@@ -846,12 +846,12 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     #expect(output.contains("🔗 \u{001B}[90mDetail: vlaky:abc\u{001B}[0m"))
     #expect(!output.contains("396829589"))
     #expect(!output.contains("vlaky:0-74552-18.06.2026 12:04:00"))
-    #expect(output.contains("tarifní zóna P · nástupiště 4"))
+    #expect(output.contains("         tarifní zóna P\n         nástupiště 4"))
     #expect(output.contains("Aktuálně bez zpoždění"))
     #expect(!output.contains("Currently no delay"))
 }
 
-@Test func connectionTextExpandsCombinedRailwayPlatformAndTrack() async {
+@Test func verboseConnectionTextGroupsMetadataUnderTheCorrespondingStops() async {
     let connection = IDOSConnection(
         id: "connection-platform-track",
         departureTime: "18:01",
@@ -865,23 +865,38 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
                 transportMode: .train,
                 departureTime: "18:01",
                 fromStation: "Frýdek-Místek",
+                fromTariffZone: "49,50,55",
                 fromPlatform: "2/3",
                 arrivalTime: "18:29",
-                toStation: "Ostrava-Stodolní"
+                toStation: "Ostrava-Stodolní",
+                toTariffZone: "45",
+                toPlatform: "1/2",
+                carrier: "České dráhy, a.s.",
+                delay: "Departure tends to be on time"
             ),
         ]
     )
-    let output = await englishCommandRunner(
-        client: MockIDOSClient(connectionResults: [connection])
-    ).output(
-        for: [
-            "connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky",
-            "--verbose", "--limit", "1", "--language", "cs",
-        ]
-    )
+    let runner = englishCommandRunner(client: MockIDOSClient(connectionResults: [connection]))
+    let arguments = [
+        "connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky",
+        "--limit", "1", "--language", "cs", "--no-color",
+    ]
+    let output = await runner.output(for: arguments + ["--verbose"])
+    let plain = await runner.output(for: arguments)
 
-    #expect(output.contains("Frýdek-Místek · nástupiště 2 kolej 3"))
-    #expect(!output.contains("nástupiště 2/3"))
+    #expect(output.contains("""
+       🚆 S6
+          \u{001B}[1m18:01\u{001B}[0m Frýdek-Místek
+             tarifní zóna 49,50,55
+             nástupiště 2 kolej 3
+          \u{001B}[1m18:29\u{001B}[0m Ostrava-Stodolní
+             tarifní zóna 45
+             nástupiště 1 kolej 2
+          🏢 České dráhy, a.s.
+          ⏱️ Odjezd bývá včas
+    """))
+    #expect(plain.contains("   🚆 S6 Frýdek-Místek \u{001B}[1m18:01\u{001B}[0m → \u{001B}[1m18:29\u{001B}[0m Ostrava-Stodolní"))
+    #expect(!plain.contains("tarifní zóna"))
 }
 
 @Test func knownIDOSDelayStatesFollowTheSelectedOutputLanguage() {
@@ -1217,7 +1232,7 @@ func outputAppearanceOptionsRejectAttachedValues(flag: String) async {
     #expect(output.contains("R9"))
     #expect(!output.contains("🆔"))
     #expect(!output.contains("vlaky:0-74552-18.06.2026 12:04:00"))
-    #expect(!output.contains("tariff zone P · platform 4"))
+    #expect(!output.contains("tariff zone P"))
     #expect(!output.contains("Currently no delay"))
 }
 
@@ -1738,7 +1753,7 @@ func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String
         for: ["connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky", "--limit", "1", "--verbose"]
     )
 
-    #expect(output.contains("tariff zone P · platform 4"))
+    #expect(output.contains("         tariff zone P\n         platform 4"))
     #expect(!output.contains("Detail link:"))
     #expect(output.contains("      🏢 České dráhy, a.s."))
     #expect(output.contains("      ⏱️ Currently no delay"))
@@ -1802,7 +1817,7 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
     )
 
     #expect(output.contains("🧭 Connections Praha → Brno via Pardubice (Trains)"))
-    #expect(output.contains("tariff zone P · platform 4"))
+    #expect(output.contains("         tariff zone P\n         platform 4"))
 }
 
 @Test func connectionCommandAcceptsCombinedShortFlags() async {
@@ -1813,7 +1828,7 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
     )
 
     #expect(output.contains("🧭 Connections Praha → Brno (Trains)"))
-    #expect(output.contains("tariff zone P · platform 4"))
+    #expect(output.contains("         tariff zone P\n         platform 4"))
 }
 
 @Test func rootCommandAcceptsCombinedShortFlagsBeforeRoute() async {
@@ -1824,7 +1839,7 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
     )
 
     #expect(output.contains("🧭 Connections Praha → Brno (Trains)"))
-    #expect(output.contains("tariff zone P · platform 4"))
+    #expect(output.contains("         tariff zone P\n         platform 4"))
 }
 
 @Test func rootCommandAcceptsCombinedShortFlagsWithValueOptionAtEnd() async {
@@ -1835,7 +1850,7 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
     )
 
     #expect(output.contains("🧭 Connections Praha → Brno (Trains)"))
-    #expect(output.contains("tariff zone P · platform 4"))
+    #expect(output.contains("         tariff zone P\n         platform 4"))
 }
 
 @Test func connectionCommandAcceptsHyphenRouteExpression() async {

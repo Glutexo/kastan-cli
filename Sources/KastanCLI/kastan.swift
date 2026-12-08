@@ -3413,71 +3413,63 @@ private struct ConnectionOutput: Encodable {
 
     func summaryLine(number: Int, includeDetails: Bool, localization: Localization) -> String {
         let prefix = labelPrefix(includeDetails: includeDetails, localization: localization)
-        var result = "\(number). \(prefix)\(connection.heading(emphasizeTime: Terminal.bold, escape: { $0 }))"
+        let heading = connection.heading(emphasizeTime: Terminal.bold, escape: { $0 })
+        var lines = ["\(number). \(prefix)\(heading)"]
         if let detailReference {
-            result += "\n   " + OutputFormat.text.detailReferenceLine(detailReference, localization: localization)
+            lines.append("   " + OutputFormat.text.detailReferenceLine(detailReference, localization: localization))
         }
 
-        if !connection.legs.isEmpty {
-            let legSummary = connection.legs.map { leg in
-                let name = localization.usesColor
-                    ? leg.displayName
-                    : Terminal.lineName(leg.name, mode: leg.transportMode)
-                let line = [
-                    leg.transportMode == nil ? "🛣️ \(name)" : name,
-                    stationDisplay(
-                        name: leg.fromStation,
-                        tariffZone: includeDetails ? leg.fromTariffZone : nil,
-                        platform: includeDetails ? leg.fromPlatform : nil,
-                        transportMode: leg.transportMode,
-                        localization: localization
-                    ),
-                    Terminal.bold(leg.departureTime),
-                    "→",
-                    Terminal.bold(leg.arrivalTime),
-                    stationDisplay(
-                        name: leg.toStation,
-                        tariffZone: includeDetails ? leg.toTariffZone : nil,
-                        platform: includeDetails ? leg.toPlatform : nil,
-                        transportMode: leg.transportMode,
-                        localization: localization
-                    ),
-                ]
-                    .filter { !$0.isEmpty }
-                    .joined(separator: " ")
-                let details = includeDetails ? [
-                    leg.carrier.map { "🏢 \($0)" },
-                    localization.delayStatus(leg.delay).map { "⏱️ \($0)" },
-                ]
-                    .compactMap(\.self)
-                    .filter { !$0.isEmpty }
-                    .map { "      \($0)" }
-                    .joined(separator: "\n") : ""
+        for leg in connection.legs {
+            let name = localization.usesColor
+                ? leg.displayName
+                : Terminal.lineName(leg.name, mode: leg.transportMode)
+            let service = leg.transportMode == nil ? "🛣️ \(name)" : name
+            if !includeDetails {
+                let route = [
+                    service, leg.fromStation, Terminal.bold(leg.departureTime),
+                    "→", Terminal.bold(leg.arrivalTime), leg.toStation,
+                ].filter { !$0.isEmpty }.joined(separator: " ")
+                lines.append("   \(route)")
+                continue
+            }
 
-                return details.isEmpty ? line : "\(line)\n\(details)"
-            }.map { "   \($0)" }
-                .joined(separator: "\n")
-            result += "\n\(legSummary)"
+            lines.append("   \(service)")
+            lines += stopLines(
+                name: leg.fromStation, time: leg.departureTime, tariffZone: leg.fromTariffZone,
+                platform: leg.fromPlatform, transportMode: leg.transportMode, localization: localization
+            )
+            lines += stopLines(
+                name: leg.toStation, time: leg.arrivalTime, tariffZone: leg.toTariffZone,
+                platform: leg.toPlatform, transportMode: leg.transportMode, localization: localization
+            )
+            if let carrier = leg.carrier, !carrier.isEmpty {
+                lines.append("      🏢 \(carrier)")
+            }
+            if let delay = localization.delayStatus(leg.delay) {
+                lines.append("      ⏱️ \(delay)")
+            }
         }
 
-        return result
+        return lines.joined(separator: "\n")
     }
 
-    private func stationDisplay(
+    private func stopLines(
         name: String,
+        time: String,
         tariffZone: String?,
         platform: String?,
         transportMode: TransitTransportMode?,
         localization: Localization
-    ) -> String {
-        var parts = [name]
+    ) -> [String] {
+        let heading = [Terminal.bold(time), name].filter { !$0.isEmpty }.joined(separator: " ")
+        var lines = heading.isEmpty ? [] : ["      \(heading)"]
         if let tariffZone, !tariffZone.isEmpty {
-            parts.append(localization.text(.tariffZoneInline, tariffZone))
+            lines.append("         \(localization.text(.tariffZoneInline, tariffZone))")
         }
         if let platform, !platform.isEmpty {
-            parts.append(localization.connectionPlatform(platform, transportMode: transportMode))
+            lines.append("         \(localization.connectionPlatform(platform, transportMode: transportMode))")
         }
-        return parts.joined(separator: " · ")
+        return lines
     }
 
     enum CodingKeys: String, CodingKey {
