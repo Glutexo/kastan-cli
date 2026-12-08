@@ -144,6 +144,21 @@ func delayHistoryCommandRendersEachLegAndShowsMissingValues(format: String) asyn
     }
 }
 
+@Test(arguments: ["cs", "en"], [false, true])
+func delayHistoryLocalizesTimeouts(language: String, wrapped: Bool) async {
+    let runner = englishCommandRunner(client: MockIDOSClient(loadDelayHistory: { _, _ in
+        if wrapped {
+            throw IDOSError.networkUnavailable("The request timed out.")
+        }
+        throw URLError(.timedOut, userInfo: [NSLocalizedDescriptionKey: "The request timed out."])
+    }))
+    let output = await runner.output(for: ["delay-history", "vlaky:abc.123", "--language", language])
+    let expected = language == "cs"
+        ? "❌ Chyba: Vypršel časový limit požadavku."
+        : "❌ Error: The request timed out."
+    #expect(output == expected)
+}
+
 @Test func delayHistoryHelpDocumentsTheConnectionReferenceAndRejectsCalendarExport() async {
     let runner = englishCommandRunner(client: MockIDOSClient())
     let help = await runner.output(for: ["delay-history", "--help"])

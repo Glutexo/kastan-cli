@@ -499,7 +499,8 @@ defaults IDOS publishes for that timetable.
 
 ## Language
 
-Human-readable text, Markdown, help, and errors are available in English and Czech. Kaštan selects a supported
+Human-readable text, Markdown, help, and errors are available in English and Czech. Network timeout messages
+follow the selected language. Kaštan selects a supported
 system language and falls back to English. Override it with `--language en`, `--language cs`, or `--lang`:
 
 ```sh

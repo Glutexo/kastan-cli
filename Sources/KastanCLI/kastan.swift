@@ -886,6 +886,10 @@ struct CommandRunner {
                     )
             case .networkUnavailable(let detail):
                 let detail = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+                // The IDOS library's completion-handler transport retains only the platform message.
+                if detail == "The request timed out." || detail == URLError(.timedOut).localizedDescription {
+                    return localization.text(.networkTimeout)
+                }
                 return detail.isEmpty
                     ? localization.text(.networkUnavailable)
                     : localization.text(.networkUnavailableWithDetail, detail)
@@ -923,6 +927,10 @@ struct CommandRunner {
             case .invalidStation:
                 return localization.text(.invalidAliasStation)
             }
+        }
+
+        if (error as? URLError)?.code == .timedOut {
+            return localization.text(.networkTimeout)
         }
 
         let localized = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)

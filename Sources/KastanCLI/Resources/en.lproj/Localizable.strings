@@ -59,6 +59,7 @@
 "error.idosInvalidTimetable" = "Invalid timetable: {0}. Use an alias or a URL slug without slashes.";
 "error.invalidStationTimetableMunicipality" = "Invalid municipality: {0}. Available for {1}: {2}.";
 "error.timetableWithoutMunicipality" = "Timetable {0} does not offer a municipality choice.";
+"error.networkTimeout" = "The request timed out.";
 "error.networkUnavailable" = "Network request failed. Check your internet connection.";
 "error.networkUnavailableWithDetail" = "Network request failed. Check your internet connection. {0}";
 "error.emailUnavailable" = "IDOS did not provide email data for this connection.";

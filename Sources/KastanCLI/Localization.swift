@@ -118,6 +118,7 @@ enum LocalizationKey: String, CaseIterable {
     case idosInvalidTimetable = "error.idosInvalidTimetable"
     case invalidStationTimetableMunicipality = "error.invalidStationTimetableMunicipality"
     case timetableWithoutMunicipality = "error.timetableWithoutMunicipality"
+    case networkTimeout = "error.networkTimeout"
     case networkUnavailable = "error.networkUnavailable"
     case networkUnavailableWithDetail = "error.networkUnavailableWithDetail"
     case emailUnavailable = "error.emailUnavailable"

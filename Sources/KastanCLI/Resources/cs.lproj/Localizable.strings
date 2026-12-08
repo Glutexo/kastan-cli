@@ -59,6 +59,7 @@
 "error.idosInvalidTimetable" = "Neplatný jízdní řád: {0}. Použijte alias nebo URL slug bez lomítek.";
 "error.invalidStationTimetableMunicipality" = "Neplatná obec: {0}. Pro {1} jsou dostupné: {2}.";
 "error.timetableWithoutMunicipality" = "Jízdní řád {0} nenabízí výběr obce.";
+"error.networkTimeout" = "Vypršel časový limit požadavku.";
 "error.networkUnavailable" = "Síťový požadavek selhal. Zkontrolujte připojení k internetu.";
 "error.networkUnavailableWithDetail" = "Síťový požadavek selhal. Zkontrolujte připojení k internetu. {0}";
 "error.emailUnavailable" = "IDOS pro toto spojení neposkytl data pro e-mail.";
