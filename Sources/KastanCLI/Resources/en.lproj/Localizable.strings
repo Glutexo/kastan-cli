@@ -260,7 +260,7 @@
 "help.stationTimetableOptions" = "🚏 Station Timetables\n-L, --line\tMHD line for Station Timetables\n-u, --municipality\tIntegrated-system municipality for Station Timetables\n-w, --whole-week\tShow Station Timetables for the whole week";
 "help.outputOptions" = "📋 Output\n-o, --format\tFormat of the results\n--no-color\tDisable output colors\n--no-emoji\tOmit emoji from the output\n-l, --limit\tMaximum number of printed results (positive integer)\n-v, --verbose\t{0}\n--detail\tShow a compact link to the connection detail\n-c, --add-to-calendar\tOpen the linked connection as an iCalendar import";
 "help.verbose" = "Show tariff zones, platforms, carriers, and delay details";
-"help.connectionDetailVerbose" = "Show each full service route, mark boarding and alighting, and report unavailable details";
+"help.connectionDetailVerbose" = "Show each full service route, mark boarding and alighting, and include full bus line numbers when available. Report unavailable details.";
 "help.connectionVerboseLabels" = "Also marks direct and shortest connections.";
 "help.departureVerboseID" = "Also shows the service ID.";
 "help.connectionDetailHint" = "Copy the whole value after “{0}:”, including the timetable prefix.";

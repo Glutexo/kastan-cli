@@ -1165,7 +1165,7 @@ struct CommandRunner {
     private func connectionDetailLegs(
         _ legs: [TransitConnectionLeg], timetable: TransitTimetable, language: TransitLanguage
     ) async throws -> [ConnectionDetailOutput.Leg] {
-        var routes: [String: [TransitServiceStop]] = [:]
+        var routes: [String: (name: String?, stops: [TransitServiceStop])] = [:]
         var result: [ConnectionDetailOutput.Leg] = []
         for leg in legs {
             try Task.checkCancellation()
@@ -1178,13 +1178,14 @@ struct CommandRunner {
             if routes[id] == nil {
                 do {
                     let service = try await dataSource.serviceDetail(id: id, timetable: timetable, language: language)
-                    routes[id] = service.stops
+                    routes[id] = (service.name, service.stops)
                 } catch {
                     try Task.checkCancellation()
-                    routes[id] = []
+                    routes[id] = (nil, [])
                 }
             }
-            result.append(.init(service: leg, route: routes[id] ?? []))
+            let route = routes[id]
+            result.append(.init(service: leg, route: route?.stops ?? [], detailedName: route?.name))
         }
         return result
     }
@@ -3337,10 +3338,12 @@ private struct ConnectionDetailOutput: Encodable {
         let service: TransitConnectionLeg
         private let route: [TransitServiceStop]
         private let boardedRange: ClosedRange<Int>?
+        private let fullBusLine: String?
 
-        init(service: TransitConnectionLeg, route: [TransitServiceStop]) {
+        init(service: TransitConnectionLeg, route: [TransitServiceStop], detailedName: String? = nil) {
             self.service = service
             self.route = route
+            fullBusLine = service.transportMode == .bus ? detailedName.flatMap(Self.busLineNumber) : nil
             let boarding = Self.matches(service.fromStation, time: service.departureTime, in: route) {
                 $0.departureTime ?? $0.arrivalTime
             }
@@ -3349,6 +3352,20 @@ private struct ConnectionDetailOutput: Encodable {
             }
             let bounds = boarding.flatMap { start in alighting.filter { $0 > start }.map { start...$0 } }
             boardedRange = bounds.count == 1 ? bounds.first : nil
+        }
+
+        func displayedService(verbose: Bool) -> TransitConnectionLeg {
+            guard verbose, let fullBusLine, !service.name.contains(fullBusLine) else { return service }
+            var displayed = service
+            let fullName = "Bus \(fullBusLine)"
+            displayed.name = service.name.isEmpty ? fullName : "\(service.name) · \(fullName)"
+            return displayed
+        }
+
+        /// IDOS publishes the six-digit line number before the run number in the detailed bus name.
+        private static func busLineNumber(from name: String) -> String? {
+            let pattern = #"(?<=\()[0-9]{6}(?=(?:\s+[0-9]+)?\)$)|(?<=\bBus )[0-9]{6}$"#
+            return name.range(of: pattern, options: .regularExpression).map { String(name[$0]) }
         }
 
         func stops(verbose: Bool) -> [(stop: TransitServiceStop, marker: String, role: LocalizationKey?)] {
@@ -3448,7 +3465,7 @@ private struct ConnectionDetailOutput: Encodable {
                 return stopIndent + [row.marker, times, escape(stop.name)].filter { !$0.isEmpty }.joined(separator: " ") + label
             }
             let note = verbose ? leg.routeNote.map { [stopIndent + "ℹ️ " + escape(localization.text($0))] } ?? [] : []
-            let service = lineName(leg.service)
+            let service = lineName(leg.displayedService(verbose: verbose))
             return (service.isEmpty ? [] : [service]) + stops + note
         }
         return [[route, date].compactMap(\.self)] + legs

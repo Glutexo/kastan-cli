@@ -1375,6 +1375,35 @@ func connectionDetailShowsTheBoardedSegmentOrTheFullServiceRoute(format: String)
     }
 }
 
+@Test(arguments: ["text", "markdown", "html"], ["Bus 980 (863980 57)", "Bus 863980", "Bus 980"])
+func connectionDetailShowsTheFullBusLineOnlyInVerboseOutput(format: String, detailedName: String) async {
+    let bus = TransitConnectionLeg(
+        name: "Bus 980", id: "example", transportMode: .bus,
+        departureTime: "15:49", fromStation: "Anenská", arrivalTime: "16:13", toStation: "Frýdlant"
+    )
+    let itinerary = TransitConnection(
+        timetableIdentifier: "odis", id: "1", departureTime: bus.departureTime, departureStation: bus.fromStation,
+        arrivalTime: bus.arrivalTime, arrivalStation: bus.toStation, duration: "24 min", legs: [bus]
+    )
+    let runner = englishCommandRunner(client: MockIDOSClient(
+        loadConnectionDetail: { _, _, _ in .init(connection: itinerary) },
+        loadServiceDetail: { id, timetable, _ in
+            TransitServiceDetail(id: id, timetable: timetable, name: detailedName, stops: [
+                .init(name: bus.fromStation, departureTime: bus.departureTime),
+                .init(name: bus.toStation, arrivalTime: bus.arrivalTime),
+            ])
+        }
+    ))
+    let arguments = ["connection-detail", "odis:abc", "--format", format]
+    let plain = await runner.output(for: arguments)
+    let verbose = await runner.output(for: arguments + ["--verbose"])
+    #expect(plain.contains("Bus 980"))
+    #expect(!plain.contains("863980"))
+    #expect(verbose.contains("Bus 980"))
+    #expect(verbose.contains("Bus 863980") == detailedName.contains("863980"))
+    #expect(!verbose.contains("863980 57"))
+}
+
 @Test func connectionDetailKeepsOtherLegsWhenOneServiceRouteFails() async {
     let itinerary = TransitConnection(
         timetableIdentifier: "vlaky", id: "22", departureTime: "11:00", departureStation: "Praha",

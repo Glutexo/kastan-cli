@@ -309,8 +309,8 @@ swift run kastan-cli connection-detail '<reference>' -c
 Text, Markdown, and HTML list each leg's boarding, intermediate, and alighting stops with their scheduled
 times when IDOS supplies them. The departure date uses the full month name in the output language.
 Use `--verbose` (`-v`) to show each service's full route, with a continuous line marking the section from
-boarding to alighting. Verbose output also reports when the full route, basic fares, or traffic restrictions
-are unavailable.
+boarding to alighting. It also shows the full six-digit bus line number when IDOS supplies it and reports
+when the full route, basic fares, or traffic restrictions are unavailable.
 Basic fares are grouped by journey section, with one line per tariff. Each tariff and note has an emoji for
 its category. General notes follow any published fares and traffic restrictions directly. Use `--no-emoji`
 to hide the markers.
