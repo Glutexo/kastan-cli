@@ -3,7 +3,7 @@
 [← Documentation](README.md)
 
 `ghcr.io/glutexo/kastan-cli` runs on AMD64 and ARM64 Linux. Use `latest` for the newest stable release,
-a full version such as `0.12.0` for a fixed release, or a minor-version tag such as `0.12` for compatible patch
+a full version such as `0.13.0` for a fixed release, or a minor-version tag such as `0.13` for compatible patch
 updates. The rolling `main` tag tracks the default branch and `sha-<commit>` identifies its exact source revision.
 
 The container runs as the unprivileged numeric user `65532` and includes the CA certificates and libraries
