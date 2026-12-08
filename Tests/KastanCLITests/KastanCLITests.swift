@@ -1405,6 +1405,43 @@ func connectionDetailShowsTheFullBusLineOnlyInVerboseOutput(format: String, deta
     #expect(!verbose.contains("863980 57"))
 }
 
+@Test(arguments: ["connections", "departures"], ["text", "markdown", "html", "json"])
+func verboseResultsIncludeFullBusLineNumbersWhenAvailable(command: String, format: String) async {
+    let serviceID = "odis:1-2041-08.12.2026 15:49:00"
+    let unavailableID = "odis:1-2046-08.12.2026 16:11:00"
+    var first = connectionResult(id: "1", duration: "20 min", legNames: ["Bus 980"], transportMode: .bus)
+    first.legs[0].id = serviceID
+    var second = connectionResult(id: "2", duration: "20 min", legNames: ["Bus 980"], transportMode: .bus)
+    second.legs[0].id = unavailableID
+    let departures = [serviceID, unavailableID].map {
+        TransitDeparture(id: $0, time: "15:49", lineName: "Bus 980", transportMode: .bus, destination: "Rožnov")
+    }
+    let runner = englishCommandRunner(client: MockIDOSClient(
+        expectedConnectionTimetable: "odis", connectionResults: [first, second], departureResults: departures,
+        loadServiceDetail: { id, timetable, language in
+            #expect(format != "json")
+            #expect(language == .czech)
+            #expect(timetable.slug == "odis")
+            if id == unavailableID { throw IDOSError.invalidResponse }
+            #expect(id == serviceID)
+            return TransitServiceDetail(id: id, timetable: timetable, name: "Bus 980 (863980 57)", stops: [])
+        }
+    ))
+    let search = command == "connections" ? ["Praha", "Brno"] : ["--station", "Ostrava,Hrabůvka,Benzina"]
+    let arguments = [command] + search + ["-T", "odis", "--format", format]
+    let plain = await runner.output(for: arguments)
+    #expect(plain.components(separatedBy: "Bus 980").count == 3)
+    #expect(!plain.contains("863980"))
+    if format == "json" {
+        let verbose = await runner.output(for: arguments + ["--verbose"])
+        #expect(verbose == plain)
+    } else {
+        let verbose = await runner.output(for: arguments + ["--verbose", "--language", "cs"])
+        #expect(verbose.components(separatedBy: "Bus 980").count == 3)
+        #expect(verbose.components(separatedBy: "Bus 980 (863980)").count == 2)
+    }
+}
+
 @Test func connectionDetailKeepsOtherLegsWhenOneServiceRouteFails() async {
     let itinerary = TransitConnection(
         timetableIdentifier: "vlaky", id: "22", departureTime: "11:00", departureStation: "Praha",
@@ -3665,6 +3702,7 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, 
         language: IDOSLanguage
     ) async throws -> IDOSServiceDetail {
         if let loadServiceDetail { return try loadServiceDetail(id, timetable, language) }
+        if id == "odis:1-4286-18.06.2026 16:03:00" { throw IDOSError.invalidResponse }
         #expect(id == "vlaky:0-74552-18.06.2026 12:04:00")
         #expect(timetable.slug == expectedServiceTimetable)
         #expect(language == expectedServiceLanguage)

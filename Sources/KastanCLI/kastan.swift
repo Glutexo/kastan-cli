@@ -1085,8 +1085,22 @@ struct CommandRunner {
         )
         let connections = try await dataSource.findConnections(request: request)
 
-        let results = Array(connections.prefix(limit))
+        var results = Array(connections.prefix(limit))
         let verbose = options.contains("--verbose", short: "-v")
+        if verbose, format != .json {
+            let services = results.flatMap(\.legs).map { ($0.id, $0.name, $0.transportMode) }
+            let numbers = try await fullBusLineNumbers(
+                for: services, timetable: timetable, language: localization.language.idosLanguage
+            )
+            for index in results.indices {
+                results[index].legs = results[index].legs.map { leg in
+                    guard leg.transportMode == .bus, let id = leg.id, let number = numbers[id] else { return leg }
+                    var displayed = leg
+                    displayed.name = BusLineName.withFullNumber(number, in: leg.name)
+                    return displayed
+                }
+            }
+        }
         return try format.renderConnections(
             ConnectionsOutput(
                 request: request, connections: results, verbose: verbose,
@@ -1190,6 +1204,31 @@ struct CommandRunner {
         return result
     }
 
+    private func fullBusLineNumbers(
+        for services: [(id: String?, name: String, mode: TransitTransportMode?)],
+        timetable: TransitTimetable,
+        language: TransitLanguage
+    ) async throws -> [String: String] {
+        guard dataSource.descriptor.id == .idos, dataSource.descriptor.capabilities.contains(.serviceDetails) else {
+            return [:]
+        }
+        var requested = Set<String>()
+        var numbers: [String: String] = [:]
+        for service in services {
+            guard service.mode == .bus, let id = service.id, !id.isEmpty,
+                  BusLineName.number(in: service.name) == nil, requested.insert(id).inserted
+            else { continue }
+            try Task.checkCancellation()
+            do {
+                let detail = try await dataSource.serviceDetail(id: id, timetable: timetable, language: language)
+                numbers[id] = BusLineName.number(in: detail.name)
+            } catch {
+                try Task.checkCancellation()
+            }
+        }
+        return numbers
+    }
+
     private func departuresOutput(for arguments: [String], localization: Localization) async throws -> String {
         try requireCapability(.departures)
         let options = CommandOptions(arguments)
@@ -1227,12 +1266,22 @@ struct CommandRunner {
             isArrival: isArrival
         )
         let departures = try await dataSource.findDepartures(request: request)
+        var results = Array(departures.prefix(limit))
+        let verbose = options.contains("--verbose", short: "-v")
+        if verbose, format != .json {
+            let services = results.map { (Optional($0.id), $0.lineName, $0.transportMode) }
+            let numbers = try await fullBusLineNumbers(
+                for: services, timetable: timetable, language: localization.language.idosLanguage
+            )
+            results = results.map { departure in
+                guard departure.transportMode == .bus, let number = numbers[departure.id] else { return departure }
+                var displayed = departure
+                displayed.lineName = BusLineName.withFullNumber(number, in: departure.lineName)
+                return displayed
+            }
+        }
         return try format.renderDepartures(
-            DeparturesOutput(
-                request: request,
-                departures: Array(departures.prefix(limit)),
-                verbose: options.contains("--verbose", short: "-v")
-            ),
+            DeparturesOutput(request: request, departures: results, verbose: verbose),
             localization: localization
         )
     }
@@ -3318,6 +3367,19 @@ private struct ConnectionOutput: Encodable {
     }
 }
 
+private enum BusLineName {
+    /// IDOS publishes the six-digit line number before the run number in the detailed bus name.
+    static func number(in name: String) -> String? {
+        let pattern = #"(?<=\()[0-9]{6}(?=(?:\s+[0-9]+)?\)$)|(?<=\bBus )[0-9]{6}$"#
+        return name.range(of: pattern, options: .regularExpression).map { String(name[$0]) }
+    }
+
+    static func withFullNumber(_ number: String, in shortName: String) -> String {
+        guard !shortName.contains(number) else { return shortName }
+        return shortName.isEmpty ? "Bus \(number)" : "\(shortName) (\(number))"
+    }
+}
+
 private struct ConnectionDetailOutput: Encodable {
     struct Fare: Encodable {
         let section: String
@@ -3343,7 +3405,7 @@ private struct ConnectionDetailOutput: Encodable {
         init(service: TransitConnectionLeg, route: [TransitServiceStop], detailedName: String? = nil) {
             self.service = service
             self.route = route
-            fullBusLine = service.transportMode == .bus ? detailedName.flatMap(Self.busLineNumber) : nil
+            fullBusLine = service.transportMode == .bus ? detailedName.flatMap(BusLineName.number(in:)) : nil
             let boarding = Self.matches(service.fromStation, time: service.departureTime, in: route) {
                 $0.departureTime ?? $0.arrivalTime
             }
@@ -3355,16 +3417,10 @@ private struct ConnectionDetailOutput: Encodable {
         }
 
         func displayedService(verbose: Bool) -> TransitConnectionLeg {
-            guard verbose, let fullBusLine, !service.name.contains(fullBusLine) else { return service }
+            guard verbose, let fullBusLine else { return service }
             var displayed = service
-            displayed.name = service.name.isEmpty ? "Bus \(fullBusLine)" : "\(service.name) (\(fullBusLine))"
+            displayed.name = BusLineName.withFullNumber(fullBusLine, in: service.name)
             return displayed
-        }
-
-        /// IDOS publishes the six-digit line number before the run number in the detailed bus name.
-        private static func busLineNumber(from name: String) -> String? {
-            let pattern = #"(?<=\()[0-9]{6}(?=(?:\s+[0-9]+)?\)$)|(?<=\bBus )[0-9]{6}$"#
-            return name.range(of: pattern, options: .regularExpression).map { String(name[$0]) }
         }
 
         func stops(verbose: Bool) -> [(stop: TransitServiceStop, marker: String, role: LocalizationKey?)] {

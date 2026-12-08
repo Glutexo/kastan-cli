@@ -259,7 +259,7 @@
 "help.travelOptions" = "🎒 Travel preferences\n--prefer-trains-over-buses <true|false>\tPrefer trains over bus alternatives.\n--train-connections-for-passengers-with-children <true|false>\tLimit trains to connections suitable for children.\n--connections-for-passengers-with-bicycles <true|false>\tLimit trains and buses to connections that carry bicycles.\n--prefer-busy-routes <true|false>\tPrefer routes served more frequently.\n--bed-or-couchette-preference <no-limitation|use|do-not-use>\tSet accommodation preference when the timetable supports it.\n--trains-without-compulsory-reservation-only <true|false>\tTrains without compulsory seat reservations only.";
 "help.stationTimetableOptions" = "🚏 Station Timetables\n-L, --line\tMHD line for Station Timetables\n-u, --municipality\tIntegrated-system municipality for Station Timetables\n-w, --whole-week\tShow Station Timetables for the whole week";
 "help.outputOptions" = "📋 Output\n-o, --format\tFormat of the results\n--no-color\tDisable output colors\n--no-emoji\tOmit emoji from the output\n-l, --limit\tMaximum number of printed results (positive integer)\n-v, --verbose\t{0}\n--detail\tShow a compact link to the connection detail\n-c, --add-to-calendar\tOpen the linked connection as an iCalendar import";
-"help.verbose" = "Show tariff zones, platforms, carriers, and delay details";
+"help.verbose" = "Show tariff zones, platforms, carriers, delays, and full bus line numbers when available";
 "help.connectionDetailVerbose" = "Show each full service route, mark boarding and alighting, and include full bus line numbers when available. Report unavailable details.";
 "help.connectionVerboseLabels" = "Also marks direct and shortest connections.";
 "help.departureVerboseID" = "Also shows the service ID.";

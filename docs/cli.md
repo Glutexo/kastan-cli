@@ -434,6 +434,8 @@ its departure time, arrival time, and duration when available. It includes the r
 the first and last legs don't already show both endpoints. `--verbose` marks direct and shortest displayed
 connections and shows tariff zones, platforms, carriers, and delay
 information when IDOS supplies them.
+With `--verbose`, the text, Markdown, and HTML results of `connections` and `departures` show the full bus line
+number when IDOS supplies it, for example `Bus 980 (863980)`.
 Human-readable connection rows use semantic markers for their time summary, detail link, carrier, delay
 status, and transport mode; an unknown transport mode uses a generic route marker. Text output expands a compact
 railway value such as `2/3` to localized `platform 2 track 3`, while JSON, Markdown, and HTML retain the original

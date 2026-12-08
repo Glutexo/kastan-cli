@@ -259,7 +259,7 @@
 "help.travelOptions" = "🎒 Předvolby cestování\n--prefer-trains-over-buses <true|false>\tUpřednostní vlaky před autobusy.\n--train-connections-for-passengers-with-children <true|false>\tOmezí vlaky na spojení pro cestující s dětmi.\n--connections-for-passengers-with-bicycles <true|false>\tOmezí vlaky a autobusy na spojení přepravující kola.\n--prefer-busy-routes <true|false>\tUpřednostní frekventované trasy.\n--bed-or-couchette-preference <no-limitation|use|do-not-use>\tNastaví Lůžka/Lehátka, pokud je jízdní řád podporuje.\n--trains-without-compulsory-reservation-only <true|false>\tPouze vlaky bez povinné rezervace.";
 "help.stationTimetableOptions" = "🚏 Zastávkové jízdní řády\n-L, --line\tLinka MHD pro zastávkové jízdní řády\n-u, --municipality\tObec či město integrovaného systému pro zastávkové jízdní řády\n-w, --whole-week\tZobrazí zastávkový jízdní řád na celý týden";
 "help.outputOptions" = "📋 Výstup\n-o, --format\tFormát výsledků\n--no-color\tVypne barvy ve výstupu\n--no-emoji\tVynechá emoji ve výstupu\n-l, --limit\tNejvyšší počet vypsaných výsledků (kladné celé číslo)\n-v, --verbose\t{0}\n--detail\tZobrazí zkrácený odkaz na detail spojení\n-c, --add-to-calendar\tOtevře spojení z odkazu jako import iCalendar";
-"help.verbose" = "Zobrazí tarifní zóny, nástupiště, dopravce a zpoždění";
+"help.verbose" = "Zobrazí tarifní zóny, nástupiště, dopravce, zpoždění a úplná čísla autobusových linek, jsou-li dostupná";
 "help.connectionDetailVerbose" = "Zobrazí celou trasu spoje s označením nástupu a výstupu i úplné číslo autobusové linky. Upozorní na chybějící údaje.";
 "help.connectionVerboseLabels" = "Označí také přímá a nejrychlejší spojení.";
 "help.departureVerboseID" = "Zobrazí také ID spoje.";
