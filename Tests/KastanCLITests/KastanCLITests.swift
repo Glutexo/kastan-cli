@@ -1635,7 +1635,7 @@ func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String
 }
 
 @Test(arguments: ["text", "markdown", "html"])
-func connectionsShowTypicalPunctualityWithoutVerbose(format: String) async {
+func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
     let historical = [
         ("Departure tends to be on time", "Odjezd bývá včas"),
         ("Příjezd bývá včas", "Příjezd bývá včas"),
@@ -1654,7 +1654,7 @@ func connectionsShowTypicalPunctualityWithoutVerbose(format: String) async {
     let verbose = await runner.output(for: arguments + ["--verbose"])
 
     for (_, label) in historical {
-        #expect(plain.components(separatedBy: label).count == 2)
+        #expect(!plain.contains(label))
         #expect(verbose.components(separatedBy: label).count == 2)
     }
     for label in ["Aktuálně bez zpoždění", "Delay 12 min"] {

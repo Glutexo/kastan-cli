@@ -431,9 +431,9 @@ retain their emphasis and JSON and iCalendar exports retain their data.
 
 HTML escapes values received from IDOS before placing them in the document. Each connection heading shows
 its departure time, arrival time, and duration when available. It includes the route's stop names when
-the first and last legs don't already show both endpoints. Connection results show each service's typical
-departure or arrival punctuality when IDOS supplies it. `--verbose` marks direct and shortest displayed
-connections and shows tariff zones, platforms, carriers, and current delay information when available.
+the first and last legs don't already show both endpoints. `--verbose` marks direct and shortest displayed
+connections and shows tariff zones, platforms, carriers, and delay
+information when IDOS supplies them.
 With `--verbose`, the text, Markdown, and HTML results of `connections` and `departures` show the full bus line
 number when IDOS supplies it, for example `Bus 980 (863980)`.
 Human-readable connection rows use semantic markers for their time summary, detail link, carrier, delay
