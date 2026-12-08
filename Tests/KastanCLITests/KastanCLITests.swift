@@ -159,6 +159,46 @@ func delayHistoryLocalizesTimeouts(language: String, wrapped: Bool) async {
     #expect(output == expected)
 }
 
+@Test func systemAndProviderErrorsUseTheRequestedLanguage() async throws {
+    let foreignMessage = "Raw system or provider message."
+    let examples: [(any Error & Sendable, String)] = [
+        (URLError(.notConnectedToInternet), "Zařízení není připojeno k internetu."),
+        (URLError(.cannotFindHost), "Server se nepodařilo najít."),
+        (URLError(.cannotConnectToHost), "Nepodařilo se připojit k serveru."),
+        (URLError(.networkConnectionLost), "Spojení se serverem bylo přerušeno."),
+        (URLError(.serverCertificateUntrusted), "Nepodařilo se navázat zabezpečené spojení se serverem."),
+        (URLError(.badServerResponse), "Server vrátil neplatnou odpověď."),
+        (URLError(.cancelled), "Operace byla zrušena."),
+        (CocoaError(.fileReadNoPermission, userInfo: [NSFilePathErrorKey: "/test/aliases.json"]),
+         "K souboru chybí oprávnění ke čtení. (/test/aliases.json)"),
+        (IDOSError.networkUnavailable(foreignMessage), "Síťový požadavek selhal. Zkontrolujte připojení k internetu."),
+        (IDOSError.serviceDetailUnavailable(foreignMessage), "IDOS nemohl načíst detail tohoto spoje."),
+        (IDOSError.emailSendingFailed(foreignMessage), "IDOS nedokázal odeslat spojení e-mailem."),
+        (TransitDataSourceError.unsupported(.connections, source: .idos), "Zdroj IDOS tuto operaci nepodporuje."),
+        (NSError(domain: "ExampleError", code: 42, userInfo: [NSLocalizedDescriptionKey: foreignMessage]),
+         "Operace selhala (ExampleError, kód 42)."),
+    ]
+
+    for (error, expected) in examples {
+        let runner = englishCommandRunner(client: MockIDOSClient(loadDelayHistory: { _, _ in throw error }))
+        let output = await runner.output(for: ["delay-history", "vlaky:abc.123", "--language", "cs", "--format", "json"])
+        let json = try jsonDictionary(output)
+        #expect(json["error"] as? String == expected)
+    }
+}
+
+@Test func corruptAliasFilesReportTheirPathInTheRequestedLanguage() async throws {
+    let file = temporaryAliasFile()
+    let directory = file.fileURL.deletingLastPathComponent()
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try Data("{".utf8).write(to: file.fileURL)
+
+    let runner = englishCommandRunner(client: MockIDOSClient(), aliasFile: file)
+    let output = await runner.output(for: ["aliases", "list", "--language", "cs"])
+    #expect(output == "❌ Chyba: Soubor s aliasy zastávek má neplatný formát (\(file.fileURL.path)).")
+}
+
 @Test func delayHistoryHelpDocumentsTheConnectionReferenceAndRejectsCalendarExport() async {
     let runner = englishCommandRunner(client: MockIDOSClient())
     let help = await runner.output(for: ["delay-history", "--help"])

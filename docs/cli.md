@@ -469,7 +469,8 @@ category when available.
 Successful commands write to standard output and exit with status 0. Errors, including ambiguous places and network
 failures, write to standard error and exit with status 1. Errors use the selected output format. For example, JSON
 errors contain an `error` field, while iCalendar export errors use plain text. This lets you redirect the result to
-a file or pipe it to another command while keeping diagnostics separate.
+a file or pipe it to another command while keeping diagnostics separate. Network, provider, and file errors use
+the selected language. An unexpected system error includes its diagnostic domain and numeric code.
 
 ```sh
 swift run kastan-cli connections Praha Brno --format json > connections.json
@@ -499,8 +500,7 @@ defaults IDOS publishes for that timetable.
 
 ## Language
 
-Human-readable text, Markdown, help, and errors are available in English and Czech. Network timeout messages
-follow the selected language. Kaštan selects a supported
+Human-readable text, Markdown, help, and errors are available in English and Czech. Kaštan selects a supported
 system language and falls back to English. Override it with `--language en`, `--language cs`, or `--lang`:
 
 ```sh

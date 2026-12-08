@@ -83,7 +83,7 @@ import Testing
         for: ["connections", "--from", "home", "--to", "Museum", "--limit", "1"]
     )
 
-    #expect(output.contains("Transit value belongs to data source idos, not municipal."))
+    #expect(output.contains("The transit value belongs to idos. The selected data source is municipal."))
 }
 
 /// Prevents an opaque identifier reused by another provider from receiving an unrelated IDOS catalog name.

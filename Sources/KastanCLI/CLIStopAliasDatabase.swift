@@ -68,12 +68,20 @@ struct CLIStopAliasDatabase: Codable {
     }
 }
 
+enum CLIStopAliasFileError: Error {
+    case invalidData(URL)
+}
+
 extension StopAliasFile {
     func loadWithSelections() throws -> CLIStopAliasDatabase {
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return CLIStopAliasDatabase() }
         let data = try Data(contentsOf: fileURL)
         guard !data.isEmpty else { return CLIStopAliasDatabase() }
-        return try JSONDecoder().decode(CLIStopAliasDatabase.self, from: data)
+        do {
+            return try JSONDecoder().decode(CLIStopAliasDatabase.self, from: data)
+        } catch is DecodingError {
+            throw CLIStopAliasFileError.invalidData(fileURL)
+        }
     }
 
     func saveWithSelections(_ database: CLIStopAliasDatabase) throws {

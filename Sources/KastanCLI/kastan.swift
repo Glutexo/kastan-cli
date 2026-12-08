@@ -835,7 +835,7 @@ struct CommandRunner {
         return (remaining, requestedLanguage.map(localization.selectingLanguage) ?? localization)
     }
 
-    /// Translates product and library errors while preserving useful platform-provided error details.
+    /// Presents known failures in the requested language and preserves stable diagnostic identifiers.
     private static func errorMessage(for error: Error, localization: Localization) -> String {
         if let error = error as? CommandError {
             return error.message(localization: localization)
@@ -856,8 +856,20 @@ struct CommandRunner {
                     localization.timetableName(timetable),
                     timetable.identifier
                 )
-            default:
-                break
+            case .unsupported(_, let source):
+                return localization.text(.unsupportedSourceOperation, source.displayName)
+            case .invalidTimetable(let value, let source):
+                return localization.text(.invalidSourceTimetable, value, source.displayName)
+            case .invalidStationTimetableMunicipality(let value, let source):
+                return localization.text(.invalidSourceMunicipality, value, source.displayName)
+            case .invalidDataSourceValue(let source):
+                return localization.text(.invalidSourceValue, source.displayName)
+            case .valueBelongsToDifferentSource(let expected, let actual):
+                return localization.text(.differentValueSource, actual.rawValue, expected.rawValue)
+            case .valueBelongsToDifferentTimetable(let expected, let actual, let source):
+                return localization.text(.differentValueTimetable, actual, source.rawValue, expected)
+            case .pageBelongsToDifferentSource(let expected, let actual):
+                return localization.text(.differentPageSource, actual.rawValue, expected.rawValue)
             }
         }
 
@@ -890,16 +902,11 @@ struct CommandRunner {
                 if detail == "The request timed out." || detail == URLError(.timedOut).localizedDescription {
                     return localization.text(.networkTimeout)
                 }
-                return detail.isEmpty
-                    ? localization.text(.networkUnavailable)
-                    : localization.text(.networkUnavailableWithDetail, detail)
+                return localization.text(.networkUnavailable)
             case .emailUnavailable:
                 return localization.text(.emailUnavailable)
-            case .emailSendingFailed(let detail):
-                let detail = detail.trimmingCharacters(in: .whitespacesAndNewlines)
-                return detail.isEmpty
-                    ? localization.text(.emailSendingFailed)
-                    : localization.text(.emailSendingFailedWithDetail, detail)
+            case .emailSendingFailed:
+                return localization.text(.emailSendingFailed)
             case .calendarUnavailable:
                 return localization.text(.calendarUnavailable)
             case .dateLimitsUnavailable:
@@ -910,11 +917,8 @@ struct CommandRunner {
                 return localization.text(.stationTimetableUnavailable)
             case .invalidServiceIdentifier(let value):
                 return localization.text(.invalidServiceIdentifier, value)
-            case .serviceDetailUnavailable(let detail):
-                let detail = detail.trimmingCharacters(in: .whitespacesAndNewlines)
-                return detail.isEmpty
-                    ? localization.text(.serviceDetailUnavailable)
-                    : localization.text(.serviceDetailUnavailableWithDetail, detail)
+            case .serviceDetailUnavailable:
+                return localization.text(.serviceDetailUnavailable)
             }
         }
 
@@ -929,16 +933,51 @@ struct CommandRunner {
             }
         }
 
-        if (error as? URLError)?.code == .timedOut {
-            return localization.text(.networkTimeout)
+        if case .invalidData(let url)? = error as? CLIStopAliasFileError {
+            return localization.text(.invalidAliasFile, url.path)
         }
 
-        let localized = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !localized.isEmpty else {
-            return localization.text(.fallbackError)
+        if let error = error as? URLError {
+            return localization.text(networkErrorKey(error.code))
         }
 
-        return localized
+        if error is CancellationError {
+            return localization.text(.operationCancelled)
+        }
+
+        if let cocoa = error as? CocoaError, let key = fileErrorKey(cocoa.code) {
+            let message = localization.text(key)
+            return cocoa.filePath.map { "\(message) (\($0))" } ?? message
+        }
+
+        let diagnostic = error as NSError
+        return localization.text(.fallbackError, diagnostic.domain, String(diagnostic.code))
+    }
+
+    private static func networkErrorKey(_ code: URLError.Code) -> LocalizationKey {
+        switch code {
+        case .timedOut: .networkTimeout
+        case .notConnectedToInternet: .networkOffline
+        case .cannotFindHost, .dnsLookupFailed: .networkHostNotFound
+        case .cannotConnectToHost: .networkServerUnreachable
+        case .networkConnectionLost: .networkConnectionLost
+        case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+             .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid: .networkSecureConnectionFailed
+        case .badServerResponse, .cannotParseResponse: .networkInvalidResponse
+        case .cancelled: .operationCancelled
+        default: .networkUnavailable
+        }
+    }
+
+    private static func fileErrorKey(_ code: CocoaError.Code) -> LocalizationKey? {
+        switch code {
+        case .fileNoSuchFile, .fileReadNoSuchFile: .fileNotFound
+        case .fileReadNoPermission: .fileReadDenied
+        case .fileWriteNoPermission, .fileWriteVolumeReadOnly: .fileWriteDenied
+        case .fileWriteOutOfSpace: .fileNoSpace
+        case .fileReadCorruptFile: .fileCorrupt
+        default: nil
+        }
     }
 
     private func suggestOutput(for arguments: [String], localization: Localization) async throws -> String {
