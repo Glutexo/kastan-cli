@@ -132,14 +132,14 @@ func delayHistoryCommandRendersEachLegAndShowsMissingValues(format: String) asyn
         #expect(days.first?["arrivalDelay"] as? Int == 0)
     } else {
         for fragment in ["Přehled zpoždění (Vlaky)", "Frýdek-Místek → Veřovice", "Datum", "Odjezd", "Příjezd",
-                         "7.12. po", "0 min", "—", "Úsek 2", "Úsek 3", "nepodařilo načíst"] {
+                         "pondělí 7. prosince", "0 min", "—", "Úsek 2", "Úsek 3", "nepodařilo načíst"] {
             #expect(output.contains(fragment))
         }
         if format == "html" || format == "markdown" {
             #expect(output.contains("Veřovice &amp; okolí"))
         }
         if format == "markdown" {
-            #expect(output.contains("| 7.12. po | — | 0 min |"))
+            #expect(output.contains("| pondělí 7. prosince | — | 0 min |"))
         }
     }
 }
@@ -1347,7 +1347,7 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
     #expect(output.contains("19:54"))
     #expect(output.contains("Veřovice (52 min)"))
     let words = output.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    #expect(words.contains("📅 7. prosince 2026"))
+    #expect(words.contains("📅 pondělí 7. prosince 2026"))
     #expect(output.contains("S6 (Os 3136)"))
     let note = "IDOS u tohoto spojení neuvádí základní jízdné ani výluky."
     #expect(!output.contains(note))
@@ -1362,7 +1362,7 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
     if format == "text" {
         #expect(output.contains("\n\n🏢 České dráhy, a.s."))
         let english = await runner.output(for: ["connection-detail", "vlaky:abc", "--language", "en"])
-        #expect(english.contains("December 7, 2026"))
+        #expect(english.contains("Monday, December 7, 2026"))
     }
     #expect(output.components(separatedBy: "České dráhy, a.s.").count == 2)
 }
@@ -2580,12 +2580,12 @@ func placeTypeFilterRejectsConflictingOperations(command: [String], filters: [St
     #expect(output.contains("🛤️ Route:"))
     #expect(output.contains("1. 📍 Strašnická · +0 min · tariff zone 0 · platform 1 · Selected · request stop"))
     #expect(output.contains("2. 🚏 Na Hroudě · +1 min · tariff zone B · platform 2 · wheelchair accessible stop"))
-    #expect(output.contains("🕒 17.7.2026 Friday:"))
+    #expect(output.contains("🕒 Friday, July 17, 2026:"))
     #expect(output.contains("\u{001B}[1m5\u{001B}[0m: 13 35A 55"))
     #expect(output.contains("❓ Explanations:"))
     #expect(output.contains("A: runs only to stop Háje"))
     #expect(output.contains("ℹ️ Notes:"))
-    #expect(output.contains("valid from 1.7.2026"))
+    #expect(output.contains("valid from July 1, 2026 (Wednesday)"))
     let explanations = try #require(output.range(of: "❓ Explanations:"))
     let notes = try #require(output.range(of: "ℹ️ Notes:"))
     #expect(explanations.lowerBound < notes.lowerBound)
@@ -2714,7 +2714,7 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(output.contains("**Line:** 🚌 Bus 154"))
     #expect(output.contains("| # | Station | Minutes | Tariff Zone | Platform | Selected | Notes |"))
     #expect(output.contains("| 1 | Strašnická | 0 | 0 | 1 | Yes | request stop |"))
-    #expect(output.contains("### 🕒 17.7.2026 Friday"))
+    #expect(output.contains("### 🕒 Friday, July 17, 2026"))
     #expect(output.contains("| **5** | 13 35A 55 |"))
     #expect(output.contains("### ❓ Explanations"))
     #expect(output.contains("### ℹ️ Notes"))
@@ -2781,7 +2781,7 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
 
     #expect(output.contains("🚆 \u{001B}[38;2;0;128;0mRJ 1051 RegioJet\u{001B}[0m · Service (Trains)"))
     #expect(output.contains("   🆔 Service ID: vlaky:0-74552-18.06.2026 12:04:00"))
-    #expect(output.contains("   📅 Date: 18.6.2026"))
+    #expect(output.contains("   📅 Date: Thursday, June 18, 2026"))
     #expect(output.contains("🛤️ Route:"))
     #expect(output.contains("1. 📍 Praha-Zahradní Město — Departure \u{001B}[1m11:45\u{001B}[0m · track 3 · 0 km"))
     #expect(output.contains("🚧 Traffic restrictions"))
@@ -2806,7 +2806,7 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
 
     #expect(output.contains("## 🚆 <span style=\"color: #008000\">RJ 1051 RegioJet</span> · Service"))
     #expect(output.contains("🆔 **Service ID:** `vlaky:0-74552-18.06.2026 12:04:00`"))
-    #expect(output.contains("📅 **Date:** 18.6.2026"))
+    #expect(output.contains("📅 **Date:** Thursday, June 18, 2026"))
     #expect(output.contains("🗂️ **Timetable:** Trains"))
     #expect(output.contains("| # | Station | Arrival | Departure | Tariff Zone | Platform | Track | Platform/Track | Distance | Notes |"))
     #expect(output.contains("| 2 | Praha hl.n. | **11:53** | **12:04** | P |  |  |  | 7 km | 🚇 transfer to the undeground |"))
@@ -2838,7 +2838,7 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
 
     #expect(output.contains("· Spoj (Vlaky)"))
     #expect(output.contains("🆔 ID spoje: vlaky:0-74552-18.06.2026 12:04:00"))
-    #expect(output.contains("📅 Datum: 18.6.2026"))
+    #expect(output.contains("📅 Datum: čtvrtek 18. června 2026"))
     #expect(output.contains("🛤️ Trasa:"))
     #expect(output.contains("Příjezd \u{001B}[1m11:53\u{001B}[0m · Odjezd \u{001B}[1m12:04\u{001B}[0m"))
     #expect(output.contains("🚧 Omezení provozu"))

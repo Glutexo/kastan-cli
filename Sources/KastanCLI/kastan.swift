@@ -2367,7 +2367,7 @@ private enum OutputFormat: String {
             let rows = leg.history.map { history in
                 heading += " · \(history.departureStop) → \(history.arrivalStop)"
                 return history.days.map { day in
-                    [day.date, day.departureDelay.map { "\($0) min" } ?? "—", day.arrivalDelay.map { "\($0) min" } ?? "—"]
+                    [localization.historyDate(day.date), day.departureDelay.map { "\($0) min" } ?? "—", day.arrivalDelay.map { "\($0) min" } ?? "—"]
                 }
             }
 
@@ -2441,7 +2441,7 @@ private enum OutputFormat: String {
                             let label = row.note.leadingLink == link ? "" : "\(link.label): "
                             return "\(rowIndent)  \(label)\(link.url.absoluteString)"
                         }
-                        return (["\(rowIndent)\(row.symbol) \(row.note.text)"] + links).joined(separator: "\n")
+                        return (["\(rowIndent)\(row.symbol) \(localization.providerNote(row.note.text))"] + links).joined(separator: "\n")
                     }
                     return group.heading.map { [indent + $0] + rows } ?? rows
                 }
@@ -2457,7 +2457,7 @@ private enum OutputFormat: String {
             let content = sections.map { section in
                 let groups = section.groups.map { group in
                     let rows = group.rows.map { row in
-                        "\(row.symbol) \(HTML.detailNote(row.note, escapingText: Markdown.detailText))"
+                        "\(row.symbol) \(HTML.detailNote(row.note) { Markdown.detailText(localization.providerNote($0)) })"
                     }
                     let heading = group.heading.map { ["**\(Markdown.detailText($0))**"] } ?? []
                     return (heading + rows).joined(separator: "  \n")
@@ -2474,7 +2474,10 @@ private enum OutputFormat: String {
             ).map { "<p>\($0.joined(separator: "<br>\n"))</p>" }
             let content = sections.map { section in
                 let groups = section.groups.map { group in
-                    let rows = group.rows.map { "<p>\($0.symbol) \(HTML.detailNote($0.note))</p>" }
+                    let rows = group.rows.map { row in
+                        let note = HTML.detailNote(row.note) { HTML.escape(localization.providerNote($0)) }
+                        return "<p>\(row.symbol) \(note)</p>"
+                    }
                     let heading = group.heading.map { ["<h3>\(HTML.escape($0))</h3>"] } ?? []
                     return (heading + rows).joined(separator: "\n")
                 }
@@ -2530,12 +2533,12 @@ private enum OutputFormat: String {
                 let suffix = details.isEmpty ? "" : " — \(details.joined(separator: " · "))"
                 return "\(index + 1). 📍 \(stop.name)\(suffix)\(notes)"
             }.joined(separator: "\n")
-            let date = service.date.map { "\n   📅 \(localization.text(.date)): \($0)" } ?? ""
+            let date = service.date.map { "\n   📅 \(localization.text(.date)): \(localization.providerDateLabel($0))" } ?? ""
             let information = service.information.isEmpty ? "" : """
 
 
             ℹ️ \(localization.text(.information)):
-            \(service.serviceInformation.map { "   \($0.displayText)" }.joined(separator: "\n"))
+            \(service.serviceInformation.map { "   \(localization.providerNote($0.displayText))" }.joined(separator: "\n"))
             """
             let name = localization.usesColor
                 ? service.displayName
@@ -2554,13 +2557,13 @@ private enum OutputFormat: String {
                     .joined(separator: "<br>")
                 return "| \(index + 1) | \(Markdown.escape(stop.name)) | \(Markdown.bold(stop.arrivalTime ?? "")) | \(Markdown.bold(stop.departureTime ?? "")) | \(Markdown.escape(stop.tariffZone ?? "")) | \(Markdown.escape(stop.platform ?? "")) | \(Markdown.escape(stop.track ?? "")) | \(Markdown.escape(stop.platformTrack ?? "")) | \(Markdown.escape(stop.distance ?? "")) | \(notes) |"
             }.joined(separator: "\n")
-            let date = service.date.map { "📅 **\(localization.text(.date)):** \(Markdown.escape($0))\n" } ?? ""
+            let date = service.date.map { "📅 **\(localization.text(.date)):** \(Markdown.escape(localization.providerDateLabel($0)))\n" } ?? ""
             let information = service.information.isEmpty ? "" : """
 
 
             ### ℹ️ \(localization.text(.information))
 
-            \(service.serviceInformation.map { "- \(Markdown.escape($0.displayText))" }.joined(separator: "\n"))
+            \(service.serviceInformation.map { "- \(Markdown.escape(localization.providerNote($0.displayText)))" }.joined(separator: "\n"))
             """
 
             return """
@@ -2580,7 +2583,7 @@ private enum OutputFormat: String {
                 (label: localization.text(.serviceIdentifier), value: service.id),
             ]
             if let date = service.date {
-                details.append((label: localization.text(.date), value: date))
+                details.append((label: localization.text(.date), value: localization.providerDateLabel(date)))
             }
             details.append((
                 label: localization.text(.timetable),
@@ -2603,7 +2606,7 @@ private enum OutputFormat: String {
             let information = service.information.isEmpty ? "" : """
             <h2>ℹ️ \(HTML.escape(localization.text(.information)))</h2>
             <ul>
-            \(service.serviceInformation.map { "<li>\(HTML.escape($0.displayText))</li>" }.joined(separator: "\n"))
+            \(service.serviceInformation.map { "<li>\(HTML.escape(localization.providerNote($0.displayText)))</li>" }.joined(separator: "\n"))
             </ul>
             """
             return HTML.document(
@@ -2818,7 +2821,7 @@ private enum OutputFormat: String {
                 if stop.isSelected {
                     details.append(localization.text(.selected))
                 }
-                details.append(contentsOf: stop.notes)
+                details.append(contentsOf: stop.notes.map(localization.providerNote))
                 let suffix = details.isEmpty ? "" : " · \(details.joined(separator: " · "))"
                 return "\(index + 1). \(stop.isSelected ? "📍" : "🚏") \(stop.name)\(suffix)"
             }.joined(separator: "\n")
@@ -2827,7 +2830,7 @@ private enum OutputFormat: String {
                     let departures = hour.departures.isEmpty ? "—" : hour.departures.joined(separator: " ")
                     return "   \(Terminal.bold(hour.hour)): \(departures)"
                 }.joined(separator: "\n")
-                return "🕒 \(schedule.label):\n\(hours)"
+                return "🕒 \(localization.providerDateLabel(schedule.label)):\n\(hours)"
             }.joined(separator: "\n\n")
             let lockout = result.isLockout
                 ? "\n🚧 \(localization.text(.lockoutTimetable))"
@@ -2836,13 +2839,13 @@ private enum OutputFormat: String {
 
 
             ❓ \(localization.text(.explanations)):
-            \(result.explanations.map { "   • \($0)" }.joined(separator: "\n"))
+            \(result.explanations.map { "   • \(localization.providerNote($0))" }.joined(separator: "\n"))
             """
             let notes = result.notes.isEmpty ? "" : """
 
 
             ℹ️ \(localization.text(.notes)):
-            \(result.notes.map { "   • \($0)" }.joined(separator: "\n"))
+            \(result.notes.map { "   • \(localization.providerNote($0))" }.joined(separator: "\n"))
             """
 
             return """
@@ -2854,7 +2857,7 @@ private enum OutputFormat: String {
             """
         case .markdown:
             let routeRows = result.stops.enumerated().map { index, stop in
-                let notes = stop.notes.map(Markdown.escape).joined(separator: "<br>")
+                let notes = stop.notes.map { Markdown.escape(localization.providerNote($0)) }.joined(separator: "<br>")
                 return "| \(index + 1) | \(Markdown.escape(stop.name)) | \(stop.minuteOffset.map(String.init) ?? "—") | \(Markdown.escape(stop.tariffZone ?? "")) | \(Markdown.escape(stop.platform ?? "")) | \(localization.text(stop.isSelected ? .yes : .no)) | \(notes) |"
             }.joined(separator: "\n")
             let schedules = result.schedules.map { schedule in
@@ -2862,7 +2865,7 @@ private enum OutputFormat: String {
                     "| \(Markdown.bold(hour.hour)) | \(Markdown.escape(hour.departures.isEmpty ? "—" : hour.departures.joined(separator: " "))) |"
                 }.joined(separator: "\n")
                 return """
-                ### 🕒 \(Markdown.escape(schedule.label))
+                ### 🕒 \(Markdown.escape(localization.providerDateLabel(schedule.label)))
 
                 | \(localization.text(.hour)) | \(localization.text(.departures)) |
                 | ---: | --- |
@@ -2877,14 +2880,14 @@ private enum OutputFormat: String {
 
             ### ❓ \(localization.text(.explanations))
 
-            \(result.explanations.map { "- \(Markdown.escape($0))" }.joined(separator: "\n"))
+            \(result.explanations.map { "- \(Markdown.escape(localization.providerNote($0)))" }.joined(separator: "\n"))
             """
             let notes = result.notes.isEmpty ? "" : """
 
 
             ### ℹ️ \(localization.text(.notes))
 
-            \(result.notes.map { "- \(Markdown.escape($0))" }.joined(separator: "\n"))
+            \(result.notes.map { "- \(Markdown.escape(localization.providerNote($0)))" }.joined(separator: "\n"))
             """
             let municipalityLine = municipality.map {
                 "\n**\(localization.text(.municipality)):** \(Markdown.escape($0.name))"
@@ -2927,7 +2930,7 @@ private enum OutputFormat: String {
                     HTML.escape(stop.tariffZone ?? ""),
                     HTML.escape(stop.platform ?? ""),
                     HTML.escape(localization.text(stop.isSelected ? .yes : .no)),
-                    stop.notes.map(HTML.escape).joined(separator: "<br>"),
+                    stop.notes.map { HTML.escape(localization.providerNote($0)) }.joined(separator: "<br>"),
                 ]
             }
             let schedules = result.schedules.map { schedule in
@@ -2938,7 +2941,7 @@ private enum OutputFormat: String {
                     ]
                 }
                 return """
-                <h2>🕒 \(HTML.escape(schedule.label))</h2>
+                <h2>🕒 \(HTML.escape(localization.providerDateLabel(schedule.label)))</h2>
                 \(HTML.table(
                     headers: [localization.text(.hour), localization.text(.departures)],
                     rows: rows
@@ -2951,13 +2954,13 @@ private enum OutputFormat: String {
             let explanations = result.explanations.isEmpty ? "" : """
             <h2>❓ \(HTML.escape(localization.text(.explanations)))</h2>
             <ul>
-            \(result.explanations.map { "<li>\(HTML.escape($0))</li>" }.joined(separator: "\n"))
+            \(result.explanations.map { "<li>\(HTML.escape(localization.providerNote($0)))</li>" }.joined(separator: "\n"))
             </ul>
             """
             let notes = result.notes.isEmpty ? "" : """
             <h2>ℹ️ \(HTML.escape(localization.text(.notes)))</h2>
             <ul>
-            \(result.notes.map { "<li>\(HTML.escape($0))</li>" }.joined(separator: "\n"))
+            \(result.notes.map { "<li>\(HTML.escape(localization.providerNote($0)))</li>" }.joined(separator: "\n"))
             </ul>
             """
             return HTML.document(
@@ -3598,18 +3601,7 @@ private struct ConnectionDetailOutput: Encodable {
     ) -> [[String]] {
         guard let connection else { return [] }
         let route = connection.heading(emphasizeTime: emphasizeTime, escape: escape, showEndpoints: true)
-        let date = connection.departureDate.flatMap { date -> String? in
-            guard let timeZone = TimeZone(secondsFromGMT: 0) else { return nil }
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = timeZone
-            guard let day = date.date(in: calendar) else { return nil }
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: localization.language.rawValue)
-            formatter.calendar = calendar
-            formatter.timeZone = calendar.timeZone
-            formatter.dateStyle = .long
-            return "📅 \(escape(formatter.string(from: day)))"
-        }
+        let date = connection.departureDate.flatMap(localization.date).map { "📅 \(escape($0))" }
         let legs = legs.map { leg in
             let stops = leg.stops(verbose: verbose).map { row in
                 let stop = row.stop

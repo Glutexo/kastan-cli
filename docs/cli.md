@@ -307,7 +307,7 @@ swift run kastan-cli connection-detail '<reference>' -c
 ```
 
 Text, Markdown, and HTML list each leg's boarding, intermediate, and alighting stops with their scheduled
-times when IDOS supplies them. The departure date uses the full month name in the output language.
+times when IDOS supplies them. Human-readable dates spell out the weekday and month in the output language.
 Use `--verbose` (`-v`) to show each service's full route, with a continuous line marking the section from
 boarding to alighting. It also shows the full six-digit bus line number when IDOS supplies it, for example
 `Bus 980 (863980)`, and reports when the full route, basic fares, or traffic restrictions are unavailable.
@@ -332,6 +332,7 @@ swift run kastan-cli delay-history '<reference>' --format json
 
 The report shows daily departure and arrival delays for each leg, measured at the boarding and
 alighting stops. `0 min` means the service was on time. A dash means IDOS did not report a value.
+Dates spell out the weekday and month using the day supplied by IDOS, which does not include a year.
 Some legs have no history. If a leg's report fails to load, the other reports are still shown.
 
 The report supports text, Markdown, HTML, and JSON. JSON returns the compact `reference`, the

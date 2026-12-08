@@ -316,6 +316,24 @@ struct Localization {
     let language: AppLanguage
     let usesColor: Bool
 
+    private var dateLocale: Locale { Locale(identifier: language == .czech ? "cs_CZ" : "en_US") }
+
+    func date(_ date: TransitDate) -> String? {
+        AppDatePresentation.date(date, locale: dateLocale)
+    }
+
+    func providerDateLabel(_ value: String) -> String {
+        AppDatePresentation.providerLabel(value, locale: dateLocale)
+    }
+
+    func providerNote(_ value: String) -> String {
+        AppDatePresentation.providerLabel(value, locale: dateLocale, inProse: true)
+    }
+
+    func historyDate(_ value: String) -> String {
+        AppDatePresentation.historyLabel(value, locale: dateLocale)
+    }
+
     private static let idosTransportDescriptionLabels: [String: LocalizationKey] = [
         "trains": .placeDescriptionTrains,
         "buses": .placeDescriptionBuses,
