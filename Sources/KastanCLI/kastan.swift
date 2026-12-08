@@ -3276,17 +3276,14 @@ private enum OutputFormat: String {
             : Terminal.lineName(departure.lineName, mode: departure.transportMode)
         var result = "\(number). \(Terminal.bold(departure.time)) \(name) → \(departure.destination)"
 
-        if includeDetails {
-            if let tariffZone = departure.tariffZone, !tariffZone.isEmpty {
-                result += " · \(localization.text(.tariffZoneInline, tariffZone))"
-            }
-            if let platform = departure.platform, !platform.isEmpty {
-                result += " · \(localization.text(.platformInline, platform))"
-            }
-        }
-
         var details: [String] = []
         if includeDetails {
+            if let tariffZone = departure.tariffZone, !tariffZone.isEmpty {
+                details.append(localization.text(.tariffZoneInline, tariffZone))
+            }
+            if let platform = departure.platform, !platform.isEmpty {
+                details.append(localization.text(.platformInline, platform))
+            }
             details.append("\(localization.text(.identifier)): \(departure.id)")
         }
         if let via = departure.via, !via.isEmpty {

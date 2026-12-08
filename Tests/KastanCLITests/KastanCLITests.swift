@@ -2619,22 +2619,26 @@ func placeTypeFilterRejectsConflictingOperations(command: [String], filters: [St
     #expect(output.contains("Rožnov p.Radh.,,aut.st."))
     #expect(output.contains("via Frýdek-Místek,Místek,Anenská"))
     #expect(!output.contains("ID: odis:1-4286-18.06.2026 16:03:00"))
-    #expect(!output.contains("tariff zone 70 · platform 1"))
+    #expect(!output.contains("tariff zone 70"))
+    #expect(!output.contains("platform 1"))
     #expect(!output.contains("Currently no delay"))
 }
 
-@Test func departuresCommandPrintsVerboseDepartures() async {
+@Test(arguments: ["en", "cs"])
+func departuresCommandPrintsVerboseDepartures(language: String) async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(
         for: [
             "departures", "--station", "Ostrava,Hrabůvka,Benzina", "--timetable", "odis",
-            "--time", "16:00", "--limit", "1", "--verbose",
+            "--time", "16:00", "--limit", "1", "--verbose", "--language", language,
         ]
     )
+    let tariffZone = language == "cs" ? "tarifní zóna 70" : "tariff zone 70"
+    let platform = language == "cs" ? "nástupiště 1" : "platform 1"
+    let delay = language == "cs" ? "Aktuálně bez zpoždění" : "Currently no delay"
 
-    #expect(output.contains("tariff zone 70 · platform 1"))
-    #expect(output.contains("ID: odis:1-4286-18.06.2026 16:03:00"))
+    #expect(output.contains("Rožnov p.Radh.,,aut.st.\n   \(tariffZone)\n   \(platform)\n   ID: odis:1-4286-18.06.2026 16:03:00"))
     #expect(output.contains("Transdev Slezsko a.s."))
-    #expect(output.contains("Currently no delay"))
+    #expect(output.contains(delay))
 }
 
 @Test func stationTimetablesCommandPrintsCompleteMHDStationTimetable() async throws {
@@ -2953,7 +2957,7 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     )
 
     #expect(output.contains("🚏 Departures Ostrava,Hrabůvka,Benzina (ODIS)"))
-    #expect(output.contains("tariff zone 70 · platform 1"))
+    #expect(output.contains("\n   tariff zone 70\n   platform 1"))
 }
 
 @Test func departuresCommandPrintsResolvedStationName() async {
