@@ -1400,7 +1400,8 @@ func connectionDetailShowsTheFullBusLineOnlyInVerboseOutput(format: String, deta
     #expect(plain.contains("Bus 980"))
     #expect(!plain.contains("863980"))
     #expect(verbose.contains("Bus 980"))
-    #expect(verbose.contains("Bus 863980") == detailedName.contains("863980"))
+    #expect(verbose.contains("Bus 980 (863980)") == detailedName.contains("863980"))
+    #expect(!verbose.contains("Bus 863980"))
     #expect(!verbose.contains("863980 57"))
 }
 

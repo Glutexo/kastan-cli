@@ -3357,8 +3357,7 @@ private struct ConnectionDetailOutput: Encodable {
         func displayedService(verbose: Bool) -> TransitConnectionLeg {
             guard verbose, let fullBusLine, !service.name.contains(fullBusLine) else { return service }
             var displayed = service
-            let fullName = "Bus \(fullBusLine)"
-            displayed.name = service.name.isEmpty ? fullName : "\(service.name) · \(fullName)"
+            displayed.name = service.name.isEmpty ? "Bus \(fullBusLine)" : "\(service.name) (\(fullBusLine))"
             return displayed
         }
 
