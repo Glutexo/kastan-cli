@@ -1682,7 +1682,7 @@ func connectionDetailRejectsInvalidReferencesBeforeFetching(input: String) async
 }
 
 @Test(arguments: ["text", "markdown", "html"])
-func connectionBadgesAppearOnlyInVerboseOutput(format: String) async {
+func connectionBadgesFollowTheTimeSummaryAndAppearOnlyInVerboseOutput(format: String) async {
     let runner = englishCommandRunner(client: MockIDOSClient())
     let arguments = ["connections", "Praha", "Brno", "-T", "vlaky", "-l", "1", "-o", format]
     let concise = await runner.output(for: arguments)
@@ -1690,8 +1690,10 @@ func connectionBadgesAppearOnlyInVerboseOutput(format: String) async {
 
     for label in ["➡️  Direct", "⚡ Shortest"] {
         #expect(!concise.contains(label))
-        #expect(verbose.contains(label))
     }
+    let labels = "➡️  Direct · ⚡ Shortest"
+    let suffix = format == "html" ? "<span class=\"badges\">\(labels)</span>" : labels
+    #expect(verbose.contains("(3 hod 40 min) — \(suffix)"))
     #expect(concise.contains("🕒"))
 }
 
@@ -1986,8 +1988,7 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
 
     #expect(output.contains("<html lang=\"cs\">"))
     #expect(output.contains("<h1>🧭 Spojení</h1>"))
-    #expect(output.contains("➡️  Přímý · ⚡ Nejrychlejší"))
-    #expect(output.contains("🕒 <strong>12:04</strong> → <strong>15:44</strong> (3 hod 40 min)</h2>"))
+    #expect(output.contains("🕒 <strong>12:04</strong> → <strong>15:44</strong> (3 hod 40 min) — <span class=\"badges\">➡️  Přímý · ⚡ Nejrychlejší</span></h2>"))
     #expect(!output.contains("⏱️ <strong>Doba jízdy:"))
     #expect(output.contains("<span style=\"color: #008000\">R9 (R 981 Vysočina)</span>"))
     #expect(!output.contains("<th scope=\"col\">ID spoje</th>"))

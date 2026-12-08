@@ -452,8 +452,9 @@ retain their emphasis and JSON and iCalendar exports retain their data.
 
 HTML escapes values received from IDOS before placing them in the document. Each connection heading shows
 its departure time, arrival time, and duration when available. It includes the route's stop names when
-the first and last legs don't already show both endpoints. `--verbose` marks direct and shortest displayed
-connections and shows tariff zones, platforms, carriers, and delay information when IDOS supplies them. In
+the first and last legs don't already show both endpoints. With `--verbose`, labels for direct and shortest
+connections follow the time summary. The output also shows tariff zones, platforms, carriers, and delay
+information when IDOS supplies them. In
 verbose terminal output, each leg shows the departure and arrival stops on separate lines, with tariff zones
 and platform details indented below the stop they belong to. The verbose terminal output of `departures`
 also puts the tariff zone and platform on separate indented lines below each result.

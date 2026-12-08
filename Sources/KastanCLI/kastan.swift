@@ -2281,7 +2281,7 @@ private enum OutputFormat: String {
                 } ?? ""
 
                 return """
-                ### \(index + 1). \(item.labelPrefix(includeDetails: output.verbose, localization: localization))\(heading)
+                ### \(index + 1). \(heading)\(item.labelSuffix(includeDetails: output.verbose, localization: localization))
 
                 \(detail)\(tableHeader)
                 \(legs)
@@ -2318,11 +2318,11 @@ private enum OutputFormat: String {
                 content = output.items.enumerated().map { index, item in
                     let connection = item.connection
                     let badges = item.labels(includeDetails: output.verbose, localization: localization)
-                    let badgePrefix = badges.isEmpty
+                    let badgeSuffix = badges.isEmpty
                         ? ""
-                        : "<span class=\"badges\">\(HTML.escape(badges.joined(separator: " · ")))</span> — "
+                        : " — <span class=\"badges\">\(HTML.escape(badges.joined(separator: " · ")))</span>"
                     let summary = connection.heading(emphasizeTime: HTML.strong, escape: HTML.escape)
-                    let heading = "<h2>\(index + 1). \(badgePrefix)\(summary)</h2>"
+                    let heading = "<h2>\(index + 1). \(summary)\(badgeSuffix)</h2>"
                     let detail = item.detailReference.map {
                         detailReferenceLine($0, localization: localization) + "\n"
                     } ?? ""
@@ -3403,15 +3403,15 @@ private struct ConnectionOutput: Encodable {
         ].compactMap(\.self)
     }
 
-    func labelPrefix(includeDetails: Bool, localization: Localization) -> String {
+    func labelSuffix(includeDetails: Bool, localization: Localization) -> String {
         let labels = labels(includeDetails: includeDetails, localization: localization)
-        return labels.isEmpty ? "" : "\(labels.joined(separator: " · ")) — "
+        return labels.isEmpty ? "" : " — \(labels.joined(separator: " · "))"
     }
 
     func summaryLine(number: Int, includeDetails: Bool, localization: Localization) -> String {
-        let prefix = labelPrefix(includeDetails: includeDetails, localization: localization)
         let heading = connection.heading(emphasizeTime: Terminal.bold, escape: { $0 })
-        var lines = ["\(number). \(prefix)\(heading)"]
+        let suffix = labelSuffix(includeDetails: includeDetails, localization: localization)
+        var lines = ["\(number). \(heading)\(suffix)"]
         if let detailReference {
             lines.append("   " + OutputFormat.text.detailReferenceLine(detailReference, localization: localization))
         }
