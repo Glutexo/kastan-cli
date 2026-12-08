@@ -79,7 +79,7 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
     let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
     let help = await runner.output(for: ["--help", "--language", language])
     let commands = [
-        "suggest", "stations", "connections", "departures", "connection-detail", "station-timetables", "service",
+        "suggest", "stations", "connections", "departures", "connection-detail", "delay-history", "station-timetables", "service",
         "aliases", "timetables",
     ]
     let commandList = language == "cs" ? "📚 Příkazy" : "📚 Commands"
@@ -99,6 +99,61 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
     #expect(!help.contains("--timetable"))
     #expect(!help.contains("--detail"))
     #expect(lines.allSatisfy { $0.count <= width })
+}
+
+
+@Test(arguments: ["text", "markdown", "html", "json"])
+func delayHistoryCommandRendersEachLegAndShowsMissingValues(format: String) async throws {
+    let runner = englishCommandRunner(client: MockIDOSClient(loadDelayHistory: { reference, language in
+        #expect(reference.compact == "vlaky:abc.123")
+        #expect(language == .czech)
+        return [
+            .init(number: 1, status: .available, history: .init(
+                departureStop: "Frýdek-Místek", arrivalStop: "Veřovice & okolí",
+                days: [.init(date: "7.12. po", departureDelay: nil, arrivalDelay: 0)]
+            )),
+            .init(number: 2, status: .unavailable, history: nil),
+            .init(number: 3, status: .failed, history: nil),
+        ]
+    }))
+    let output = await runner.output(for: [
+        "delay-history", "https://idos.cz/en/vlaky/spojeni/prehled/?p=abc.123", "--language", "cs", "--format", format,
+    ])
+    if format == "json" {
+        let report = try #require(try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any])
+        #expect(report["reference"] as? String == "vlaky:abc.123")
+        let legs = try #require(report["legs"] as? [[String: Any]])
+        #expect(legs.compactMap { $0["status"] as? String } == ["available", "unavailable", "failed"])
+        let history = try #require(legs.first?["history"] as? [String: Any])
+        #expect(history["arrivalStop"] as? String == "Veřovice & okolí")
+        let days = try #require(history["days"] as? [[String: Any]])
+        #expect(days.first?["date"] as? String == "7.12. po")
+        #expect(days.first?["departureDelay"] == nil)
+        #expect(days.first?["arrivalDelay"] as? Int == 0)
+    } else {
+        for fragment in ["Přehled zpoždění (Vlaky)", "Frýdek-Místek → Veřovice", "Datum", "Odjezd", "Příjezd",
+                         "7.12. po", "0 min", "—", "Úsek 2", "Úsek 3", "nepodařilo načíst"] {
+            #expect(output.contains(fragment))
+        }
+        if format == "html" || format == "markdown" {
+            #expect(output.contains("Veřovice &amp; okolí"))
+        }
+        if format == "markdown" {
+            #expect(output.contains("| 7.12. po | — | 0 min |"))
+        }
+    }
+}
+
+@Test func delayHistoryHelpDocumentsTheConnectionReferenceAndRejectsCalendarExport() async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let help = await runner.output(for: ["delay-history", "--help"])
+    #expect(help.contains("delay-history <reference>"))
+    #expect(help.contains("connections --detail"))
+    let error = await runner.output(for: ["delay-history", "vlaky:abc.123", "--format", "ics"])
+    #expect(error.hasPrefix("❌ Error:"))
+    #expect(error.contains("delay-history"))
+    let foreign = await runner.output(for: ["delay-history", "https://example.com/vlaky/spojeni/prehled/?p=abc.123"])
+    #expect(foreign.hasPrefix("❌ Error:"))
 }
 
 @Test func connectionHelpShowsAllConnectionOptions() async {
@@ -3413,7 +3468,9 @@ private func timetableName(in output: String) throws -> String? {
     return timetables.first?["displayName"] as? String
 }
 
-private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, IDOSPermanentCalendarProviding {
+private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, IDOSPermanentCalendarProviding,
+    IDOSDelayHistoryProviding
+{
     let descriptor = TransitDataSourceDescriptor.idos
     var expectedConnectionTimetable = "vlaky"
     var expectedFrom = "Praha"
@@ -3464,6 +3521,7 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, 
     var expectedStationTimetableTo = "Sídliště Libuš"
     var expectedStationTimetableLanguage: IDOSLanguage = .english
     var loadConnectionSearchOptions: (@Sendable (TransitTimetable, TransitLanguage) throws -> TransitConnectionSearchOptions)?
+    var loadDelayHistory: (@Sendable (IDOSConnectionReference, TransitLanguage) throws -> [IDOSDelayHistoryLeg])?
     var loadConnectionDetail: (@Sendable (TransitConnection, TransitTimetable, TransitLanguage) throws -> TransitConnectionDetail)?
     var loadServiceDetail: (@Sendable (String, TransitTimetable, TransitLanguage) throws -> TransitServiceDetail)?
     var loadPermanentCalendar: (@Sendable (URL, TransitTimetable, TransitLanguage) throws -> String)?
@@ -3602,6 +3660,14 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, 
     func connectionCalendar(at permalink: URL, timetable: TransitTimetable, language: TransitLanguage) async throws -> String {
         let load = try #require(loadPermanentCalendar)
         return try load(permalink, timetable, language)
+    }
+
+    func delayHistory(for reference: IDOSConnectionReference, language: TransitLanguage) async throws -> [IDOSDelayHistoryLeg] {
+        guard let loadDelayHistory else {
+            Issue.record("Unexpected delay history request")
+            return []
+        }
+        return try loadDelayHistory(reference, language)
     }
 
     func connectionDetail(

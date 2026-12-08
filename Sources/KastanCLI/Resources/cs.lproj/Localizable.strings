@@ -270,5 +270,13 @@
 "help.connectionDetailExampleCommand" = "{command} connection-detail '{0}'";
 "help.connectionCalendarExportExample" = "Export do souboru .ics";
 "help.connectionCalendarImportExample" = "Import do kalendáře na macOS";
+"help.delayHistorySummary" = "Zobrazí zpoždění při odjezdu a příjezdu po jednotlivých dnech pro každý úsek spojení";
+"usage.delayHistory" = "{command} delay-history <reference> [-o text|markdown|html|json]";
+"help.delayHistoryLookup" = "Z příkazu {command} connections --detail zkopírujte celou hodnotu z řádku Detail včetně předpony jízdního řádu. Lze použít i celý trvalý odkaz IDOSu.";
+"output.delayHistory" = "Přehled zpoždění";
+"output.delayHistoryLeg" = "Úsek {0}";
+"output.noDelayHistory" = "IDOS zde neposkytuje přehled zpoždění.";
+"output.delayHistoryFailed" = "Přehled zpoždění se pro tento úsek nepodařilo načíst.";
+"error.delayHistoryUnavailable" = "Zdroj {0} neposkytuje přehled zpoždění.";
 "help.connectionDetailLookup" = "Příkaz přijímá i plný odkaz IDOSu z pole shareURL ve výstupu JSON.";
 "help.aliasLocation" = "Aliasy zastávek jsou uloženy v ~/.config/kastan/aliases.json, pokud není nastavena proměnná KASTAN_ALIAS_DATABASE.";

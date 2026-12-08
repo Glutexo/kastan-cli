@@ -320,6 +320,26 @@ its `timetable`, and arrays for `fares`, `trafficRestrictions`, and `information
 `text` and a `links` array with `label` and `url` fields. Empty arrays mean IDOS supplied no entries.
 The calendar-import confirmation in JSON contains `reference`, `timetable`, and `path`.
 
+#### Delay History
+
+Run `connections --detail` and copy the full value from the detail link line. Pass it to
+`delay-history`, or pass the full IDOS permanent link.
+
+```sh
+swift run kastan-cli delay-history '<reference>'
+swift run kastan-cli delay-history '<reference>' --format json
+```
+
+The report shows daily departure and arrival delays for each leg, measured at the boarding and
+alighting stops. `0 min` means the service was on time. A dash means IDOS did not report a value.
+Some legs have no history. If a leg's report fails to load, the other reports are still shown.
+
+The report supports text, Markdown, HTML, and JSON. JSON returns the compact `reference`, the
+`timetable`, and the ordered `legs`. Each leg has a `number` and a `status` of `available`,
+`unavailable`, or `failed`. For an available leg, `history` contains `departureStop`,
+`arrivalStop`, and `days`. Each day has a `date` as shown by IDOS, plus `departureDelay` and
+`arrivalDelay` in minutes where available.
+
 ### Departures
 
 Search a station board by departures or arrivals:

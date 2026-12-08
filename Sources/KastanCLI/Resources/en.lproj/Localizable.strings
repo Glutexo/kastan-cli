@@ -270,5 +270,13 @@
 "help.connectionDetailExampleCommand" = "{command} connection-detail '{0}'";
 "help.connectionCalendarExportExample" = "Export to an .ics file";
 "help.connectionCalendarImportExample" = "Import into Calendar on macOS";
+"help.delayHistorySummary" = "Show daily departure and arrival delays for each leg of a connection";
+"usage.delayHistory" = "{command} delay-history <reference> [-o text|markdown|html|json]";
+"help.delayHistoryLookup" = "Use the entire value from the Detail link line in {command} connections --detail, including the timetable prefix. The full IDOS permanent link also works.";
+"output.delayHistory" = "Delay history";
+"output.delayHistoryLeg" = "Leg {0}";
+"output.noDelayHistory" = "IDOS provides no delay history here.";
+"output.delayHistoryFailed" = "Could not load delay history for this leg.";
+"error.delayHistoryUnavailable" = "Delay history is unavailable from {0}.";
 "help.connectionDetailLookup" = "The full IDOS link in the JSON shareURL field also works.";
 "help.aliasLocation" = "Stop aliases are stored in ~/.config/kastan/aliases.json unless KASTAN_ALIAS_DATABASE is set.";

@@ -143,6 +143,7 @@ struct CommandRunner {
     private enum Command: String, CaseIterable {
         case suggest, stations, connections
         case connectionDetail = "connection-detail"
+        case delayHistory = "delay-history"
         case departures
         case stationTimetables = "station-timetables"
         case service, aliases, timetables
@@ -157,6 +158,7 @@ struct CommandRunner {
             case .stations: .helpStationsSummary
             case .connections: .helpConnectionsSummary
             case .connectionDetail: .helpConnectionDetailSummary
+            case .delayHistory: .helpDelayHistorySummary
             case .departures: .helpDeparturesSummary
             case .stationTimetables: .helpStationTimetablesSummary
             case .service: .helpServiceSummary
@@ -171,6 +173,7 @@ struct CommandRunner {
             case .stations: [.usageStations]
             case .connections: [.usageConnections]
             case .connectionDetail: [.usageConnectionDetail]
+            case .delayHistory: [.usageDelayHistory]
             case .departures: [.usageDepartures]
             case .stationTimetables: [.usageStationTimetables]
             case .service: [.usageService]
@@ -188,7 +191,7 @@ struct CommandRunner {
             case .service: serviceValueOptions
             case .aliases: aliasAddValueOptions
             case .connectionDetail: formatOptions.union(connectionDetailFlags)
-            case .timetables: formatOptions
+            case .delayHistory, .timetables: formatOptions
             }
         }
 
@@ -403,6 +406,8 @@ struct CommandRunner {
             return try await connectionsOutput(for: commandArguments, localization: localization)
         case .connectionDetail:
             return try await connectionDetailOutput(for: commandArguments, localization: localization)
+        case .delayHistory:
+            return try await delayHistoryOutput(for: commandArguments, localization: localization)
         case .departures:
             return try await departuresOutput(for: commandArguments, localization: localization)
         case .stationTimetables:
@@ -647,7 +652,7 @@ struct CommandRunner {
                 case .suggest, .stations:
                     let example = "'Frýdek-Místek (\(localization.text(.placeDescriptionStation)))'"
                     content.append(placeTypeHelpExample(example, localization: localization, layout: layout))
-                case .connectionDetail, .service, .timetables:
+                case .connectionDetail, .delayHistory, .service, .timetables:
                     break
                 }
             }
@@ -681,6 +686,9 @@ struct CommandRunner {
                 additions["--add-to-calendar"] = examples.calendarImport
                 content.append(connectionDetailHelpExample(localization: localization, layout: layout, indent: 0))
                 content.append(layout.paragraph(localization.text(.helpConnectionDetailLookup)))
+            }
+            if command == .delayHistory {
+                content.append(layout.paragraph(localization.text(.helpDelayHistoryLookup)))
             }
             if command.optionNames.contains("--timetable") {
                 if includesSelectedDataSource {
@@ -1172,6 +1180,28 @@ struct CommandRunner {
         return try format.renderConnectionDetail(
             ConnectionDetailOutput(id: reference.compact, timetable: timetable, detail: detail, legs: legs),
             verbose: options.contains("--verbose", short: "-v"),
+            localization: localization
+        )
+    }
+
+    private func delayHistoryOutput(for arguments: [String], localization: Localization) async throws -> String {
+        let options = CommandOptions(arguments)
+        try options.rejectUnknownOptions(allowedValueOptions: Self.formatOptions)
+        let format = try options.outputFormat(for: Command.delayHistory.rawValue)
+        let positional = positionalValues(in: options)
+        guard positional.count == 1, let input = positional.first, !input.isEmpty else {
+            throw CommandError.usage(.usageDelayHistory)
+        }
+        guard let provider = dataSource as? any IDOSDelayHistoryProviding, let baseURL = connectionDetailBaseURL else {
+            throw CommandError.delayHistoryUnavailable(dataSource.descriptor.displayName)
+        }
+        guard let reference = IDOSConnectionReference(argument: input, baseURL: baseURL) else {
+            throw CommandError.invalidConnectionReference
+        }
+        let timetable = try dataSource.resolveTimetable(reference.timetable)
+        let legs = try await provider.delayHistory(for: reference, language: localization.language.idosLanguage)
+        return try format.renderDelayHistory(
+            DelayHistoryOutput(reference: reference.compact, timetable: timetable, legs: legs),
             localization: localization
         )
     }
@@ -1857,6 +1887,7 @@ private enum CommandError: Error {
     case conflictingAliasTimetables(TransitTimetable, TransitTimetable)
     case calendarImportUnavailable
     case connectionDetailsUnavailable(String)
+    case delayHistoryUnavailable(String)
     case invalidConnectionReference
     case unknownCommand(String, usage: String)
     case unknownOption(String)
@@ -1923,6 +1954,8 @@ private enum CommandError: Error {
             return localization.text(.calendarImportUnavailable)
         case .connectionDetailsUnavailable(let source):
             return localization.text(.connectionDetailsUnavailable, source)
+        case .delayHistoryUnavailable(let source):
+            return localization.text(.delayHistoryUnavailable, source)
         case .invalidConnectionReference:
             return localization.text(.invalidConnectionReference)
         case .unknownCommand(let value, _):
@@ -2320,6 +2353,66 @@ private enum OutputFormat: String {
             return "<p\(attributes)>🔗 \(HTML.escape(label)): \(HTML.code(reference))</p>"
         case .json, .ics:
             return ""
+        }
+    }
+
+    func renderDelayHistory(_ output: DelayHistoryOutput, localization: Localization) throws -> String {
+        let timetable = localization.timetableName(output.timetable)
+        let title = "⏱️ \(localization.text(.delayHistory)) (\(timetable))"
+        let headers = [localization.text(.date), localization.text(.departure), localization.text(.arrival)]
+        let noHistory = localization.text(.noDelayHistory)
+        let sections = output.legs.map { leg -> String in
+            var heading = localization.text(.delayHistoryLeg, String(leg.number))
+            let message = leg.status == .failed ? localization.text(.delayHistoryFailed) : noHistory
+            let rows = leg.history.map { history in
+                heading += " · \(history.departureStop) → \(history.arrivalStop)"
+                return history.days.map { day in
+                    [day.date, day.departureDelay.map { "\($0) min" } ?? "—", day.arrivalDelay.map { "\($0) min" } ?? "—"]
+                }
+            }
+
+            switch self {
+            case .text:
+                let body = rows.map { rows in
+                    let table = [headers] + rows
+                    let widths = headers.indices.map { index in table.map { $0[index].count }.max() ?? 0 }
+                    return table.map { row in
+                        row.enumerated().map { index, cell in
+                            index == row.count - 1 ? cell : cell + String(repeating: " ", count: widths[index] - cell.count)
+                        }.joined(separator: "  ")
+                    }.joined(separator: "\n")
+                } ?? message
+                return "\(heading)\n\(body)"
+            case .markdown:
+                let body = rows.map { rows in
+                    ([headers, Array(repeating: "---", count: headers.count)] + rows).map { row in
+                        "| \(row.map(Markdown.detailText).joined(separator: " | ")) |"
+                    }.joined(separator: "\n")
+                } ?? Markdown.detailText(message)
+                return "### \(Markdown.detailText(heading))\n\n\(body)"
+            case .html:
+                let body = rows.map { HTML.table(headers: headers, rows: $0.map { $0.map(HTML.escape) }) }
+                    ?? "<p>\(HTML.escape(message))</p>"
+                return "<h2>\(HTML.escape(heading))</h2>\n\(body)"
+            case .json, .ics:
+                return ""
+            }
+        }
+
+        switch self {
+        case .text:
+            return ([title] + (sections.isEmpty ? [noHistory] : sections)).joined(separator: "\n\n")
+        case .markdown:
+            let heading = "## \(Markdown.detailText(title))"
+            return ([heading] + (sections.isEmpty ? [Markdown.detailText(noHistory)] : sections)).joined(separator: "\n\n")
+        case .html:
+            let body = (["<h1>\(HTML.escape(title))</h1>"] + (sections.isEmpty
+                ? ["<p>\(HTML.escape(noHistory))</p>"] : sections)).joined(separator: "\n")
+            return HTML.document(title: title, localization: localization, body: body)
+        case .json:
+            return try JSON.write(output)
+        case .ics:
+            throw CommandError.unsupportedOutputFormat(format: "ics", command: "delay-history")
         }
     }
 
@@ -3378,6 +3471,12 @@ private enum BusLineName {
         guard !shortName.contains(number) else { return shortName }
         return shortName.isEmpty ? "Bus \(number)" : "\(shortName) (\(number))"
     }
+}
+
+private struct DelayHistoryOutput: Encodable {
+    let reference: String
+    let timetable: TransitTimetable
+    let legs: [IDOSDelayHistoryLeg]
 }
 
 private struct ConnectionDetailOutput: Encodable {

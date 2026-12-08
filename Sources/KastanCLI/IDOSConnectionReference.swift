@@ -1,4 +1,5 @@
 import Foundation
+import Kastan
 
 /// The two variable parts of an IDOS itinerary link. The locale is chosen when the link is opened.
 struct IDOSConnectionReference {
@@ -42,11 +43,12 @@ struct IDOSConnectionReference {
         self.init(timetable: String(path[0]), token: token)
     }
 
-    func permalink(baseURL: URL) -> URL? {
+    func permalink(baseURL: URL, language: TransitLanguage = .czech) -> URL? {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false),
               let encodedToken = token.addingPercentEncoding(withAllowedCharacters: Self.queryValueCharacters)
         else { return nil }
-        components.path = "/\(timetable)/spojeni/prehled/"
+        let languagePrefix = language == .english ? "/en" : ""
+        components.path = "\(languagePrefix)/\(timetable)/spojeni/prehled/"
         components.percentEncodedQuery = "p=\(encodedToken)"
         components.fragment = nil
         return components.url
