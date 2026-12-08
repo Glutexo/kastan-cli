@@ -2103,7 +2103,7 @@ private enum OutputFormat: String {
             return (["🔎 \(title) (\(localization.timetableName(output.timetable))):"] + output.suggestions.enumerated().map { index, suggestion in
                 let detail = suggestionDetails(suggestion, localization: localization).joined(separator: ", ")
                 return "\(index + 1). \(suggestion.text)\(detail.isEmpty ? "" : " - \(detail)")"
-            }).joined(separator: "\n")
+            }).joined(separator: "\n\n")
         case .markdown:
             guard !output.suggestions.isEmpty else {
                 return "## 🔎 \(title)\n\n\(localization.text(.noSuggestedPlaces))"
@@ -2170,7 +2170,7 @@ private enum OutputFormat: String {
             return (["🚏 \(title) (\(localization.timetableName(output.timetable))):"] + output.stations.enumerated().map { index, station in
                 let detail = suggestionDetails(station, localization: localization).joined(separator: ", ")
                 return "\(index + 1). \(station.text)\(detail.isEmpty ? "" : " - \(detail)")"
-            }).joined(separator: "\n")
+            }).joined(separator: "\n\n")
         case .markdown:
             guard !output.stations.isEmpty else {
                 return "## 🚏 \(title)\n\n\(localization.text(.noStations))"
@@ -2242,7 +2242,8 @@ private enum OutputFormat: String {
 
             return """
             🧭 \(title) \(routeDescription(output.request, localization: localization)) (\(localization.timetableName(output.request.timetable))):
-            \(rows.joined(separator: "\n"))
+
+            \(rows.joined(separator: "\n\n"))
             """
         case .markdown:
             guard !output.connections.isEmpty else {
@@ -2429,7 +2430,7 @@ private enum OutputFormat: String {
                         }.joined(separator: "  ")
                     }.joined(separator: "\n")
                 } ?? message
-                return "\(heading)\n\(body)"
+                return "\(heading)\n\n\(body)"
             case .markdown:
                 let body = rows.map { rows in
                     ([headers, Array(repeating: "---", count: headers.count)] + rows).map { row in
@@ -2579,12 +2580,13 @@ private enum OutputFormat: String {
                 let notes = stop.notes.map { "\n      \(ServiceStopNote.render($0))" }.joined()
                 let suffix = details.isEmpty ? "" : " — \(details.joined(separator: " · "))"
                 return "\(index + 1). 📍 \(stop.name)\(suffix)\(notes)"
-            }.joined(separator: "\n")
+            }.joined(separator: "\n\n")
             let date = service.date.map { "\n   📅 \(localization.text(.date)): \(localization.providerDateLabel($0))" } ?? ""
             let information = service.information.isEmpty ? "" : """
 
 
             ℹ️ \(localization.text(.information)):
+
             \(service.serviceInformation.map { "   \(localization.providerNote($0.displayText))" }.joined(separator: "\n"))
             """
             let name = localization.usesColor
@@ -2594,7 +2596,9 @@ private enum OutputFormat: String {
             return """
             \(name) · \(localization.text(.service)) (\(localization.timetableName(service.timetable)))
                🆔 \(localization.text(.serviceIdentifier)): \(service.id)\(date)
+
             🛤️ \(localization.text(.route)):
+
             \(stops)\(information)
             """
         case .markdown:
@@ -2732,7 +2736,8 @@ private enum OutputFormat: String {
 
             return """
             🚏 \(title) \(stationName) (\(localization.timetableName(output.request.timetable))):
-            \(rows.joined(separator: "\n"))
+
+            \(rows.joined(separator: "\n\n"))
             """
         case .markdown:
             guard !output.departures.isEmpty else {
@@ -2871,13 +2876,13 @@ private enum OutputFormat: String {
                 details.append(contentsOf: stop.notes.map(localization.providerNote))
                 let suffix = details.isEmpty ? "" : " · \(details.joined(separator: " · "))"
                 return "\(index + 1). \(stop.isSelected ? "📍" : "🚏") \(stop.name)\(suffix)"
-            }.joined(separator: "\n")
+            }.joined(separator: "\n\n")
             let schedules = result.schedules.map { schedule in
                 let hours = schedule.hours.map { hour in
                     let departures = hour.departures.isEmpty ? "—" : hour.departures.joined(separator: " ")
                     return "   \(Terminal.bold(hour.hour)): \(departures)"
                 }.joined(separator: "\n")
-                return "🕒 \(localization.providerDateLabel(schedule.label)):\n\(hours)"
+                return "🕒 \(localization.providerDateLabel(schedule.label)):\n\n\(hours)"
             }.joined(separator: "\n\n")
             let lockout = result.isLockout
                 ? "\n🚧 \(localization.text(.lockoutTimetable))"
@@ -2886,18 +2891,22 @@ private enum OutputFormat: String {
 
 
             ❓ \(localization.text(.explanations)):
+
             \(result.explanations.map { "   • \(localization.providerNote($0))" }.joined(separator: "\n"))
             """
             let notes = result.notes.isEmpty ? "" : """
 
 
             ℹ️ \(localization.text(.notes)):
+
             \(result.notes.map { "   • \(localization.providerNote($0))" }.joined(separator: "\n"))
             """
 
             return """
             🗓️ \(localization.text(.stationTimetable)) \(lineName) · \(result.fromStop) → \(result.toStop) (\(timetableContext)):\(lockout)
+
             🛤️ \(localization.text(.route)):
+
             \(routeRows)
 
             \(schedules)\(explanations)\(notes)
@@ -3048,6 +3057,7 @@ private enum OutputFormat: String {
 
             return """
             🗂 \(title):
+
             \(rows.joined(separator: "\n"))
 
             \(localization.text(.customTimetableHint))
@@ -3108,6 +3118,7 @@ private enum OutputFormat: String {
 
             return """
             🌰 \(title):
+
             \(rows.joined(separator: "\n"))
 
             \(localization.text(.database)): \(output.path)

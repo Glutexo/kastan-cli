@@ -1083,8 +1083,7 @@ func outputAppearanceOptionsRejectAttachedValues(flag: String) async {
 @Test func suggestCommandPrintsSuggestions() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["suggest", "Praha", "--timetable", "pid"])
 
-    #expect(output.contains("🔎 Suggested places (Prague + PID)"))
-    #expect(output.contains("Praha hl.n."))
+    #expect(output.contains("🔎 Suggested places (Prague + PID):\n\n1. Praha hl.n."))
     #expect(output.contains("station"))
 }
 
@@ -1198,8 +1197,7 @@ func outputAppearanceOptionsRejectAttachedValues(flag: String) async {
 @Test func stationsCommandPrintsStations() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["stations", "Praha", "--timetable", "pid"])
 
-    #expect(output.contains("🚏 Stations (Prague + PID):"))
-    #expect(output.contains("Praha hl.n."))
+    #expect(output.contains("🚏 Stations (Prague + PID):\n\n1. Praha hl.n."))
     #expect(output.contains("station"))
 }
 
@@ -2608,6 +2606,32 @@ func placeTypeFilterRejectsConflictingOperations(command: [String], filters: [St
     )
 }
 
+@Test(arguments: [false, true])
+func connectionsAndDeparturesSeparateNumberedResults(verbose: Bool) async {
+    let client = MockIDOSClient(
+        connectionResults: [
+            connectionResult(id: "1", duration: "3 h", legNames: ["R 1"]),
+            connectionResult(id: "2", duration: "4 h", legNames: ["R 2"]),
+        ],
+        departureResults: ["first", "second"].map {
+            TransitDeparture(id: $0, time: "16:00", lineName: "S1", transportMode: .train, destination: "Ostrava")
+        }
+    )
+    let runner = englishCommandRunner(client: client)
+    let options = verbose ? ["--verbose"] : []
+    let requests = [
+        ["connections", "Praha", "Brno", "-T", "vlaky"],
+        ["departures", "Ostrava,Hrabůvka,Benzina", "-T", "odis"],
+    ]
+
+    for arguments in requests {
+        let output = await runner.output(for: arguments + options)
+        #expect(output.contains("):\n\n1. "))
+        #expect(output.contains("\n\n2. "))
+        #expect(!output.hasSuffix("\n"))
+    }
+}
+
 @Test func departuresCommandPrintsDepartures() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(
         for: ["departures", "--station", "Ostrava,Hrabůvka,Benzina", "--timetable", "odis", "--time", "16:00", "--limit", "1"]
@@ -2652,9 +2676,8 @@ func departuresCommandPrintsVerboseDepartures(language: String) async {
 
     #expect(output.contains("🗓️ Station Timetable 🚌 Bus 154 · Strašnická → Sídliště Libuš (Prague + PID)"))
     #expect(output.contains("🚧 Lockout timetable"))
-    #expect(output.contains("🛤️ Route:"))
-    #expect(output.contains("1. 📍 Strašnická · +0 min · tariff zone 0 · platform 1 · Selected · request stop"))
-    #expect(output.contains("2. 🚏 Na Hroudě · +1 min · tariff zone B · platform 2 · wheelchair accessible stop"))
+    #expect(output.contains("🛤️ Route:\n\n1. 📍 Strašnická · +0 min · tariff zone 0 · platform 1 · Selected · request stop"))
+    #expect(output.contains("\n\n2. 🚏 Na Hroudě · +1 min · tariff zone B · platform 2 · wheelchair accessible stop"))
     #expect(output.contains("🕒 Friday, July 17, 2026:"))
     #expect(output.contains("\u{001B}[1m5\u{001B}[0m: 13 35A 55"))
     #expect(output.contains("❓ Explanations:"))
@@ -2857,10 +2880,9 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(output.contains("🚆 \u{001B}[38;2;0;128;0mRJ 1051 RegioJet\u{001B}[0m · Service (Trains)"))
     #expect(output.contains("   🆔 Service ID: vlaky:0-74552-18.06.2026 12:04:00"))
     #expect(output.contains("   📅 Date: Thursday, June 18, 2026"))
-    #expect(output.contains("🛤️ Route:"))
-    #expect(output.contains("1. 📍 Praha-Zahradní Město — Departure \u{001B}[1m11:45\u{001B}[0m · track 3 · 0 km"))
+    #expect(output.contains("🛤️ Route:\n\n1. 📍 Praha-Zahradní Město — Departure \u{001B}[1m11:45\u{001B}[0m · track 3 · 0 km"))
     #expect(output.contains("🚧 Traffic restrictions"))
-    #expect(output.contains("2. 📍 Praha hl.n. — Arrival \u{001B}[1m11:53\u{001B}[0m · Departure \u{001B}[1m12:04\u{001B}[0m"))
+    #expect(output.contains("\n\n2. 📍 Praha hl.n. — Arrival \u{001B}[1m11:53\u{001B}[0m · Departure \u{001B}[1m12:04\u{001B}[0m"))
     #expect(output.contains("🚇 transfer to the undeground"))
     #expect(output.contains("♿ wheelchair accessible station"))
     #expect(output.contains("🚉 rail station"))
@@ -3072,7 +3094,7 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
 @Test func timetablesCommandPrintsCommonAliases() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["timetables"])
 
-    #expect(output.contains("🗂 Timetables:"))
+    #expect(output.contains("🗂 Timetables:\n\n  "))
     #expect(output.contains("vlakyautobusymhdvse"))
     #expect(output.contains("All timetables"))
     #expect(output.contains("pid"))
@@ -3145,8 +3167,7 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(addOutput.contains("🌰 Alias added: home → Frýdek,Na Veselé (ODIS)"))
 
     let listOutput = await runner.output(for: ["aliases", "list"])
-    #expect(listOutput.contains("🌰 Stop aliases:"))
-    #expect(listOutput.contains("home → Frýdek,Na Veselé (ODIS)"))
+    #expect(listOutput.contains("🌰 Stop aliases:\n\n  home → Frýdek,Na Veselé (ODIS)"))
 
     let jsonOutput = await runner.output(for: ["aliases", "list", "-o", "json"])
     let json = try jsonDictionary(jsonOutput)

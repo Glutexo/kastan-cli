@@ -448,7 +448,8 @@ swift run kastan-cli timetables --format json
 Text retains IDOS line colors as ANSI colors. Markdown and HTML retain them as portable inline styles. Use
 `--no-color` to omit line and detail link colors and use the browser's default colors in HTML. Use `--no-emoji` to omit emoji
 from the results, help, and error messages. Both flags apply to all commands and can be used together. Times
-retain their emphasis and JSON and iCalendar exports retain their data.
+retain their emphasis and JSON and iCalendar exports retain their data. Terminal lists have a blank line after
+their heading and between numbered results.
 
 HTML escapes values received from IDOS before placing them in the document. Each connection heading shows
 its departure time, arrival time, and duration when available. It includes the route's stop names when
