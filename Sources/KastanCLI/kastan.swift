@@ -2186,7 +2186,8 @@ private enum OutputFormat: String {
                         return "| \(lineName) | \(Markdown.escape(leg.fromStation)) | \(Markdown.escape(leg.fromTariffZone ?? "")) | \(Markdown.escape(leg.fromPlatform ?? "")) | \(Markdown.bold(leg.departureTime)) | \(Markdown.escape(leg.toStation)) | \(Markdown.escape(leg.toTariffZone ?? "")) | \(Markdown.escape(leg.toPlatform ?? "")) | \(Markdown.bold(leg.arrivalTime)) | \(Markdown.escape(leg.carrier ?? "")) | \(Markdown.escape(localization.delayStatus(leg.delay) ?? "")) |"
                     }
 
-                    return "| \(lineName) | \(Markdown.escape(leg.fromStation)) | \(Markdown.bold(leg.departureTime)) | \(Markdown.escape(leg.toStation)) | \(Markdown.bold(leg.arrivalTime)) |"
+                    let punctuality = historicalPunctualityHTML(leg.delay, localization: localization)
+                    return "| \(lineName)\(punctuality) | \(Markdown.escape(leg.fromStation)) | \(Markdown.bold(leg.departureTime)) | \(Markdown.escape(leg.toStation)) | \(Markdown.bold(leg.arrivalTime)) |"
                 }.joined(separator: "\n")
                 let tableHeader = output.verbose ? """
                 | \(localization.text(.line)) | \(localization.text(.from)) | \(localization.text(.fromTariffZone)) | \(localization.text(.fromPlatform)) | \(localization.text(.departure)) | \(localization.text(.to)) | \(localization.text(.toTariffZone)) | \(localization.text(.toPlatform)) | \(localization.text(.arrival)) | \(localization.text(.carrier)) | \(localization.text(.delay)) |
@@ -2265,7 +2266,7 @@ private enum OutputFormat: String {
                         }
 
                         return [
-                            lineName,
+                            lineName + historicalPunctualityHTML(leg.delay, localization: localization),
                             HTML.escape(leg.fromStation),
                             HTML.strong(leg.departureTime),
                             HTML.escape(leg.toStation),
@@ -2304,6 +2305,10 @@ private enum OutputFormat: String {
         case .ics:
             throw CommandError.unsupportedOutputFormat(format: "iCal", command: "connections renderer")
         }
+    }
+
+    private func historicalPunctualityHTML(_ delay: String?, localization: Localization) -> String {
+        localization.delayStatus(delay, historicalOnly: true).map { "<br>⏱️ \(HTML.escape($0))" } ?? ""
     }
 
     func detailReferenceLine(_ reference: String, localization: Localization) -> String {
@@ -3302,14 +3307,13 @@ private struct ConnectionOutput: Encodable {
                 ]
                     .filter { !$0.isEmpty }
                     .joined(separator: " ")
-                let details = includeDetails ? [
-                    leg.carrier.map { "🏢 \($0)" },
-                    localization.delayStatus(leg.delay).map { "⏱️ \($0)" },
-                ]
+                let carrier = includeDetails ? leg.carrier.map { "🏢 \($0)" } : nil
+                let delay = localization.delayStatus(leg.delay, historicalOnly: !includeDetails)
+                let details = [carrier, delay.map { "⏱️ \($0)" }]
                     .compactMap(\.self)
                     .filter { !$0.isEmpty }
                     .map { "      \($0)" }
-                    .joined(separator: "\n") : ""
+                    .joined(separator: "\n")
 
                 return details.isEmpty ? line : "\(line)\n\(details)"
             }.map { "   \($0)" }

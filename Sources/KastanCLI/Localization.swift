@@ -415,24 +415,29 @@ struct Localization {
     }
 
     /// Localizes stable Czech or English IDOS punctuality states while retaining other details verbatim.
-    func delayStatus(_ value: String?) -> String? {
+    func delayStatus(_ value: String?, historicalOnly: Bool = false) -> String? {
         guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
             return nil
         }
 
-        let knownStates: [(sourceVariants: [String], key: LocalizationKey)] = [
-            (["Currently no delay", "Aktuálně bez zpoždění"], .currentlyNoDelay),
+        let historicalStates: [(sourceVariants: [String], key: LocalizationKey)] = [
             (["Departure tends to be on time", "Odjezd bývá včas"], .departureTendsToBeOnTime),
             (["Arrival tends to be on time", "Příjezd bývá včas"], .arrivalTendsToBeOnTime),
             (["Departure tends to be delayed", "Odjezd bývá zpožděn"], .departureTendsToBeDelayed),
             (["Arrival tends to be delayed", "Příjezd bývá zpožděn"], .arrivalTendsToBeDelayed),
         ]
-        if let state = knownStates.first(where: { state in
+        if let state = historicalStates.first(where: { state in
             state.sourceVariants.contains {
                 value.compare($0, options: .caseInsensitive) == .orderedSame
             }
         }) {
             return text(state.key)
+        }
+        guard !historicalOnly else { return nil }
+        if ["Currently no delay", "Aktuálně bez zpoždění"].contains(where: {
+            value.compare($0, options: .caseInsensitive) == .orderedSame
+        }) {
+            return text(.currentlyNoDelay)
         }
         return value
     }

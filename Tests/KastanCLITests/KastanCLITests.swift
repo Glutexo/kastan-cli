@@ -1634,6 +1634,35 @@ func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String
     #expect(output.contains("      ⏱️ Currently no delay"))
 }
 
+@Test(arguments: ["text", "markdown", "html"])
+func connectionsShowTypicalPunctualityWithoutVerbose(format: String) async {
+    let historical = [
+        ("Departure tends to be on time", "Odjezd bývá včas"),
+        ("Příjezd bývá včas", "Příjezd bývá včas"),
+        ("Departure tends to be delayed", "Odjezd bývá zpožděn"),
+        ("Arrival tends to be delayed", "Příjezd bývá zpožděn"),
+    ]
+    let statuses = historical.map(\.0) + ["Currently no delay", "Delay 12 min"]
+    let connections = statuses.enumerated().map { index, status in
+        var connection = connectionResult(id: String(index), duration: "4 h", legNames: ["R \(index)"])
+        connection.legs[0].delay = status
+        return connection
+    }
+    let runner = englishCommandRunner(client: MockIDOSClient(connectionResults: connections))
+    let arguments = ["connections", "Praha", "Brno", "-T", "vlaky", "-l", "6", "-o", format, "--language", "cs"]
+    let plain = await runner.output(for: arguments)
+    let verbose = await runner.output(for: arguments + ["--verbose"])
+
+    for (_, label) in historical {
+        #expect(plain.components(separatedBy: label).count == 2)
+        #expect(verbose.components(separatedBy: label).count == 2)
+    }
+    for label in ["Aktuálně bez zpoždění", "Delay 12 min"] {
+        #expect(!plain.contains(label))
+        #expect(verbose.contains(label))
+    }
+}
+
 @Test func connectionCommandRequestsViaPlaces() async {
     let output = await englishCommandRunner(client: MockIDOSClient(expectedVia: ["Pardubice", "Olomouc"])).output(
         for: [
