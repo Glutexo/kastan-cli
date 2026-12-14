@@ -142,18 +142,25 @@ shows how to list filters for one of those IDs.
 
 ### Places and Stations
 
-Suggest any IDOS place or search stations only:
+Use `suggest` to find places by name. Add `--stations-only` to search the selected data source's
+stations and stops directly. In IDOS this uses the same lookup as the departure board.
 
 ```sh
 swift run kastan-cli suggest Praha
 swift run kastan-cli suggest Svinov --timetable ostrava
 swift run kastan-cli suggest 'Frýdek-Místek (obec)' -T vlaky
-swift run kastan-cli stations Praha
-swift run kastan-cli stations Svinov -T ostrava -l 5
-swift run kastan-cli stations 'Frýdek-Místek (stanice)' -T vlaky
+swift run kastan-cli suggest --stations-only Praha
+swift run kastan-cli suggest --stations-only Svinov -T ostrava -l 5
+swift run kastan-cli suggest --stations-only 'Frýdek-Místek (stanice)' -T vlaky
 ```
 
-In IDOS, a type qualifier filters the suggestions by place type before the result limit is applied.
+Both forms of `suggest` return matches in the `suggestions` JSON array. For compatibility, the old
+`stations` alias still returns the `stations` array. When migrating a script to `suggest --stations-only`,
+update the JSON key as well.
+
+In IDOS, a type qualifier or `--place-type` filters the results of either search before the result limit
+is applied. For example, `--stations-only` includes both railway stations and public transport stops.
+Add `--place-type only:station` to keep just railway stations.
 
 Use `--place-type only:<type>` to keep selected types or `--place-type exclude:<type>` to omit them. Repeat
 the option with the same operation to list several types. The options accept `station`, `stop`, `municipality`,
@@ -164,7 +171,7 @@ swift run kastan-cli suggest Frýdek-Místek -T vlaky --place-type only:station
 swift run kastan-cli suggest Frýdek-Místek -T vlaky --place-type exclude:municipality --place-type exclude:borough
 ```
 
-The filter applies to names looked up by `suggest`, `stations`, `connections`, `departures`,
+The filter applies to names looked up by `suggest`, `connections`, `departures`,
 `station-timetables`, and `aliases add`. It combines with type qualifiers in parentheses. Saved aliases
 and exact selections copied from the list already identify their place.
 
@@ -497,7 +504,7 @@ non-numeric values starting with a hyphen. Kaštan rejects unknown options and m
 `--date` / `-d` accepts `d.m.yyyy` or `yyyy-mm-dd`. `--time` / `-m` accepts `h:mm`.
 In IDOS, the default search starts at the current date and time and looks for departures. The default output
 format is `text`.
-`--limit` / `-l` accepts a positive integer. Its defaults are 8 for `suggest` and `stations`, 5 for
+`--limit` / `-l` accepts a positive integer. Its defaults are 8 for `suggest`, 5 for
 `connections`, and 10 for `departures`.
 Help shows concrete defaults in parentheses where the options are listed. Use timetable-specific help to see the
 defaults IDOS publishes for that timetable.

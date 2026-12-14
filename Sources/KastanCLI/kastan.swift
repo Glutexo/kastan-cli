@@ -141,7 +141,7 @@ struct CommandRunner {
     private static let defaultDepartureLimit = 10
 
     private enum Command: String, CaseIterable {
-        case suggest, stations, connections
+        case suggest, connections
         case connectionDetail = "connection-detail"
         case delayHistory = "delay-history"
         case departures
@@ -149,13 +149,16 @@ struct CommandRunner {
         case service, aliases, timetables
 
         init?(argument: String) {
-            self.init(rawValue: argument == "station-timetable" ? "station-timetables" : argument)
+            switch argument {
+            case "stations": self = .suggest
+            case "station-timetable": self = .stationTimetables
+            default: self.init(rawValue: argument)
+            }
         }
 
         var summary: LocalizationKey {
             switch self {
             case .suggest: .helpSuggestSummary
-            case .stations: .helpStationsSummary
             case .connections: .helpConnectionsSummary
             case .connectionDetail: .helpConnectionDetailSummary
             case .delayHistory: .helpDelayHistorySummary
@@ -170,7 +173,6 @@ struct CommandRunner {
         var synopses: [LocalizationKey] {
             switch self {
             case .suggest: [.usageSuggest]
-            case .stations: [.usageStations]
             case .connections: [.usageConnections]
             case .connectionDetail: [.usageConnectionDetail]
             case .delayHistory: [.usageDelayHistory]
@@ -184,7 +186,7 @@ struct CommandRunner {
 
         var optionNames: Set<String> {
             switch self {
-            case .suggest, .stations: placeValueOptions
+            case .suggest: placeValueOptions.union([stationsOnlyOption])
             case .connections: connectionValueOptions.union(connectionFlags)
             case .departures: departureValueOptions.union(departureFlags)
             case .stationTimetables: stationTimetableValueOptions.union(stationTimetableFlags)
@@ -197,7 +199,7 @@ struct CommandRunner {
 
         var defaultLimit: Int? {
             switch self {
-            case .suggest, .stations: defaultPlaceLimit
+            case .suggest: defaultPlaceLimit
             case .connections: defaultConnectionLimit
             case .departures: defaultDepartureLimit
             default: nil
@@ -209,6 +211,7 @@ struct CommandRunner {
     private static let formatOptions: Set<String> = ["--format", "-o"]
     private static let appearanceOptions: Set<String> = ["--no-color", "--no-emoji"]
     private static let limitOptions: Set<String> = ["--limit", "-l"]
+    private static let stationsOnlyOption = "--stations-only"
     private static let placeTypeOption = "--place-type"
     private static let serviceValueOptions = timetableOptions.union(formatOptions)
     private static let placeValueOptions = serviceValueOptions.union(limitOptions).union([placeTypeOption])
@@ -399,9 +402,9 @@ struct CommandRunner {
         let commandArguments = Array(arguments.dropFirst())
         switch Command(argument: command) {
         case .suggest:
-            return try await suggestOutput(for: commandArguments, localization: localization)
-        case .stations:
-            return try await stationsOutput(for: commandArguments, localization: localization)
+            return try await suggestOutput(
+                for: commandArguments, legacyStations: command == "stations", localization: localization
+            )
         case .connections:
             return try await connectionsOutput(for: commandArguments, localization: localization)
         case .connectionDetail:
@@ -649,7 +652,7 @@ struct CommandRunner {
                     additions.merge(placeTypeHelpExamples(
                         localization: localization, layout: layout, stationTimetable: command == .stationTimetables
                     )) { _, example in example }
-                case .suggest, .stations:
+                case .suggest:
                     let example = "'Frýdek-Místek (\(localization.text(.placeDescriptionStation)))'"
                     content.append(placeTypeHelpExample(example, localization: localization, layout: layout))
                 case .connectionDetail, .delayHistory, .service, .timetables:
@@ -980,49 +983,35 @@ struct CommandRunner {
         }
     }
 
-    private func suggestOutput(for arguments: [String], localization: Localization) async throws -> String {
-        try requireCapability(.placeSuggestions)
+    private func suggestOutput(
+        for arguments: [String], legacyStations: Bool, localization: Localization
+    ) async throws -> String {
         let options = CommandOptions(arguments)
-        try options.rejectUnknownOptions(allowedValueOptions: Self.placeValueOptions)
-        let format = try options.outputFormat(for: "suggest")
+        let stationsOnly = legacyStations || options.contains(Self.stationsOnlyOption)
+        try requireCapability(stationsOnly ? .stationSearch : .placeSuggestions)
+        try options.rejectUnknownOptions(allowedFlags: [Self.stationsOnlyOption], allowedValueOptions: Self.placeValueOptions)
+        let format = try options.outputFormat(for: legacyStations ? "stations" : "suggest")
         let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? Self.defaultPlaceLimit
         let typeFilter = try placeTypeFilter(in: options)
         let timetable = try options.timetable(dataSource: dataSource)
-        let prefix = options.positional.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix = options.positional(valueOptions: Self.placeValueOptions)
+            .joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !prefix.isEmpty else {
             throw CommandError.usage(.usageSuggest)
         }
 
-        let matches = try await placeSuggestions(for: prefix, timetable: timetable, limit: limit, typeFilter: typeFilter) { query, count in
-            try await dataSource.suggest(prefix: query, limit: count, timetable: timetable)
+        let matches = try await placeSuggestions(
+            for: prefix, timetable: timetable, limit: limit, stationsOnly: stationsOnly, typeFilter: typeFilter
+        )
+        let suggestions = Array(matches.suggestions.prefix(limit))
+        // Preserve the original JSON key for scripts that still invoke the stations alias.
+        if legacyStations && format == .json {
+            return try JSON.write(StationsOutput(query: prefix, timetable: timetable, stations: suggestions))
         }
         return try format.renderSuggestions(
-            SuggestedPlacesOutput(query: prefix, timetable: timetable, suggestions: Array(matches.suggestions.prefix(limit))),
-            localization: localization
-        )
-    }
-
-    private func stationsOutput(for arguments: [String], localization: Localization) async throws -> String {
-        try requireCapability(.stationSearch)
-        let options = CommandOptions(arguments)
-        try options.rejectUnknownOptions(allowedValueOptions: Self.placeValueOptions)
-        let format = try options.outputFormat(for: "stations")
-        let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? Self.defaultPlaceLimit
-        let typeFilter = try placeTypeFilter(in: options)
-        let timetable = try options.timetable(dataSource: dataSource)
-        let prefix = options.positional.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard !prefix.isEmpty else {
-            throw CommandError.usage(.usageStations)
-        }
-
-        let matches = try await placeSuggestions(for: prefix, timetable: timetable, limit: limit, typeFilter: typeFilter) { query, count in
-            try await dataSource.searchStations(prefix: query, limit: count, timetable: timetable)
-        }
-        return try format.renderStations(
-            StationsOutput(query: prefix, timetable: timetable, stations: Array(matches.suggestions.prefix(limit))),
-            localization: localization
+            SuggestedPlacesOutput(query: prefix, timetable: timetable, suggestions: suggestions),
+            stationsOnly: stationsOnly, localization: localization
         )
     }
 
@@ -1620,13 +1609,8 @@ struct CommandRunner {
             return nil
         }
         let lookup = try await placeSuggestions(
-            for: place.station, timetable: timetable, limit: 8, typeFilter: typeFilter
-        ) { query, count in
-            if argument.stationOnly {
-                return try await dataSource.searchStations(prefix: query, limit: count, timetable: timetable)
-            }
-            return try await dataSource.suggest(prefix: query, limit: count, timetable: timetable)
-        }
+            for: place.station, timetable: timetable, limit: 8, stationsOnly: argument.stationOnly, typeFilter: typeFilter
+        )
         let matches = bestPlaceMatches(lookup.suggestions, for: lookup.qualifier?.name ?? place.station)
         try requireUnambiguousPlace(place.station, argument: argument, timetable: timetable, matches: matches)
         guard lookup.qualifier != nil || typeFilter != nil else { return nil }
@@ -1681,6 +1665,18 @@ struct CommandRunner {
             throw CommandError.placeSelectionContext(argument.flag, selection.dataSourceID.rawValue, identifier)
         }
         return selection
+    }
+
+    /// Searches the provider's station and stop catalog directly when a station is required.
+    private func placeSuggestions(
+        for value: String, timetable: TransitTimetable, limit: Int, stationsOnly: Bool, typeFilter: IDOSPlaceTypeFilter?
+    ) async throws -> (suggestions: [TransitSuggestion], qualifier: IDOSQualifiedPlace?) {
+        try await placeSuggestions(for: value, timetable: timetable, limit: limit, typeFilter: typeFilter) { query, count in
+            if stationsOnly {
+                return try await dataSource.searchStations(prefix: query, limit: count, timetable: timetable)
+            }
+            return try await dataSource.suggest(prefix: query, limit: count, timetable: timetable)
+        }
     }
 
     /// Gives a literal result priority and applies a type qualifier before the caller's output limit.
@@ -2092,21 +2088,26 @@ private enum OutputFormat: String {
         }
     }
 
-    func renderSuggestions(_ output: SuggestedPlacesOutput, localization: Localization) throws -> String {
-        let title = localization.text(.suggestedPlaces)
+    func renderSuggestions(
+        _ output: SuggestedPlacesOutput, stationsOnly: Bool, localization: Localization
+    ) throws -> String {
+        let icon = stationsOnly ? "🚏" : "🔎"
+        let title = localization.text(stationsOnly ? .stations : .suggestedPlaces)
+        let emptyMessage = localization.text(stationsOnly ? .noStations : .noSuggestedPlaces)
+        let placeLabel = localization.text(stationsOnly ? .station : .place)
         switch self {
         case .text:
             guard !output.suggestions.isEmpty else {
-                return "🔎 \(localization.text(.noSuggestedPlaces))"
+                return "\(icon) \(emptyMessage)"
             }
 
-            return (["🔎 \(title) (\(localization.timetableName(output.timetable))):"] + output.suggestions.enumerated().map { index, suggestion in
+            return (["\(icon) \(title) (\(localization.timetableName(output.timetable))):"] + output.suggestions.enumerated().map { index, suggestion in
                 let detail = suggestionDetails(suggestion, localization: localization).joined(separator: ", ")
                 return "\(index + 1). \(suggestion.text)\(detail.isEmpty ? "" : " - \(detail)")"
             }).joined(separator: "\n\n")
         case .markdown:
             guard !output.suggestions.isEmpty else {
-                return "## 🔎 \(title)\n\n\(localization.text(.noSuggestedPlaces))"
+                return "## \(icon) \(title)\n\n\(emptyMessage)"
             }
 
             let rows = output.suggestions.enumerated().map { index, suggestion in
@@ -2115,18 +2116,18 @@ private enum OutputFormat: String {
             }.joined(separator: "\n")
 
             return """
-            ## 🔎 \(title)
+            ## \(icon) \(title)
 
             \(localization.text(.timetable)): **\(Markdown.escape(localization.timetableName(output.timetable)))**
 
-            | # | \(localization.text(.place)) | \(localization.text(.details)) |
+            | # | \(placeLabel) | \(localization.text(.details)) |
             | ---: | --- | --- |
             \(rows)
             """
         case .html:
             let content: String
             if output.suggestions.isEmpty {
-                content = "<p>\(HTML.escape(localization.text(.noSuggestedPlaces)))</p>"
+                content = "<p>\(HTML.escape(emptyMessage))</p>"
             } else {
                 let rows = output.suggestions.enumerated().map { index, suggestion in
                     [
@@ -2136,7 +2137,7 @@ private enum OutputFormat: String {
                     ]
                 }
                 content = HTML.table(
-                    headers: ["#", localization.text(.place), localization.text(.details)],
+                    headers: ["#", placeLabel, localization.text(.details)],
                     rows: rows
                 )
             }
@@ -2144,7 +2145,7 @@ private enum OutputFormat: String {
                 title: title,
                 localization: localization,
                 body: """
-                <h1>🔎 \(HTML.escape(title))</h1>
+                <h1>\(icon) \(HTML.escape(title))</h1>
                 \(HTML.definitionList([(
                     label: localization.text(.timetable),
                     value: localization.timetableName(output.timetable)
@@ -2156,73 +2157,6 @@ private enum OutputFormat: String {
             return try JSON.write(output)
         case .ics:
             throw CommandError.unsupportedOutputFormat(format: "iCal", command: "suggest")
-        }
-    }
-
-    func renderStations(_ output: StationsOutput, localization: Localization) throws -> String {
-        let title = localization.text(.stations)
-        switch self {
-        case .text:
-            guard !output.stations.isEmpty else {
-                return "🚏 \(localization.text(.noStations))"
-            }
-
-            return (["🚏 \(title) (\(localization.timetableName(output.timetable))):"] + output.stations.enumerated().map { index, station in
-                let detail = suggestionDetails(station, localization: localization).joined(separator: ", ")
-                return "\(index + 1). \(station.text)\(detail.isEmpty ? "" : " - \(detail)")"
-            }).joined(separator: "\n\n")
-        case .markdown:
-            guard !output.stations.isEmpty else {
-                return "## 🚏 \(title)\n\n\(localization.text(.noStations))"
-            }
-
-            let rows = output.stations.enumerated().map { index, station in
-                let detail = suggestionDetails(station, localization: localization).joined(separator: ", ")
-                return "| \(index + 1) | \(Markdown.escape(station.text)) | \(Markdown.escape(detail)) |"
-            }.joined(separator: "\n")
-
-            return """
-            ## 🚏 \(title)
-
-            \(localization.text(.timetable)): **\(Markdown.escape(localization.timetableName(output.timetable)))**
-
-            | # | \(localization.text(.station)) | \(localization.text(.details)) |
-            | ---: | --- | --- |
-            \(rows)
-            """
-        case .html:
-            let content: String
-            if output.stations.isEmpty {
-                content = "<p>\(HTML.escape(localization.text(.noStations)))</p>"
-            } else {
-                let rows = output.stations.enumerated().map { index, station in
-                    [
-                        HTML.escape(String(index + 1)),
-                        HTML.escape(station.text),
-                        HTML.escape(suggestionDetails(station, localization: localization).joined(separator: ", ")),
-                    ]
-                }
-                content = HTML.table(
-                    headers: ["#", localization.text(.station), localization.text(.details)],
-                    rows: rows
-                )
-            }
-            return HTML.document(
-                title: title,
-                localization: localization,
-                body: """
-                <h1>🚏 \(HTML.escape(title))</h1>
-                \(HTML.definitionList([(
-                    label: localization.text(.timetable),
-                    value: localization.timetableName(output.timetable)
-                )]))
-                \(content)
-                """
-            )
-        case .json:
-            return try JSON.write(output)
-        case .ics:
-            throw CommandError.unsupportedOutputFormat(format: "iCal", command: "stations")
         }
     }
 

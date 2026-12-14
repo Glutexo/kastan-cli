@@ -49,7 +49,7 @@ func commandRejectsMissingOptionValues(arguments: [String]) async {
 
 @Test(arguments: [
     ["suggest", "Praha"],
-    ["stations", "Praha"],
+    ["suggest", "--stations-only", "Praha"],
     ["connections", "Praha", "Brno"],
     ["departures", "Praha"],
 ], ["0", "-1", "many"])
@@ -79,13 +79,14 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
     let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
     let help = await runner.output(for: ["--help", "--language", language])
     let commands = [
-        "suggest", "stations", "connections", "departures", "connection-detail", "delay-history", "station-timetables", "service",
+        "suggest", "connections", "departures", "connection-detail", "delay-history", "station-timetables", "service",
         "aliases", "timetables",
     ]
     let commandList = language == "cs" ? "📚 Příkazy" : "📚 Commands"
     let commandHint = language == "cs" ? "kastan <příkaz> --help" : "kastan <command> --help"
 
     #expect(help.contains(commandList))
+    #expect(!help.contains("\n  stations ") && !help.contains("\n  stations\n"))
     #expect(help.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(commandHint))
     for command in commands {
         #expect(help.contains("\n  \(command) ") || help.contains("\n  \(command)\n"))
@@ -357,8 +358,7 @@ func calendarHelpShowsCopyableExamplesUnderTheirOptions(width: Int, language: St
 }
 
 @Test(arguments: [
-    ["suggest", "--limit", "--timetable", "'Frýdek-Místek (station)'"],
-    ["stations", "--limit", "--timetable", "'Frýdek-Místek (station)'"],
+    ["suggest", "--stations-only", "--limit", "--timetable", "'Frýdek-Místek (station)'"],
     ["departures", "--station", "--arrival", "--verbose"],
     ["station-timetables", "-L, --line", "--municipality", "--whole-week",
      "--from 'Strašnická (stop)'", "--to 'Sídliště Libuš (stop)'"],
@@ -1105,7 +1105,7 @@ func outputAppearanceOptionsRejectAttachedValues(flag: String) async {
     )
     let invocations = [
         ["suggest", "Praha", "--format", "html"],
-        ["stations", "Praha", "--format", "html"],
+        ["suggest", "Praha", "--stations-only", "--format", "html"],
         ["connections", "Praha", "Brno", "--timetable", "vlaky", "--format", "html", "--limit", "1"],
         ["departures", "Ostrava,Hrabůvka,Benzina", "--timetable", "odis", "--format", "html", "--limit", "1"],
         [
@@ -1194,14 +1194,31 @@ func outputAppearanceOptionsRejectAttachedValues(flag: String) async {
     #expect(output.contains("❌ Error: Unknown option: --unknown."))
 }
 
-@Test func stationsCommandPrintsStations() async {
-    let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["stations", "Praha", "--timetable", "pid"])
+@Test func suggestStationsOnlyPrintsStations() async {
+    let output = await englishCommandRunner(client: MockIDOSClient()).output(
+        for: ["suggest", "Praha", "--stations-only", "--timetable", "pid"]
+    )
 
     #expect(output.contains("🚏 Stations (Prague + PID):\n\n1. Praha hl.n."))
     #expect(output.contains("station"))
 }
 
-@Test func stationsCommandPrintsJSON() async throws {
+@Test func suggestStationsOnlySearchesTheStationCatalogAndKeepsTheSuggestionsKey() async throws {
+    let query = "Praha hlavní"
+    let station = TransitSuggestion(timetableIdentifier: "pid", text: "Praha hlavní nádraží", description: "station")
+    let client = MockIDOSClient(stationResultsByPrefix: [query: [station]])
+    let runner = englishCommandRunner(client: client)
+    let options = ["Praha", "hlavní", "-T", "pid", "-o", "json"]
+    let general = try jsonDictionary(await runner.output(for: ["suggest"] + options))
+    let filtered = try jsonDictionary(await runner.output(for: ["suggest", "--stations-only"] + options))
+
+    #expect((general["suggestions"] as? [[String: Any]])?.isEmpty == true)
+    #expect(filtered["query"] as? String == query)
+    #expect((filtered["suggestions"] as? [[String: Any]])?.first?["text"] as? String == station.text)
+    #expect(filtered["stations"] == nil)
+}
+
+@Test func stationsAliasKeepsItsOriginalJSONKey() async throws {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(
         for: ["stations", "Praha", "-T", "pid", "-o", "json", "-l", "1"]
     )
@@ -1213,10 +1230,11 @@ func outputAppearanceOptionsRejectAttachedValues(flag: String) async {
     #expect(json["suggestions"] == nil)
 }
 
-@Test func stationsCommandRejectsUnknownOptions() async {
-    let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["stations", "Praha", "--unknown"])
+@Test(arguments: [["suggest", "Praha", "--stations-only=true"], ["departures", "Praha", "--stations-only"]])
+func stationsOnlyIsAFlagSpecificToSuggest(arguments: [String]) async {
+    let output = await englishCommandRunner(client: MockIDOSClient()).output(for: arguments)
 
-    #expect(output.contains("❌ Error: Unknown option: --unknown."))
+    #expect(output.contains("❌ Error: Unknown option: --stations-only."))
 }
 
 @Test func connectionCommandPrintsConnections() async {
@@ -2417,36 +2435,34 @@ func connectionCommandAcceptsNaturalStationQualifiers(suffix: String) async {
     #expect(output.contains("R9"))
 }
 
-@Test(arguments: ["suggest", "stations"])
-func placeLookupFiltersByTypeBeforeApplyingTheLimit(command: String) async throws {
+@Test(arguments: [["suggest"], ["suggest", "--stations-only"]])
+func placeLookupFiltersByTypeBeforeApplyingTheLimit(command: [String]) async throws {
     let name = "Frýdek-Místek"
     let candidates = [
         TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "stop", value: "301003", value2: "1"),
         TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "station", value: "100003", value2: "9802"),
     ]
     let client = MockIDOSClient(suggestionResultsByPrefix: [name: candidates], stationResultsByPrefix: [name: candidates])
-    let output = await englishCommandRunner(client: client).output(for: [command, "\(name) (stanice)", "-T", "vlaky", "-l", "1", "-o", "json"])
+    let output = await englishCommandRunner(client: client).output(for: command + ["\(name) (stanice)", "-T", "vlaky", "-l", "1", "-o", "json"])
     let json = try jsonDictionary(output)
-    let resultsKey = command == "stations" ? "stations" : "suggestions"
-    let rows = try #require(json[resultsKey] as? [[String: Any]])
+    let rows = try #require(json["suggestions"] as? [[String: Any]])
     #expect(rows.count == 1)
     #expect(rows.first?["value2"] as? String == "9802")
 }
 
-@Test(arguments: ["suggest", "stations"], [
+@Test(arguments: [["suggest"], ["suggest", "--stations-only"]], [
     ["--place-type", "only:stanice", "--place-type=only:stop"],
     ["--place-type", "exclude:municipality", "--place-type=exclude:borough"],
 ])
-func placeLookupCombinesRepeatedTypeFilters(command: String, filters: [String]) async throws {
+func placeLookupCombinesRepeatedTypeFilters(command: [String], filters: [String]) async throws {
     let name = "Frýdek-Místek"
     let candidates = ["municipality", "borough", "station", "stop"].map { kind in
         TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: kind)
     }
     let client = MockIDOSClient(suggestionResultsByPrefix: [name: candidates], stationResultsByPrefix: [name: candidates])
-    let output = await englishCommandRunner(client: client).output(for: [command, name, "-T", "vlaky", "-l", "2", "-o", "json"] + filters)
+    let output = await englishCommandRunner(client: client).output(for: command + [name, "-T", "vlaky", "-l", "2", "-o", "json"] + filters)
     let lookup = try jsonDictionary(output)
-    let key = command == "stations" ? "stations" : "suggestions"
-    let rows = try #require(lookup[key] as? [[String: Any]])
+    let rows = try #require(lookup["suggestions"] as? [[String: Any]])
     #expect(rows.compactMap { $0["description"] as? String } == ["station", "stop"])
 }
 
@@ -2484,7 +2500,7 @@ func placeLookupCombinesRepeatedTypeFilters(command: String, filters: [String]) 
 }
 
 @Test(arguments: [
-    ["suggest", "Praha"], ["stations", "Praha"], ["departures", "Praha"],
+    ["suggest", "Praha"], ["suggest", "--stations-only", "Praha"], ["departures", "Praha"],
     ["connections", "Praha", "Brno"], ["Praha", "Brno"],
     ["station-timetables", "-L", "154", "-f", "Strašnická", "-t", "Sídliště Libuš"],
     ["aliases", "add", "home", "--station", "Praha", "-T", "vlaky"],
