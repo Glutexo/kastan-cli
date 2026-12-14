@@ -415,9 +415,12 @@ struct CommandRunner {
 
             guard let command = arguments.first else {
                 let layout = helpLayout
-                let overview = ["🌰 Kaštan", layout.paragraph(localization.text(.appDescription))]
-                    + commandList(localization: localization, layout: layout)
-                    + [layout.paragraph(localization.text(.appHelpHint))]
+                let overview = [
+                    "🌰 Kaštan",
+                    layout.paragraph(localization.text(.appDescription)),
+                    commandList(localization: localization, layout: layout),
+                    layout.section(localization.text(.helpOverview)),
+                ].compactMap { $0 }
                 return .success(present(overview.joined(separator: "\n\n")))
             }
             guard let dataSource = sourceInvocation.dataSource else {
@@ -655,7 +658,7 @@ struct CommandRunner {
         )
     }
 
-    private func commandList(localization: Localization, layout: HelpLayout) -> [String] {
+    private func commandList(localization: Localization, layout: HelpLayout) -> String {
         let groups: [[Command]] = [
             [.connections, .departures, .stationTimetables],
             [.timetables, .suggest, .connectionDetail, .service, .delayHistory],
@@ -666,7 +669,7 @@ struct CommandRunner {
                 .joined(separator: "\n")
         }.joined(separator: "\n\n")
         let heading = layout.paragraph(localization.text(.helpCommandsHeading))
-        return [heading + "\n" + rows, layout.paragraph(localization.text(.helpCommandHint))]
+        return heading + "\n" + rows
     }
 
     /// Shows shared options in the command overview and detailed options in individual command help.
@@ -770,7 +773,8 @@ struct CommandRunner {
                 additions["--timetable"] = timetableHelp.joined(separator: "\n")
             }
         } else {
-            content += commandList(localization: localization, layout: layout)
+            content.append(commandList(localization: localization, layout: layout))
+            content.append(layout.paragraph(localization.text(.helpCommandHint)))
             content.append(layout.paragraph(localization.text(.helpShorthandHint)))
             if includesSelectedDataSource && showsIDOSExamples {
                 content.append(layout.paragraph(localization.text(.helpConnectionDetailShorthand, Self.detailExampleReference)))

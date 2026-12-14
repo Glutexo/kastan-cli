@@ -3,10 +3,10 @@ import Kastan
 import Testing
 @testable import KastanCommandLine
 
-@Test(arguments: ["cs", "en"])
-func bareInvocationShowsTheCommandOverview(language: String) async throws {
+@Test(arguments: ["cs", "en"], [40, 60, 80])
+func bareInvocationShowsTheCommandOverview(language: String, width: Int) async throws {
     let runner = CommandRunner(
-        client: MockIDOSClient(), preferredLanguageIdentifiers: [language], environment: ["COLUMNS": "60"]
+        client: MockIDOSClient(), preferredLanguageIdentifiers: [language], environment: ["COLUMNS": String(width)]
     )
     guard case .success(let output) = await runner.run([], executableName: "kastan-cli") else {
         Issue.record("Expected the command overview on a bare invocation")
@@ -21,15 +21,25 @@ func bareInvocationShowsTheCommandOverview(language: String) async throws {
     let heading = language == "cs" ? "📚 Příkazy" : "📚 Commands"
     let start = try #require(helpOutput.range(of: heading + "\n")?.lowerBound)
     let commandList = helpOutput[start...].components(separatedBy: "\n\n").prefix(3).joined(separator: "\n\n")
-    let commandHint = language == "cs" ? "kastan-cli <příkaz> --help" : "kastan-cli <command> --help"
-    let generalHint = language == "cs" ? "Nápovědu zobrazíte příkazem" : "Run kastan-cli --help for usage."
+    let hints = try #require(output.components(separatedBy: "\n\n").last)
+    let expectedHints = language == "cs"
+        ? [
+            "❓ Nápověda",
+            "kastan-cli --help Přehled příkazů a obecné volby",
+            "kastan-cli <příkaz> --help Použití a volby daného příkazu",
+        ]
+        : [
+            "❓ Help",
+            "kastan-cli --help Commands and general options",
+            "kastan-cli <command> --help Command syntax and options",
+        ]
 
     #expect(output.hasPrefix("🌰 Kaštan\n\n"))
     #expect(output.contains(commandList))
-    #expect(output.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(commandHint))
-    #expect(output.contains(generalHint))
+    #expect(hints.split(whereSeparator: \.isWhitespace).joined(separator: " ") == expectedHints.joined(separator: " "))
+    #expect(output.ranges(of: "--help").count == 2)
     #expect(!output.contains("--version"))
-    #expect(output.split(separator: "\n").allSatisfy { $0.count <= 60 })
+    #expect(output.split(separator: "\n").allSatisfy { $0.count <= width })
 }
 
 @Test(arguments: [
@@ -849,7 +859,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     ).output(for: [])
 
     #expect(output.contains("Vyhledávání spojení"))
-    #expect(output.contains("Nápovědu zobrazíte"))
+    #expect(output.contains("❓ Nápověda"))
 }
 
 @Test func explicitLanguageOverridesSystemLanguage() async {

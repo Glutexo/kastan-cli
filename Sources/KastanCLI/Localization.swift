@@ -61,6 +61,7 @@ enum LocalizationKey: String, CaseIterable {
     case helpUsageHeading = "help.usageHeading"
     case helpRootSynopsis = "help.rootSynopsis"
     case helpCommandsHeading = "help.commandsHeading"
+    case helpOverview = "help.overview"
     case helpCommandHint = "help.commandHint"
     case helpShorthandHint = "help.shorthandHint"
     case helpSuggestSummary = "help.suggestSummary"

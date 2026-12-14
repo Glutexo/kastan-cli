@@ -261,6 +261,7 @@
 "help.usageHeading" = "🌰 Usage:";
 "help.rootSynopsis" = "{command} <command> [options]";
 "help.commandsHeading" = "📚 Commands";
+"help.overview" = "❓ Help\n{command} --help\tCommands and general options\n{command} <command> --help\tCommand syntax and options";
 "help.commandHint" = "Run {command} <command> --help for details about a command.";
 "help.shorthandHint" = "Use {command} \"Praha → Brno\" for connections, {command} vlaky Praha Brno for trains, or {command} Praha for departures.";
 "help.suggestSummary" = "Suggest places by name";

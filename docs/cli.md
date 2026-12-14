@@ -133,7 +133,9 @@ Run `kastan` without arguments to see the commands and their descriptions in thr
 - Look up timetables, places, and journey details with `timetables`, `suggest`, `connection-detail`, `service`, and `delay-history`.
 - Manage saved stop names with `aliases`.
 
-Use `kastan --help` for the same overview and shared options or `kastan <command> --help` for a command's syntax and options.
+The Help section below the list shows both ways to get more information.
+Run `kastan --help` for the command list and shared options. For a specific command’s syntax and options,
+run `kastan <command> --help`, for example `kastan departures --help`.
 
 ```sh
 swift run kastan-cli

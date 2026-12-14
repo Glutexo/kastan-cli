@@ -261,6 +261,7 @@
 "help.usageHeading" = "🌰 Použití:";
 "help.rootSynopsis" = "{command} <příkaz> [volby]";
 "help.commandsHeading" = "📚 Příkazy";
+"help.overview" = "❓ Nápověda\n{command} --help\tPřehled příkazů a obecné volby\n{command} <příkaz> --help\tPoužití a volby daného příkazu";
 "help.commandHint" = "Nápovědu k příkazu zobrazíte pomocí {command} <příkaz> --help.";
 "help.shorthandHint" = "Zkrácený zápis: {command} \"Praha → Brno\" pro spojení, {command} vlaky Praha Brno pro vlaky a {command} Praha pro odjezdy.";
 "help.suggestSummary" = "Našeptá místa podle názvu";
