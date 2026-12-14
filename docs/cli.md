@@ -127,8 +127,13 @@ Run `make install-cli` again after updating the checkout or to restore a missing
 
 ## Commands
 
-Run `kastan` without arguments to list the available commands and their descriptions. Use `kastan --help`
-for the shared options or `kastan <command> --help` for a command's syntax and options.
+Run `kastan` without arguments to see the commands and their descriptions in three groups.
+
+- Search for journeys and departures with `connections`, `departures`, and `station-timetables`.
+- Look up timetables, places, and journey details with `timetables`, `suggest`, `connection-detail`, `service`, and `delay-history`.
+- Manage saved stop names with `aliases`.
+
+Use `kastan --help` for the same overview and shared options or `kastan <command> --help` for a command's syntax and options.
 
 ```sh
 swift run kastan-cli

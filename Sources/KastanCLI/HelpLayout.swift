@@ -69,7 +69,7 @@ struct HelpLayout {
                 return nil
             }
             let defaultNote = names.lazy.compactMap { defaultNotes[$0] }.first
-            return ([option(syntax, description: String(columns[1]), defaultNote: defaultNote)]
+            return ([entry(syntax, description: String(columns[1]), defaultNote: defaultNote)]
                 + names.compactMap { additions[$0] })
                 .joined(separator: "\n")
         }
@@ -95,7 +95,8 @@ struct HelpLayout {
         return ([paragraph(heading, indent: 4)] + lines).joined(separator: "\n")
     }
 
-    private func option(_ syntax: String, description: String, defaultNote: String?) -> String {
+    /// Aligns command and option descriptions, moving them below the label in narrow terminals.
+    func entry(_ syntax: String, description: String, defaultNote: String? = nil) -> String {
         let label = "  " + syntax
         let descriptionColumn = 28
         let body = [description, defaultNote].compactMap { $0 }.joined(separator: " ")

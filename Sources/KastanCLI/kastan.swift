@@ -185,7 +185,7 @@ struct CommandRunner {
     private static let defaultDepartureLimit = 10
     private static let detailExampleReference = "vlaky:abc.123"
 
-    private enum Command: String, CaseIterable {
+    private enum Command: String {
         case suggest, connections
         case connectionDetail = "connection-detail"
         case delayHistory = "delay-history"
@@ -656,9 +656,17 @@ struct CommandRunner {
     }
 
     private func commandList(localization: Localization, layout: HelpLayout) -> [String] {
-        let rows = Command.allCases.map { "\($0.rawValue)\t\(localization.text($0.summary))" }
-        let section = ([localization.text(.helpCommandsHeading)] + rows).joined(separator: "\n")
-        return [layout.section(section), layout.paragraph(localization.text(.helpCommandHint))].compactMap { $0 }
+        let groups: [[Command]] = [
+            [.connections, .departures, .stationTimetables],
+            [.timetables, .suggest, .connectionDetail, .service, .delayHistory],
+            [.aliases],
+        ]
+        let rows = groups.map { group in
+            group.map { layout.entry($0.rawValue, description: localization.text($0.summary)) }
+                .joined(separator: "\n")
+        }.joined(separator: "\n\n")
+        let heading = layout.paragraph(localization.text(.helpCommandsHeading))
+        return [heading + "\n" + rows, layout.paragraph(localization.text(.helpCommandHint))]
     }
 
     /// Shows shared options in the command overview and detailed options in individual command help.

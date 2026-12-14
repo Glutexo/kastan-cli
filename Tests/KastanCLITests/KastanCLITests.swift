@@ -4,7 +4,7 @@ import Testing
 @testable import KastanCommandLine
 
 @Test(arguments: ["cs", "en"])
-func bareInvocationShowsTheCommandOverview(language: String) async {
+func bareInvocationShowsTheCommandOverview(language: String) async throws {
     let runner = CommandRunner(
         client: MockIDOSClient(), preferredLanguageIdentifiers: [language], environment: ["COLUMNS": "60"]
     )
@@ -19,12 +19,13 @@ func bareInvocationShowsTheCommandOverview(language: String) async {
         return
     }
     let heading = language == "cs" ? "📚 Příkazy" : "📚 Commands"
-    let commandList = helpOutput.components(separatedBy: "\n\n").first { $0.hasPrefix(heading + "\n") }
+    let start = try #require(helpOutput.range(of: heading + "\n")?.lowerBound)
+    let commandList = helpOutput[start...].components(separatedBy: "\n\n").prefix(3).joined(separator: "\n\n")
     let commandHint = language == "cs" ? "kastan-cli <příkaz> --help" : "kastan-cli <command> --help"
     let generalHint = language == "cs" ? "Nápovědu zobrazíte příkazem" : "Run kastan-cli --help for usage."
 
     #expect(output.hasPrefix("🌰 Kaštan\n\n"))
-    #expect(output.components(separatedBy: "\n\n").contains { $0 == commandList })
+    #expect(output.contains(commandList))
     #expect(output.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(commandHint))
     #expect(output.contains(generalHint))
     #expect(!output.contains("--version"))
@@ -78,10 +79,6 @@ func queryCommandsRequirePositiveLimits(command: [String], value: String) async 
 func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
     let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
     let help = await runner.output(for: ["--help", "--language", language])
-    let commands = [
-        "suggest", "connections", "departures", "connection-detail", "delay-history", "station-timetables", "service",
-        "aliases", "timetables",
-    ]
     let commandList = language == "cs" ? "📚 Příkazy" : "📚 Commands"
     let commandHint = language == "cs" ? "kastan <příkaz> --help" : "kastan <command> --help"
 
@@ -91,9 +88,16 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
     #expect(unwrapped.contains(commandHint))
     #expect(unwrapped.contains(language == "cs" ? "kastan žr <odkud> <kam>" : "kastan žr <from> <to>"))
     #expect(unwrapped.contains("kastan timetables"))
-    for command in commands {
-        #expect(help.contains("\n  \(command) ") || help.contains("\n  \(command)\n"))
-    }
+    let commandRows = help.components(separatedBy: "\n")
+        .drop(while: { $0 != commandList }).dropFirst()
+        .prefix(while: { $0.isEmpty || $0.hasPrefix("  ") })
+        .filter { !$0.hasPrefix("    ") }
+        .map { $0.split(separator: " ").first.map(String.init) ?? "" }
+    #expect(commandRows == [
+        "connections", "departures", "station-timetables", "",
+        "timetables", "suggest", "connection-detail", "service", "delay-history", "",
+        "aliases", "",
+    ])
     let lines = help.split(separator: "\n")
     let options = lines.filter { $0.hasPrefix("  -") }.compactMap { line in
         line.split(whereSeparator: \.isWhitespace).first { $0.hasPrefix("--") }
