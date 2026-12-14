@@ -348,7 +348,9 @@ times when IDOS supplies them. Human-readable dates spell out the weekday and mo
 Use `--verbose` (`-v`) to show each service's full route, with a continuous line marking the section from
 boarding to alighting. It also shows the full six-digit bus line number when IDOS supplies it, for example
 `Bus 980 (863980)`, and reports when the full route, basic fares, or traffic restrictions are unavailable.
-Basic fares are grouped by journey section, with one line per tariff. Each tariff and note has an emoji for
+Basic fares are grouped by journey section, with one line per tariff. Fare descriptions use en dashes
+between parts and keep hyphens within names and zone numbers. JSON retains the original wording.
+Each tariff and note has an emoji for
 its category. General notes follow any published fares and traffic restrictions directly. Use `--no-emoji`
 to hide the markers.
 JSON returns the compact reference as `id`,

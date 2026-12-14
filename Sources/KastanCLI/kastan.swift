@@ -3755,8 +3755,10 @@ private struct ConnectionDetailOutput: Encodable {
 
     func sections(localization: Localization) -> [(heading: String?, groups: [Group])] {
         let fareGroups = fares.map { fare in
-            let rows = fare.tariffs.map {
-                Row(note: TransitConnectionInformation(text: $0), symbol: TransitServiceInformation.Category.fareConditions.symbol)
+            let rows = fare.tariffs.map { tariff in
+                // Use en dashes only for spaced separators and retain the original tariff in JSON.
+                let text = tariff.replacingOccurrences(of: #"(?<=\h)-(?=\h)"#, with: "–", options: .regularExpression)
+                return Row(note: TransitConnectionInformation(text: text), symbol: TransitServiceInformation.Category.fareConditions.symbol)
             }
             let heading = fare.section.isEmpty ? nil : fare.section.replacingOccurrences(of: " > ", with: " → ")
             return Group(heading: heading, rows: rows)
