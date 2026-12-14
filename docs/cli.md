@@ -468,6 +468,8 @@ carrier contact rows are recognized from their `name; address[; phone]` structur
 Dining and bistro cars are visually distinct from lighter refreshment trolley or vending-machine service.
 Tickets accepted from integrated transport systems are distinct from carrier fares and broader fare conditions.
 Warning headings use ⚠️, and instructions to book stops marked with a phone symbol use 📞.
+Tariff measures use 🎫. Zone descriptions between stops use 🗺️ and appear indented under the heading
+in text, Markdown, and HTML. The grouping remains visible with `--no-emoji`. JSON keeps the original lines.
 Uncategorized information keeps its full text and uses a generic information marker.
 
 ## Output Formats
