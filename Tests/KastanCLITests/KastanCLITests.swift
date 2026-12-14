@@ -1381,6 +1381,23 @@ func connectionDetailAcceptsTheFullLinkAndRendersAllHumanReadableFormats(format:
     #expect(!plain.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F })
 }
 
+@Test func connectionDetailUsesEnDashesOnlyForDisplayedFareSeparators() async throws {
+    let tariff = "60 Kč, Tarif ODIS - jízdné REGION - papírové jízdenky (tar. vzd. 20 km)"
+    let other = "Frýdek-Místek\u{00A0}-\u{00A0}zóny 2-18-51 – e-jízdenka"
+    let runner = englishCommandRunner(client: MockIDOSClient(loadConnectionDetail: { _, _, _ in
+        TransitConnectionDetail(fares: [.init(section: "ODIS", tariffs: [tariff, other])])
+    }))
+    let args = ["connection-detail", "odis:abc"]
+    for format in ["text", "markdown", "html"] {
+        let output = await runner.output(for: args + ["-o", format])
+        #expect(output.contains("60 Kč, Tarif ODIS – jízdné REGION – papírové jízdenky (tar. vzd. 20 km)"))
+        #expect(output.contains("Frýdek-Místek\u{00A0}–\u{00A0}zóny 2-18-51 – e-jízdenka"))
+    }
+    let json = await runner.output(for: args + ["-o", "json"])
+    let fares = try #require(try jsonDictionary(json)["fares"] as? [[String: Any]])
+    #expect(fares.first?["tariffs"] as? [String] == [tariff, other])
+}
+
 @Test func connectionDetailRendersEmptyPublishedDetails() async throws {
     let runner = englishCommandRunner(client: MockIDOSClient(loadConnectionDetail: { _, _, _ in .init() }))
     let args = ["connection-detail", "vlaky:abc"]
