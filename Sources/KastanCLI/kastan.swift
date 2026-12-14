@@ -2482,6 +2482,7 @@ private enum OutputFormat: String {
 
     func renderServiceDetail(_ output: ServiceDetailOutput, localization: Localization) throws -> String {
         let service = output.service
+        let groups = TransitServiceInformation.groups(in: service.serviceInformation)
         switch self {
         case .text:
             let stops = service.stops.enumerated().map { index, stop in
@@ -2516,12 +2517,18 @@ private enum OutputFormat: String {
                 return "\(index + 1). 📍 \(stop.name)\(suffix)\(notes)"
             }.joined(separator: "\n\n")
             let date = service.date.map { "\n   📅 \(localization.text(.date)): \(localization.providerDateLabel($0))" } ?? ""
-            let information = service.information.isEmpty ? "" : """
+            let notes = groups.flatMap { group in
+                group.enumerated().map { index, note in
+                    let indent = index == 0 ? "   " : "      "
+                    return indent + localization.providerNote(note.displayText)
+                }
+            }
+            let information = groups.isEmpty ? "" : """
 
 
             ℹ️ \(localization.text(.information)):
 
-            \(service.serviceInformation.map { "   \(localization.providerNote($0.displayText))" }.joined(separator: "\n"))
+            \(notes.joined(separator: "\n"))
             """
             let name = localization.usesColor
                 ? service.displayName
@@ -2543,12 +2550,18 @@ private enum OutputFormat: String {
                 return "| \(index + 1) | \(Markdown.escape(stop.name)) | \(Markdown.bold(stop.arrivalTime ?? "")) | \(Markdown.bold(stop.departureTime ?? "")) | \(Markdown.escape(stop.tariffZone ?? "")) | \(Markdown.escape(stop.platform ?? "")) | \(Markdown.escape(stop.track ?? "")) | \(Markdown.escape(stop.platformTrack ?? "")) | \(Markdown.escape(stop.distance ?? "")) | \(notes) |"
             }.joined(separator: "\n")
             let date = service.date.map { "📅 **\(localization.text(.date)):** \(Markdown.escape(localization.providerDateLabel($0)))\n" } ?? ""
-            let information = service.information.isEmpty ? "" : """
+            let notes = groups.flatMap { group in
+                group.enumerated().map { index, note in
+                    let bullet = index == 0 ? "- " : "  - "
+                    return bullet + Markdown.escape(localization.providerNote(note.displayText))
+                }
+            }
+            let information = groups.isEmpty ? "" : """
 
 
             ### ℹ️ \(localization.text(.information))
 
-            \(service.serviceInformation.map { "- \(Markdown.escape(localization.providerNote($0.displayText)))" }.joined(separator: "\n"))
+            \(notes.joined(separator: "\n"))
             """
 
             return """
@@ -2588,10 +2601,18 @@ private enum OutputFormat: String {
                     stop.notes.map { HTML.escape(ServiceStopNote.render($0)) }.joined(separator: "<br>"),
                 ]
             }
-            let information = service.information.isEmpty ? "" : """
+            let notes = groups.map { group in
+                let heading = HTML.escape(localization.providerNote(group[group.startIndex].displayText))
+                let children = group.dropFirst().map {
+                    "<li>\(HTML.escape(localization.providerNote($0.displayText)))</li>"
+                }
+                let nested = children.isEmpty ? "" : "<ul>\(children.joined(separator: "\n"))</ul>"
+                return "<li>\(heading)\(nested)</li>"
+            }
+            let information = groups.isEmpty ? "" : """
             <h2>ℹ️ \(HTML.escape(localization.text(.information)))</h2>
             <ul>
-            \(service.serviceInformation.map { "<li>\(HTML.escape(localization.providerNote($0.displayText)))</li>" }.joined(separator: "\n"))
+            \(notes.joined(separator: "\n"))
             </ul>
             """
             return HTML.document(

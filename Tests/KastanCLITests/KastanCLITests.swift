@@ -2910,6 +2910,29 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(!output.contains("   • "))
 }
 
+@Test func serviceCommandNestsOnlyTariffZoneDescriptions() async throws {
+    let heading = "TARIFNÍ OPATŘENÍ:"
+    let zones = "Mezi zastávkami Ostrava,Hrabůvka,Benzina a Frýdek-Místek,Místek,Anenská se nacházejí tarifní zóny 1-2 (5 km), tarifní zóny 2-18-51 (2 km), tarifní zóna 51 (3 km), tarifní zóny 50-51 (2 km) a tarifní zóna 50 (1 km)."
+    let next = "linka 985 [ODIS]"
+    let notes = [heading, zones, next]
+    let runner = englishCommandRunner(client: MockIDOSClient(loadServiceDetail: { id, timetable, _ in
+        TransitServiceDetail(id: id, timetable: timetable, name: "Bus 985", stops: [], information: notes)
+    }))
+    let args = ["service", "odis:15-1993-14.12.2026 12:29:00", "--language", "cs"]
+    let text = await runner.output(for: args)
+    let plain = await runner.output(for: args + ["--no-emoji"])
+    let markdown = await runner.output(for: args + ["-o", "markdown"])
+    let html = await runner.output(for: args + ["-o", "html"])
+    let json = await runner.output(for: args + ["-o", "json"])
+
+    #expect(text.contains("   🎫 \(heading)\n      🗺️ \(zones)\n   🛤️ \(next)"))
+    #expect(plain.contains("   \(heading)\n      \(zones)\n   \(next)"))
+    #expect(markdown.contains("- 🎫 \(heading)\n  - 🗺️ \(zones)\n- 🛤️ \(next)"))
+    #expect(html.contains("<li>🎫 \(heading)<ul><li>🗺️ \(zones)</li></ul></li>\n<li>🛤️ \(next)</li>"))
+    let service = try #require(try jsonDictionary(json)["service"] as? [String: Any])
+    #expect(service["information"] as? [String] == notes)
+}
+
 @Test func serviceCommandPrintsMarkdown() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(
         for: [
