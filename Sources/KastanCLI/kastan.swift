@@ -104,6 +104,28 @@ extension TransitConnectionTransportMode {
     }
 }
 
+private let idosTimetableShortcuts = ["v": "vlaky", "a": "autobusy", "va": "vlakyautobusy"]
+
+private extension TransitDataSource {
+    /// Expand IDOS shortcuts only for user input, keeping saved identifiers and detail links intact.
+    func resolveTimetableArgument(_ value: String?) throws -> TransitTimetable {
+        guard descriptor.id == .idos, let value else { return try resolveTimetable(value) }
+        let key = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return try resolveTimetable(idosTimetableShortcuts[key] ?? value)
+    }
+}
+
+private extension Localization {
+    /// Include shortcuts in help and timetable lists without changing the names in search results.
+    func timetableListingName(_ timetable: TransitTimetable) -> String {
+        let name = timetableName(timetable)
+        guard timetable.dataSourceID == .idos,
+              let shortcut = idosTimetableShortcuts.first(where: { $0.value == timetable.identifier })?.key
+        else { return name }
+        return "\(name) (\(shortcut))"
+    }
+}
+
 @main
 struct KastanApp {
     static func main() async {
@@ -695,7 +717,7 @@ struct CommandRunner {
             }
             if command.optionNames.contains("--timetable") {
                 if includesSelectedDataSource {
-                    let entries = dataSource.timetables.map { ($0.identifier, localization.timetableName($0)) }
+                    let entries = dataSource.timetables.map { ($0.identifier, localization.timetableListingName($0)) }
                     if !entries.isEmpty {
                         timetableHelp.append(layout.valueList(
                             heading: localization.text(.helpTimetableValues), entries: entries
@@ -1431,7 +1453,7 @@ struct CommandRunner {
 
         let timetable: TransitTimetable
         if let timetableValue = options.value(for: "--timetable", short: "-T") {
-            timetable = try dataSource.resolveTimetable(timetableValue)
+            timetable = try dataSource.resolveTimetableArgument(timetableValue)
         } else {
             timetable = dataSource.defaultTimetable
         }
@@ -1505,7 +1527,7 @@ struct CommandRunner {
                 throw CommandError.usage(.usageAliasesAdd)
             }
 
-            let timetable = try dataSource.resolveTimetable(timetableValue)
+            let timetable = try dataSource.resolveTimetableArgument(timetableValue)
             let selection = try await placeSelection(
                 for: ResolvedPlace(station: station), argument: .aliasStation, timetable: timetable, typeFilter: typeFilter
             )
@@ -1761,7 +1783,7 @@ struct CommandRunner {
     }
 
     private func resolveTimetable(explicitValue: String?, aliases: [StopAlias]) throws -> TransitTimetable {
-        let explicitTimetable = try explicitValue.map(dataSource.resolveTimetable)
+        let explicitTimetable = try explicitValue.map(dataSource.resolveTimetableArgument)
         let resolvedAliases = try aliases.map { alias in
             guard alias.timetable.dataSourceID == dataSource.descriptor.id else {
                 throw TransitDataSourceError.valueBelongsToDifferentSource(
@@ -1811,7 +1833,7 @@ struct CommandRunner {
         guard positional.count == 3, explicit == nil,
               options.firstOption(named: ["--from", "-f", "--to", "-t"]) == nil,
               !positional.contains(where: { $0.contains("→") || $0.contains("->") }),
-              let timetable = try? dataSource.resolveTimetable(positional[0]),
+              let timetable = try? dataSource.resolveTimetableArgument(positional[0]),
               dataSource.timetables.contains(where: { $0.identifier == timetable.identifier })
         else { return (explicit, positional) }
 
@@ -3008,7 +3030,7 @@ private enum OutputFormat: String {
         switch self {
         case .text:
             let rows = output.timetables.map { timetable in
-                "  \(timetable.slug) - \(localization.timetableName(timetable))"
+                "  \(timetable.slug) - \(localization.timetableListingName(timetable))"
             }
 
             return """
@@ -3020,7 +3042,7 @@ private enum OutputFormat: String {
             """
         case .markdown:
             let rows = output.timetables.map { timetable in
-                "| \(Markdown.escape(timetable.slug)) | \(Markdown.escape(localization.timetableName(timetable))) |"
+                "| \(Markdown.escape(timetable.slug)) | \(Markdown.escape(localization.timetableListingName(timetable))) |"
             }.joined(separator: "\n")
 
             return """
@@ -3036,7 +3058,7 @@ private enum OutputFormat: String {
             let rows = output.timetables.map { timetable in
                 [
                     HTML.code(timetable.slug),
-                    HTML.escape(localization.timetableName(timetable)),
+                    HTML.escape(localization.timetableListingName(timetable)),
                 ]
             }
             let hint = HTML.escape(localization.text(.customTimetableHint))
@@ -4620,7 +4642,7 @@ private struct CommandOptions {
     }
 
     func timetable(dataSource: any TransitDataSource) throws -> TransitTimetable {
-        try dataSource.resolveTimetable(value(for: "--timetable", short: "-T"))
+        try dataSource.resolveTimetableArgument(value(for: "--timetable", short: "-T"))
     }
 
     private func optionValue(for longName: String, short shortName: String? = nil) -> (name: String, value: String)? {

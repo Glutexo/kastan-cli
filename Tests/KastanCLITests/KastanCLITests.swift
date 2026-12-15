@@ -1954,6 +1954,19 @@ func knownTimetableCanPrecedeTwoPlaces(arguments: [String]) async {
     #expect(output.contains("🧭 Connections Praha → Brno (Trains)"))
 }
 
+@Test(arguments: ["v": "vlaky", "a": "autobusy", "va": "vlakyautobusy"])
+func idosTimetableShortcutsResolveToCatalogIDs(shortcut: String, identifier: String) async throws {
+    let runner = englishCommandRunner(client: MockIDOSClient(expectedConnectionTimetable: identifier))
+    for arguments in [[shortcut, "Praha", "Brno"], ["Praha", "Brno", "-T", shortcut]] {
+        let output = await runner.output(for: arguments)
+        #expect(output.contains("🧭 Connections Praha → Brno"))
+    }
+
+    let suggestions = await runner.output(for: ["suggest", "Praha", "--timetable=\(shortcut.uppercased())", "-o=json"])
+    let json = try jsonDictionary(suggestions)
+    #expect((json["timetable"] as? [String: Any])?["slug"] as? String == identifier)
+}
+
 @Test func positionalTimetableKeepsHyphenatedPlaceNamesIntact() async {
     let client = MockIDOSClient(expectedConnectionTimetable: "odis", expectedFrom: "Frýdek-Místek", expectedTo: "Ostrava")
     let output = await englishCommandRunner(client: client).output(for: ["odis", "Frýdek-Místek", "Ostrava"])
@@ -3216,6 +3229,9 @@ func plainBoardNamesGoDirectlyToIDOS(arguments: [String]) async {
 
     #expect(output.contains("🗂 Timetables:\n\n  "))
     #expect(output.contains("vlakyautobusymhdvse"))
+    #expect(output.contains("vlaky - Trains (v)"))
+    #expect(output.contains("autobusy - Buses (a)"))
+    #expect(output.contains("vlakyautobusy - Trains + Buses (va)"))
     #expect(output.contains("All timetables"))
     #expect(output.contains("pid"))
     #expect(output.contains("frydekmistek"))
