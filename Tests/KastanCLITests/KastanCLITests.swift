@@ -1889,6 +1889,23 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
     #expect(output.contains("R9"))
 }
 
+@Test func rootCommandRecognizesAPlainHyphenatedStationWithoutSelectingIt() async {
+    let name = "frýdek-místek"
+    let station = TransitSuggestion(timetableIdentifier: "vlaky", text: "Frýdek-Místek", description: "station")
+    let client = MockIDOSClient(
+        expectedDepartureTimetable: "vlaky", expectedStation: name,
+        stationResultsByPrefix: [name: [station]]
+    )
+    let output = await englishCommandRunner(client: client).output(for: [name, "-T", "vlaky"])
+    #expect(output.contains("🚏 Departures \(name) (Trains)"))
+}
+
+@Test func connectionOptionsDistinguishAHyphenRouteWithoutAStationLookup() async {
+    let client = MockIDOSClient(expectedOnlyDirect: true, rejectsSuggestions: true)
+    let output = await englishCommandRunner(client: client).output(for: ["Praha-Brno", "-T", "vlaky", "--direct"])
+    #expect(output.contains("🧭 Connections Praha → Brno (Trains)"))
+}
+
 @Test func rootCommandDistinguishesAQualifiedHyphenatedStationFromARoute() async {
     let name = "Frýdek-Místek"
     let station = TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "station", value: "100003", value2: "9802")
@@ -2538,7 +2555,7 @@ func placeLookupCombinesRepeatedTypeFilters(command: [String], filters: [String]
 
 @Test(arguments: [
     ["suggest", "Praha"], ["suggest", "--stations-only", "Praha"], ["departures", "Praha"],
-    ["connections", "Praha", "Brno"], ["Praha", "Brno"],
+    ["connections", "Praha", "Brno"], ["Praha", "Brno"], ["Frýdek-Místek"],
     ["station-timetables", "-L", "154", "-f", "Strašnická", "-t", "Sídliště Libuš"],
     ["aliases", "add", "home", "--station", "Praha", "-T", "vlaky"],
 ], [
@@ -2546,7 +2563,7 @@ func placeLookupCombinesRepeatedTypeFilters(command: [String], filters: [String]
     ["--place-type=exclude:municipality", "--place-type", "only:station"],
 ])
 func placeTypeFilterRejectsConflictingOperations(command: [String], filters: [String]) async {
-    let runner = englishCommandRunner(client: MockIDOSClient(), aliasFile: temporaryAliasFile())
+    let runner = englishCommandRunner(client: MockIDOSClient(rejectsSuggestions: true), aliasFile: temporaryAliasFile())
     guard case .failure(let output) = await runner.run(command + filters) else {
         Issue.record("Expected a place type filter conflict")
         return
@@ -3120,12 +3137,28 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(output.contains("❌ Error: Unknown option: --unknown."))
 }
 
-@Test func departuresCommandReportsAmbiguousStationNames() async throws {
+@Test(arguments: [
+    ["departures", "sí pe"],
+    ["departures", "--station", "sí pe", "--arrival"],
+    ["departures", "--from", "sí pe"],
+    ["sí pe", "--arrival"],
+])
+func plainBoardNamesGoDirectlyToIDOS(arguments: [String]) async {
+    let isArrival = arguments.contains("--arrival")
+    let client = MockIDOSClient(
+        expectedDepartureTimetable: "pid", expectedStation: "sí pe", expectedDepartureIsArrival: isArrival,
+        rejectsSuggestions: true, stationResultsByPrefix: ["sí pe": ambiguousPIDStationSuggestions()]
+    )
+    let output = await englishCommandRunner(client: client).output(for: arguments + ["-T", "pid"])
+    #expect(output.contains(isArrival ? "🚏 Arrivals sí pe" : "🚏 Departures sí pe"))
+}
+
+@Test func departuresCommandReportsAmbiguousFilteredStationNames() async throws {
     let suggestions = ambiguousPIDStationSuggestions()
     let output = await englishCommandRunner(
         client: MockIDOSClient(stationResultsByPrefix: ["sí pe": suggestions])
     ).output(
-        for: ["departures", "sí pe", "--timetable", "pid"]
+        for: ["departures", "sí pe", "--timetable", "pid", "--place-type", "only:stop"]
     )
 
     #expect(output.contains("❌ Error: Ambiguous station name: sí pe (Prague + PID)."))
@@ -3430,18 +3463,19 @@ func aliasAddPersistsAnExactStationForLaterSearches(useFilter: Bool) async throw
     #expect(output.contains("🚏 Departures Ostrava,Hrabůvka,Benzina (ODIS)"))
 }
 
-@Test func rootCommandUsesStopAliasAsDepartureStation() async throws {
+@Test(arguments: ["work", "my-work"])
+func rootCommandUsesStopAliasAsDepartureStation(name: String) async throws {
     let aliasFile = temporaryAliasFile()
     var database = StopAliasDatabase()
     try database.upsert(StopAlias(
-        name: "work",
+        name: name,
         station: "Ostrava,Hrabůvka,Benzina",
         timetable: try IDOSTimetable.resolve("odis")
     ))
     try aliasFile.save(database)
 
-    let output = await englishCommandRunner(client: MockIDOSClient(), aliasFile: aliasFile).output(
-        for: ["work", "--limit", "1"]
+    let output = await englishCommandRunner(client: MockIDOSClient(rejectsSuggestions: true), aliasFile: aliasFile).output(
+        for: [name, "--limit", "1"]
     )
 
     #expect(output.contains("🚏 Departures Ostrava,Hrabůvka,Benzina (ODIS)"))
@@ -3702,6 +3736,7 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, 
     }
 
     func searchStations(prefix: String, limit: Int, timetable: IDOSTimetable) async throws -> [IDOSSuggestion] {
+        #expect(!rejectsSuggestions, "Unexpected station lookup for \(prefix)")
         if let stations = stationResultsByPrefix[prefix] {
             return Array(stations.prefix(limit))
         }

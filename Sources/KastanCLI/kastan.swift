@@ -1458,9 +1458,7 @@ struct CommandRunner {
 
     private func shorthandOutput(for arguments: [String], localization: Localization) async throws -> String? {
         let options = CommandOptions(arguments)
-        let hasPlaceTypeFilter = try placeTypeFilter(in: options) != nil
-
-        if try await isConnectionShorthand(options, hasPlaceTypeFilter: hasPlaceTypeFilter) {
+        if try await isConnectionShorthand(options) {
             return try await connectionsOutput(for: arguments, localization: localization)
         }
 
@@ -1508,7 +1506,7 @@ struct CommandRunner {
 
             let timetable = try dataSource.resolveTimetable(timetableValue)
             let selection = try await placeSelection(
-                for: ResolvedPlace(station: station), argument: .station, timetable: timetable, typeFilter: typeFilter
+                for: ResolvedPlace(station: station), argument: .aliasStation, timetable: timetable, typeFilter: typeFilter
             )
             var database = try aliasFile.loadWithSelections()
             let action = database.alias(named: name) == nil ? "added" : "updated"
@@ -1603,8 +1601,8 @@ struct CommandRunner {
             return try checkedPlaceSelection(selection, argument: argument, timetable: timetable)
         }
 
-        // Let the IDOS connection form interpret plain names, including cities that share a station name.
-        let allowsFreeText = timetable.dataSourceID == .idos && !argument.stationOnly && typeFilter == nil
+        // IDOS resolves plain search terms. Check ambiguity locally when saving a reusable alias.
+        let allowsFreeText = timetable.dataSourceID == .idos && argument != .aliasStation && typeFilter == nil
         if allowsFreeText, IDOSQualifiedPlace(place.station) == nil { return nil }
 
         let capability: TransitDataSourceCapability = argument.stationOnly ? .stationSearch : .placeSuggestions
@@ -1847,7 +1845,7 @@ struct CommandRunner {
         return positional.count == 1 ? positional[0] : nil
     }
 
-    private func isConnectionShorthand(_ options: CommandOptions, hasPlaceTypeFilter: Bool) async throws -> Bool {
+    private func isConnectionShorthand(_ options: CommandOptions) async throws -> Bool {
         let from = options.value(for: "--from", short: "-f")?.trimmingCharacters(in: .whitespacesAndNewlines)
         let to = options.value(for: "--to", short: "-t")?.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -1862,14 +1860,18 @@ struct CommandRunner {
 
         let expression = positional.joined(separator: " ")
         guard parseConnectionExpression(expression) != nil else { return false }
-        // A hyphen can also belong to a single qualified station name, such as Frýdek-Místek.
-        let qualifier = IDOSQualifiedPlace(expression)
+        // Only a lone hyphenated argument can mean either a station or a route.
         guard positional.count == 1, !expression.contains("→"), !expression.contains("->"),
               dataSource.descriptor.id == .idos, dataSource.descriptor.supports(.stationSearch),
-              qualifier != nil || hasPlaceTypeFilter
+              dataSource.descriptor.supports(.departures),
+              options.firstOption(named: Self.connectionFlags.subtracting(Self.departureFlags)) == nil,
+              options.firstOption(named: Self.connectionOptionValueOptions) == nil
         else { return true }
+        // Validate the filter before the shorthand check contacts IDOS.
+        _ = try placeTypeFilter(in: options)
+        if try aliasFile.loadWithSelections().alias(named: expression) != nil { return false }
         let timetable = try options.timetable(dataSource: dataSource)
-        let name = qualifier?.name ?? expression
+        let name = IDOSQualifiedPlace(expression)?.name ?? expression
         let stations = try await dataSource.searchStations(prefix: name, limit: 18, timetable: timetable)
         return !stations.contains { suggestion($0, matches: name) }
     }
@@ -3757,18 +3759,18 @@ private struct ResolvedPlace {
 }
 
 private enum PlaceArgument {
-    case from, to, via, station
+    case from, to, via, station, aliasStation
 
     var flag: String {
         switch self {
         case .from: "--from"
         case .to: "--to"
         case .via: "--via"
-        case .station: "--station"
+        case .station, .aliasStation: "--station"
         }
     }
 
-    var stationOnly: Bool { self == .station }
+    var stationOnly: Bool { self == .station || self == .aliasStation }
 }
 
 /// Keeps the provider's exact place identity alongside the label in a reusable CLI value.

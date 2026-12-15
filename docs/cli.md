@@ -143,7 +143,7 @@ shows how to list filters for one of those IDs.
 ### Places and Stations
 
 Use `suggest` to find places by name. Add `--stations-only` to search the selected data source's
-stations and stops directly. In IDOS this uses the same lookup as the departure board.
+stations and stops directly. In IDOS this uses the same catalog as place type filters on the departure board.
 
 ```sh
 swift run kastan-cli suggest Praha
@@ -358,6 +358,8 @@ The report supports text, Markdown, HTML, and JSON. JSON returns the compact `re
 Search a station board by departures or arrivals:
 
 ```sh
+swift run kastan-cli departures frýdek-místek
+swift run kastan-cli frýdek-místek --arrival
 swift run kastan-cli departures --station 'Frýdek-Místek (stanice)' --timetable vlaky
 swift run kastan-cli 'Frýdek-Místek (stanice)' --timetable vlaky
 swift run kastan-cli departures --station "Ostrava,Hrabůvka,Benzina" --timetable odis --time 16:00
@@ -365,8 +367,15 @@ swift run kastan-cli departures --station "Ostrava,Hrabůvka,Benzina" --timetabl
 swift run kastan-cli "Ostrava,Hrabůvka,Benzina" --timetable odis --time 16:00
 ```
 
-In IDOS, `--station` also accepts place type qualifiers. When multiple stops match, use the `--station` argument
-shown under the intended stop.
+Kaštan sends plain station names directly to IDOS for both departures and arrivals. You can narrow the
+search with a place type qualifier or `--place-type`. If the board is empty, check the available names
+with `suggest --stations-only`. If several stops match an explicit filter, use the `--station`
+argument shown under the intended stop.
+
+In the shorthand form, a hyphen can be part of a name or separate two places. Kaštan treats a saved
+alias or an exact station name such as `Frýdek-Místek` as a station board. It checks the IDOS station
+catalog to distinguish a name from a route such as `Praha-Brno`. Use `departures` or `connections` to
+choose the search explicitly and skip this check.
 
 ### Station Timetables
 
@@ -380,8 +389,9 @@ swift run kastan-cli station-timetables -L "Bus 154" -f "Strašnická" -t "Sídl
 swift run kastan-cli station-timetables -L "Bus 301" -f "Řepiště,,U kříže" -t "Místek,Riviéra" -T odis -u "Frýdek-Místek"
 ```
 
-`--from` selects the stop whose departures are displayed, while `--to` selects the line direction. IDOS resolves
-names qualified with `stanice` / `station` or `zastávka` / `stop` within the selected line and municipality.
+`--from` selects the stop whose departures are displayed, while `--to` selects the line direction.
+Kaštan sends both names directly to IDOS. If you add `stanice` / `station` or `zastávka` / `stop`,
+Kaštan first looks up the qualified name within the selected line and municipality.
 IDOS reports a single stop type for line lookups, so `--place-type` treats `station` and `stop` as equivalent here.
 The result includes the complete route with minute offsets, tariff zones, and platforms or stands, departures grouped by
 service day and hour, lockout status, keyed explanations for markers used beside concrete departures, and general
@@ -550,6 +560,7 @@ swift run kastan-cli connections home→work --time 16:00
 swift run kastan-cli departures --station work --time 16:00
 ```
 
+When saving an alias, Kaštan still checks for ambiguous station names so you can choose the intended stop.
 When you qualify a place with its type, Kaštan saves the exact station selection for `connections` and `departures`.
 When all aliases use the same timetable, Kaštan selects it automatically. An explicit `--timetable` must match
 every used alias. Each persisted alias remains bound to its data source and stable timetable identifier; Kaštan
