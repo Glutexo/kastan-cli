@@ -117,20 +117,12 @@ private extension TransitDataSource {
 }
 
 private extension TransitTimetable {
-    /// Only IDOS timetables accept the built-in shortcuts.
-    var shortcuts: [String] {
-        guard dataSourceID == .idos else { return [] }
-        return IDOSTimetableShortcuts.byIdentifier[identifier] ?? []
-    }
-}
-
-private extension Localization {
-    /// Include shortcuts in timetable lists without changing the names in search results.
-    func timetableListingName(_ timetable: TransitTimetable) -> String {
-        let name = timetableName(timetable)
-        let shortcuts = timetable.shortcuts
-        guard !shortcuts.isEmpty else { return name }
-        return "\(name) (\(shortcuts.joined(separator: ", ")))"
+    /// Help and timetable lists show the ID first, followed by any IDOS shortcuts.
+    var listedSpellings: String {
+        guard dataSourceID == .idos, let shortcuts = IDOSTimetableShortcuts.byIdentifier[identifier] else {
+            return identifier
+        }
+        return ([identifier] + shortcuts).joined(separator: ", ")
     }
 }
 
@@ -728,8 +720,7 @@ struct CommandRunner {
             if command.optionNames.contains("--timetable") {
                 if includesSelectedDataSource {
                     let entries = dataSource.timetables.map { timetable in
-                        let spellings = [timetable.identifier] + timetable.shortcuts
-                        return (spellings.joined(separator: ", "), localization.timetableName(timetable))
+                        (timetable.listedSpellings, localization.timetableName(timetable))
                     }
                     if !entries.isEmpty {
                         if showsIDOSExamples {
@@ -3064,7 +3055,7 @@ private enum OutputFormat: String {
         switch self {
         case .text:
             let rows = output.timetables.map { timetable in
-                "  \(timetable.slug) - \(localization.timetableListingName(timetable))"
+                "  \(timetable.listedSpellings) – \(localization.timetableName(timetable))"
             }
 
             return """
@@ -3076,13 +3067,13 @@ private enum OutputFormat: String {
             """
         case .markdown:
             let rows = output.timetables.map { timetable in
-                "| \(Markdown.escape(timetable.slug)) | \(Markdown.escape(localization.timetableListingName(timetable))) |"
+                "| \(Markdown.escape(timetable.listedSpellings)) | \(Markdown.escape(localization.timetableName(timetable))) |"
             }.joined(separator: "\n")
 
             return """
             ## 🗂 \(title)
 
-            | \(localization.text(.slug)) | \(localization.text(.name)) |
+            | \(localization.text(.timetableSpellings)) | \(localization.text(.name)) |
             | --- | --- |
             \(rows)
 
@@ -3091,8 +3082,8 @@ private enum OutputFormat: String {
         case .html:
             let rows = output.timetables.map { timetable in
                 [
-                    HTML.code(timetable.slug),
-                    HTML.escape(localization.timetableListingName(timetable)),
+                    HTML.code(timetable.listedSpellings),
+                    HTML.escape(localization.timetableName(timetable)),
                 ]
             }
             let hint = HTML.escape(localization.text(.customTimetableHint))
@@ -3103,7 +3094,7 @@ private enum OutputFormat: String {
                 body: """
                 <h1>🗂 \(HTML.escape(title))</h1>
                 \(HTML.table(
-                    headers: [localization.text(.slug), localization.text(.name)],
+                    headers: [localization.text(.timetableSpellings), localization.text(.name)],
                     rows: rows
                 ))
                 <p>\(hint)</p>

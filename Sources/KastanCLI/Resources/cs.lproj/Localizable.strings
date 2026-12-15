@@ -170,6 +170,7 @@
 "label.notes" = "Poznámky";
 "label.date" = "Datum";
 "label.slug" = "Slug";
+"label.timetableSpellings" = "ID a zkratky";
 "label.name" = "Název";
 "label.alias" = "Alias";
 "label.database" = "Databáze";

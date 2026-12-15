@@ -170,6 +170,7 @@
 "label.notes" = "Notes";
 "label.date" = "Date";
 "label.slug" = "Slug";
+"label.timetableSpellings" = "ID and shortcuts";
 "label.name" = "Name";
 "label.alias" = "Alias";
 "label.database" = "Database";

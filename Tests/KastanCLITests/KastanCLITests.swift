@@ -3319,16 +3319,17 @@ func plainBoardNamesGoDirectlyToIDOS(arguments: [String]) async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["timetables"])
 
     #expect(output.contains("🗂 Timetables:\n\n  "))
-    #expect(output.contains("vlakyautobusymhdvse - All timetables (vše, all)"))
-    #expect(output.contains("vlaky - Trains (v, t)"))
-    #expect(output.contains("autobusy - Buses (a, b)"))
-    #expect(output.contains("vlakyautobusy - Trains + Buses (va, av, tb, bt)"))
-    #expect(output.contains("pid - Prague + PID (praha, pha)"))
-    #expect(output.contains("frydekmistek - Urban Public Transport Frýdek-Místek (fm)"))
-    #expect(output.contains("Ústí nad Labem (únl, úl)"))
-    #expect(output.contains("Žďár nad Sázavou (žr, žns, žs)"))
-    #expect(output.contains("Šumperk (šu)"))
-    #expect(output.contains("odis"))
+    #expect(output.contains("vlakyautobusymhdvse, vše, all – All timetables"))
+    #expect(output.contains("vlaky, v, t – Trains"))
+    #expect(output.contains("autobusy, a, b – Buses"))
+    #expect(output.contains("vlakyautobusy, va, av, tb, bt – Trains + Buses"))
+    #expect(output.contains("pid, praha, pha – Prague + PID"))
+    #expect(output.contains("\n  idsjmk, jmk, brno, bm – IDS JMK / Brno\n"))
+    #expect(output.contains("frydekmistek, fm – Urban Public Transport Frýdek-Místek"))
+    #expect(output.contains("ustinadlabem, únl, úl – Urban Public Transport Ústí nad Labem"))
+    #expect(output.contains("zdarnadsazavou, žr, žns, žs – Urban Public Transport Žďár nad Sázavou"))
+    #expect(output.contains("sumperk, šu – Urban Public Transport Šumperk"))
+    #expect(output.contains("odis – ODIS"))
     #expect(output.contains("idsok"))
     #expect(output.contains("IDSOK"))
     #expect(output.contains("iredo"))
@@ -3340,6 +3341,17 @@ func plainBoardNamesGoDirectlyToIDOS(arguments: [String]) async {
     #expect(output.contains("ideska"))
     #expect(output.contains("karlovyvary"))
     #expect(output.contains("zlin"))
+}
+
+@Test func timetableTablesGroupShortcutsWithTheID() async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let markdown = await runner.output(for: ["timetables", "--format", "markdown", "--language", "cs"])
+    let html = await runner.output(for: ["timetables", "--format", "html"])
+
+    #expect(markdown.contains("| ID a zkratky | Název |"))
+    #expect(markdown.contains("| idsjmk, jmk, brno, bm | IDS JMK / Brno |"))
+    #expect(html.contains("<th scope=\"col\">ID and shortcuts</th>"))
+    #expect(html.contains("<td><code>idsjmk, jmk, brno, bm</code></td><td>IDS JMK / Brno</td>"))
 }
 
 @Test func timetablesCommandPrintsJSON() async throws {

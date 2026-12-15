@@ -606,8 +606,12 @@ to list every current built-in slug and display name.
 
 ### City shortcuts
 
-Run `kastan timetables` to see the shortcuts beside each timetable. You can use them before two
-places, with or without `connections`, or with `-T` and `--timetable`. A shortcut selects a timetable
+Like `--help`, `kastan timetables` lists the ID and shortcuts before the name, for example
+`idsjmk, jmk, brno, bm – IDS JMK / Brno`. In Markdown and HTML tables the ID and shortcuts share
+the first column. JSON keeps the original IDs and names.
+
+You can use shortcuts before two places, with or without `connections`, or with `-T` and
+`--timetable`. A shortcut selects a timetable
 only in these positions. For example, `kastan Praha Brno` still searches between two cities.
 
 All 104 urban transport timetables have a short spelling. Many use a two-letter district code.

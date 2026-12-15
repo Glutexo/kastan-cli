@@ -248,6 +248,7 @@ enum LocalizationKey: String, CaseIterable {
     case notes = "label.notes"
     case date = "label.date"
     case slug = "label.slug"
+    case timetableSpellings = "label.timetableSpellings"
     case name = "label.name"
     case alias = "label.alias"
     case database = "label.database"
