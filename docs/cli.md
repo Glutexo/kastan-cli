@@ -182,19 +182,24 @@ Search with named options, positional endpoints, or a route expression:
 ```sh
 swift run kastan-cli connections --from Praha --to Brno --time 12:00
 swift run kastan-cli connections --from "Frýdek-Místek" --to Ostrava --timetable odis
+swift run kastan-cli connections frýdek-místek ostrava
 swift run kastan-cli connections Praha Brno --time 12:00
 swift run kastan-cli connections "Praha → Brno"
 swift run kastan-cli Praha→Brno
 ```
 
-In IDOS, you can qualify a place with its type. For example, `Frýdek-Místek (stanice)`, `Frýdek-Místek stanice`,
+Kaštan sends plain origin, destination, and via names directly to IDOS. You can enter a city name even
+when a railway station has the same name. IDOS decides how to interpret it. If you get no connections,
+use `suggest` to check the available names and types.
+
+To select a specific type of place, use a qualifier. For example, `Frýdek-Místek (stanice)`, `Frýdek-Místek stanice`,
 `Frýdek-Místek, stanice`, and `Frýdek-Místek s` select the railway station. The qualifier accepts Czech and English
 labels, including `stanice` / `station`, `zastávka` / `stop`, and `obec` / `municipality`.
 Run `connections --help` for examples under `--from`, `--to`, and `--via`.
 
-When a place name is ambiguous, copy the option and value shown under the intended result, for example
-`--from 'Frýdek-Místek (stanice)'`. Kaštan shows the type when it distinguishes the place. If several places
-have the same name and type, it shows values for the individual matches. Keep the same `--source` and
+If a qualifier or `--place-type` still leaves several matches, copy the option and value shown under the
+intended result, for example `--from 'Frýdek-Místek (stanice)'`. If several places share a name and type,
+Kaštan shows a separate value for each match. Keep the same `--source` and
 `--timetable`. With positional arguments, replace the ambiguous name with the quoted value.
 
 Connection searches support the complete library journey-option contract. For example:

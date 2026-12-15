@@ -1603,6 +1603,10 @@ struct CommandRunner {
             return try checkedPlaceSelection(selection, argument: argument, timetable: timetable)
         }
 
+        // Let the IDOS connection form interpret plain names, including cities that share a station name.
+        let allowsFreeText = timetable.dataSourceID == .idos && !argument.stationOnly && typeFilter == nil
+        if allowsFreeText, IDOSQualifiedPlace(place.station) == nil { return nil }
+
         let capability: TransitDataSourceCapability = argument.stationOnly ? .stationSearch : .placeSuggestions
         guard dataSource.descriptor.supports(capability) else {
             if typeFilter != nil { throw CommandError.unsupportedPlaceTypeFilter(dataSource.descriptor.displayName) }
@@ -1611,6 +1615,8 @@ struct CommandRunner {
         let lookup = try await placeSuggestions(
             for: place.station, timetable: timetable, limit: 8, stationsOnly: argument.stationOnly, typeFilter: typeFilter
         )
+        // A literal name can end in a word such as “stanice” without qualifying the place.
+        if allowsFreeText, lookup.qualifier == nil { return nil }
         let matches = bestPlaceMatches(lookup.suggestions, for: lookup.qualifier?.name ?? place.station)
         try requireUnambiguousPlace(place.station, argument: argument, timetable: timetable, matches: matches)
         guard lookup.qualifier != nil || typeFilter != nil else { return nil }

@@ -2266,14 +2266,42 @@ func connectionDetailImportsTheLinkedItinerary(flag: String, format: String) asy
     #expect(output.contains("❌ Error: Network request failed. Check your internet connection."))
 }
 
-@Test func connectionCommandReportsAmbiguousPlaceNames() async {
+@Test(arguments: [
+    ["connections", "frýdek-místek", "ostrava"],
+    ["connections", "--from", "frýdek-místek", "--to", "ostrava"],
+    ["frýdek-místek → ostrava"],
+])
+func plainConnectionPlacesGoDirectlyToIDOS(arguments: [String]) async {
+    let client = MockIDOSClient(
+        expectedConnectionTimetable: IDOSTimetable.defaultTimetable.slug,
+        expectedFrom: "frýdek-místek", expectedTo: "ostrava", expectedVia: ["Veřovice", "sí pe"],
+        rejectsSuggestions: true
+    )
+    let result = await englishCommandRunner(client: client).run(arguments + ["--via", "Veřovice", "--via", "sí pe"])
+    guard case .success(let output) = result else {
+        Issue.record("Expected a connection search without a suggestion lookup")
+        return
+    }
+    #expect(output.contains("R9"))
+}
+
+@Test func emptyConnectionResultsDoNotImplyAnAmbiguousPlace() async {
+    let client = MockIDOSClient(
+        expectedConnectionTimetable: "pid", expectedFrom: "Santoška", expectedTo: "sí pe",
+        connectionResults: [], suggestionResultsByPrefix: ["sí pe": ambiguousPIDStationSuggestions()]
+    )
+    let output = await englishCommandRunner(client: client).output(for: ["connections", "Santoška", "sí pe", "-T", "pid"])
+    #expect(output.contains("IDOS returned no connections."))
+}
+
+@Test func connectionCommandReportsAmbiguousQualifiedPlaceNames() async {
     let output = await englishCommandRunner(
         client: MockIDOSClient(suggestionResultsByPrefix: ["sí pe": ambiguousPIDStationSuggestions()])
     ).output(
-        for: ["connections", "Santoška", "sí pe", "--timetable", "pid"]
+        for: ["connections", "Santoška", "sí pe (stop)", "--timetable", "pid"]
     )
 
-    #expect(output.contains("❌ Error: Ambiguous place name: sí pe (Prague + PID)."))
+    #expect(output.contains("❌ Error: Ambiguous place name: sí pe (stop) (Prague + PID)."))
     #expect(output.contains("1. Sídliště Petrovice - stop (Praha)"))
     #expect(output.contains("2. Sídliště Petřiny - stop (Praha)"))
 }
@@ -2289,7 +2317,10 @@ func ambiguousPlaceDescriptionsFollowTheSearchLanguage(language: String) async {
                           region: district, value: "1", value2: "2242"),
     ]
     let runner = englishCommandRunner(client: MockIDOSClient(suggestionResultsByPrefix: [name: suggestions]))
-    let output = await runner.output(for: ["connections", "-T", "vlaky", "--from", name, "--to", "Veřovice", "--lang", language])
+    let output = await runner.output(for: [
+        "connections", "-T", "vlaky", "--from", name, "--to", "Veřovice", "--lang", language,
+        "--place-type", "exclude:stop",
+    ])
     let station = language == "cs" ? "stanice, okres \(name)" : "station, \(district)"
     let municipality = language == "cs" ? "obec, okres \(name)" : "municipality, \(district)"
     let qualifier = language == "cs" ? "stanice" : "station"
@@ -2317,8 +2348,13 @@ func connectionCommandAcceptsEachPrintedChoiceForPlacesWithTheSameName(option: S
     let from = option == "--from" ? [] : ["--from", "Praha"]
     let to = option == "--to" ? [] : ["--to", "Brno"]
     let arguments = initial + from + to
-    let runner = englishCommandRunner(client: MockIDOSClient(suggestionResultsByPrefix: [name: suggestions]))
-    guard case .failure(let output) = await runner.run(arguments + [option, name]) else {
+    var lookup = [name: suggestions]
+    for (index, city) in ["Praha", "Brno", "Pardubice"].enumerated() {
+        lookup[city] = [TransitSuggestion(timetableIdentifier: "vlaky", text: city, description: "municipality",
+                                          value: "1", value2: String(index + 1))]
+    }
+    let runner = englishCommandRunner(client: MockIDOSClient(suggestionResultsByPrefix: lookup))
+    guard case .failure(let output) = await runner.run(arguments + [option, name, "--place-type", "exclude:stop"]) else {
         Issue.record("Expected an ambiguity for \(option)")
         return
     }
@@ -2356,7 +2392,7 @@ func connectionCommandAcceptsEachPrintedChoiceForPlacesWithTheSameName(option: S
                                 suggestionResultsByPrefix: ["Výh": [station, otherStation]])
     let runner = englishCommandRunner(client: client)
     let arguments = ["connections", "-T", "vlaky", "--to", "Brno"]
-    let output = await runner.output(for: arguments + ["--from", "Výh"])
+    let output = await runner.output(for: arguments + ["--from", "Výh (station)"])
     let choice = "--from='-Výhon @place:idos/vlaky/100003%1F123'"
     #expect(output.contains(choice))
     guard case .success = await runner.run(arguments + [choice.replacingOccurrences(of: "'", with: "")]) else {
@@ -2395,7 +2431,8 @@ func connectionCommandAcceptsNaturalStationQualifiers(suffix: String) async {
 @Test func connectionCommandPreservesAnExactNameEndingInATypeLabel() async {
     let name = "Obec, stanice"
     let stop = TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "stop", value: "103", value2: "123")
-    let client = MockIDOSClient(expectedFrom: name, suggestionResultsByPrefix: [name: [stop]])
+    let station = TransitSuggestion(timetableIdentifier: "vlaky", text: name, description: "station", value: "100003", value2: "456")
+    let client = MockIDOSClient(expectedFrom: name, suggestionResultsByPrefix: [name: [stop, station]])
     let result = await englishCommandRunner(client: client).run(["connections", "-T", "vlaky", "--from", name, "--to", "Brno"])
     guard case .success = result else {
         Issue.record("Expected a literal stop name to keep priority")
@@ -3622,6 +3659,7 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, 
     var resolvedStationName: String? = nil
     var expectedDepartureIsArrival = false
     var departureResults: [IDOSDeparture]? = nil
+    var rejectsSuggestions = false
     var suggestionResultsByPrefix: [String: [IDOSSuggestion]] = [:]
     var stationResultsByPrefix: [String: [IDOSSuggestion]] = [:]
     var expectedServiceTimetable = IDOSTimetable.defaultTimetable.slug
@@ -3655,6 +3693,7 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, 
     }
 
     func suggest(prefix: String, limit: Int, timetable: IDOSTimetable) async throws -> [IDOSSuggestion] {
+        #expect(!rejectsSuggestions, "Unexpected suggestion lookup for \(prefix)")
         if let suggestions = suggestionResultsByPrefix[prefix] {
             return Array(suggestions.prefix(limit))
         }
