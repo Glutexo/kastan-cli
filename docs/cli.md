@@ -120,8 +120,9 @@ make install-cli
 kastan
 ```
 
-The default installation is `~/.local/bin/kastan`. Include `~/.local/bin` in your `PATH` to run it from any
-directory. Run `make install-cli` again after updating the checkout to refresh the installation. Set
+The installer creates `~/.local/bin/kastan` and a relative symlink `kaštan` pointing to `kastan` in the
+same directory. Include `~/.local/bin` in your `PATH` to run either spelling from any directory.
+Run `make install-cli` again after updating the checkout or to restore a missing symlink. Set
 `PREFIX` to another directory if you want to install into a different `bin` directory.
 
 ## Commands

@@ -17,7 +17,23 @@ prefix=$(cd "$prefix" && pwd -P)
 bin_dir="$prefix/bin"
 install_root="$prefix/libexec/kastan-cli"
 command_path="$bin_dir/kastan"
+alias_path="$bin_dir/kaštan"
 mkdir -p "$bin_dir" "$install_root"
+
+# Leave unrelated commands untouched, including dangling symlinks.
+if [ -e "$alias_path" ] || [ -L "$alias_path" ]; then
+    if [ "$(readlink "$alias_path" || :)" != kastan ]; then
+        printf 'An existing command is installed at %s. Choose another PREFIX.\n' "$alias_path" >&2
+        exit 1
+    fi
+fi
+
+# Follow the stable command across upgrades, even when only the alias is missing.
+install_alias() {
+    if [ ! -L "$alias_path" ]; then
+        ln -s kastan "$alias_path"
+    fi
+}
 
 previous_install=
 if [ -e "$command_path" ] || [ -L "$command_path" ]; then
@@ -38,6 +54,7 @@ if [ -e "$command_path" ] || [ -L "$command_path" ]; then
     if cmp -s "$build_dir/kastan-cli" "$previous_target" &&
         diff -qr "$build_dir/$resource_bundle" "$previous_install/$resource_bundle" >/dev/null 2>&1
     then
+        install_alias
         printf 'Kaštan CLI is already current at %s\n' "$command_path"
         exit 0
     fi
@@ -71,4 +88,5 @@ published=true
 if [ -n "$previous_install" ]; then
     rm -rf "$previous_install"
 fi
+install_alias
 printf 'Installed Kaštan CLI at %s\n' "$command_path"

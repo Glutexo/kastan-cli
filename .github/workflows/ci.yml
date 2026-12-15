@@ -60,6 +60,19 @@ jobs:
           sh Scripts/install-cli.sh "$build_dir" "$prefix"
           export PATH="$prefix/bin:$PATH"
           test "$(command -v kastan)" = "$prefix/bin/kastan"
+          test "$(command -v kaštan)" = "$prefix/bin/kaštan"
+          test "$(readlink "$prefix/bin/kaštan")" = kastan
+          test "$(kaštan --version)" = "$(kastan --version)"
           kastan connections --language cs --help | grep -F 'kastan connections'
           kastan --language cs --help | grep -F '🌰 Použití:'
           sh Scripts/install-cli.sh "$build_dir" "$prefix"
+          rm "$prefix/bin/kaštan"
+          sh Scripts/install-cli.sh "$build_dir" "$prefix"
+          test "$(readlink "$prefix/bin/kaštan")" = kastan
+
+          rm "$prefix/bin/kaštan"
+          ln -s unrelated "$prefix/bin/kaštan"
+          if sh Scripts/install-cli.sh "$build_dir" "$prefix"; then
+            exit 1
+          fi
+          test "$(readlink "$prefix/bin/kaštan")" = unrelated
