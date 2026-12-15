@@ -88,9 +88,9 @@ struct HelpLayout {
         return valueList(heading: String(heading), entries: entries)
     }
 
-    func valueList(heading: String, entries: [(String, String)]) -> String {
+    func valueList(heading: String, entries: [(String, String)], separator: String = "—") -> String {
         let lines = entries.map { value, description in
-            paragraph("\(value) — \(description)", indent: 6, continuationIndent: 8)
+            paragraph("\(value) \(separator) \(description)", indent: 6, continuationIndent: 8)
         }
         return ([paragraph(heading, indent: 4)] + lines).joined(separator: "\n")
     }

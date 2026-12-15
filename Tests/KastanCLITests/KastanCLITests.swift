@@ -224,7 +224,9 @@ func idosHelpExplainsTimetableShortcuts(language: String, command: String) async
     #expect(text.contains(language == "cs" ? "žr, zr, žns, zns, žs i zs" : "žr, zr, žns, zns, žs or zs"))
     #expect(text.contains(language == "cs" ? "vm a kno" : "vm and kno"))
     if command != "timetables" {
-        #expect(text.contains("Žďár nad Sázavou (žr, žns, žs)"))
+        #expect(text.contains("idsjmk, jmk, brno, bm – IDS JMK / Brno"))
+        let transport = language == "cs" ? "MHD" : "Urban Public Transport"
+        #expect(text.contains("zdarnadsazavou, žr, žns, žs – \(transport) Žďár nad Sázavou"))
     }
 }
 
@@ -299,11 +301,12 @@ func connectionHelpGroupsOptionsAndWrapsLongEntries(width: Int, language: String
         "(default: 5)",
     ]
 
+    #expect(help.contains("\n      idsjmk, jmk, brno, bm – IDS JMK / Brno\n"))
     let valueDescriptions = language == "cs"
         ? ["cs — čeština", "only — Povolí jen zadané hodnoty", "use — Vyžaduje lůžko nebo lehátko",
-           "Známé jízdní řády (id) vlakyautobusymhdvse — Všechny jízdní řády", "pid — Praha + PID"]
+           "Známé jízdní řády vlakyautobusymhdvse, vše, all – Všechny jízdní řády", "pid, praha, pha – Praha + PID"]
         : ["cs — Czech", "only — Allow only the listed values", "use — Require a bed or couchette",
-           "Known timetables (id) vlakyautobusymhdvse — All timetables", "pid — Prague + PID"]
+           "Known timetables vlakyautobusymhdvse, vše, all – All timetables", "pid, praha, pha – Prague + PID"]
     for group in groups {
         #expect(help.contains("\n\n\(group)\n  "))
     }
@@ -672,14 +675,14 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     #expect(try timetableName(in: sourceWithEquals) == "Alternate shared timetable")
     #expect(alternateHelp.contains("(default: shared)"))
     #expect(alternateHelp.contains("Required data source ID (available: alternate, idos)"))
-    #expect(alternateHelp.contains("\n      shared — Alternate shared timetable\n"))
+    #expect(alternateHelp.contains("\n      shared – Alternate shared timetable\n"))
     #expect(!alternateHelp.contains("IDOS shared timetable"))
     #expect(!alternateHelp.contains("žr"))
     #expect(alternateCzechHelp.contains("(výchozí: shared)"))
     #expect(alternateUnknownCommand.contains("📚 Commands"))
     #expect(!alternateUnknownCommand.contains("(default: shared)"))
     #expect(genericHelp.contains("Required data source ID (available: alternate, idos)"))
-    #expect(!genericHelp.contains("Known timetables (id)"))
+    #expect(!genericHelp.contains("Known timetables"))
     #expect(!genericHelp.contains("default: idos"))
     #expect(!genericHelp.contains("(default: shared)"))
     #expect(genericCzechHelp.contains("Povinné ID zdroje dat (dostupné: alternate, idos)"))

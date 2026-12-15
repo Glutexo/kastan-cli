@@ -216,8 +216,8 @@
 "help.placeType.address" = "Adresa";
 "help.placeType.accessibleEntrance" = "Bezbariérový vstup";
 "help.timetableShortcutExample" = "Pro MHD ve Žďáru nad Sázavou použijte {command} žr <odkud> <kam>. Funguje i zr bez diakritiky. Všechny zkratky vypíše {command} timetables.";
-"help.timetableShortcuts" = "Zkratky najdete v závorkách. Zadávejte je bez závorek, například -T žr. Na velikosti písmen ani diakritice nezáleží. U víceslovných názvů lze vynechat iniciály předložek a spojek, pokud je kratší zkratka volná. Pro Žďár nad Sázavou platí žr, zr, žns, zns, žs i zs. U vm a kno Kaštan nabídne výběr města.";
-"help.timetableValues" = "Známé jízdní řády (id)";
+"help.timetableShortcuts" = "Místo ID můžete zadat zkratku, například -T žr. Na velikosti písmen ani diakritice nezáleží. U víceslovných názvů lze vynechat iniciály předložek a spojek, pokud je kratší zkratka volná. Pro Žďár nad Sázavou platí žr, zr, žns, zns, žs i zs. U vm a kno Kaštan nabídne výběr města.";
+"help.timetableValues" = "Známé jízdní řády";
 "help.timetableSelectSource" = "Seznam zobrazíte volbou --help --source <id-zdroje>.";
 "help.timetableFilters" = "🔎 Filtry spojení pro jízdní řád {0} ({1})";
 "help.noTimetableFilters" = "Pro tento jízdní řád nejsou k dispozici žádné filtry.";

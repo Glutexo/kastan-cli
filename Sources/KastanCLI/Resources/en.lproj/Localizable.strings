@@ -216,8 +216,8 @@
 "help.placeType.address" = "Street address";
 "help.placeType.accessibleEntrance" = "Accessible entrance";
 "help.timetableShortcutExample" = "For local transport in Žďár nad Sázavou, use {command} žr <from> <to>. You can also type zr without accents. Run {command} timetables to see all shortcuts.";
-"help.timetableShortcuts" = "Shortcuts appear in parentheses. Omit the parentheses when typing, for example -T žr. Case and diacritics are optional. For multiword names, you can omit the initials of prepositions and conjunctions if the shorter form is available. For Žďár nad Sázavou, use žr, zr, žns, zns, žs or zs. For vm and kno, Kaštan lists the matching cities.";
-"help.timetableValues" = "Known timetables (id)";
+"help.timetableShortcuts" = "You can use a shortcut in place of the ID, for example -T žr. Case and diacritics are optional. For multiword names, you can omit the initials of prepositions and conjunctions if the shorter form is available. For Žďár nad Sázavou, use žr, zr, žns, zns, žs or zs. For vm and kno, Kaštan lists the matching cities.";
+"help.timetableValues" = "Known timetables";
 "help.timetableSelectSource" = "Use --help --source <source-id> to see the list.";
 "help.timetableFilters" = "🔎 Connection filters for {0} ({1})";
 "help.noTimetableFilters" = "No connection filters available.";

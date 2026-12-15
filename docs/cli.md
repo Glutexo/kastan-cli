@@ -137,8 +137,8 @@ swift run kastan-cli station-timetables --help
 
 Help groups options by purpose and wraps at 80 columns by default. Set `COLUMNS` to fit a different terminal width.
 Lists of values pair each command-line spelling with a description. In a command's help, the `--timetable`
-entry lists the selected source's known timetable IDs and names. For IDOS, it also explains the
-[city shortcuts](#city-shortcuts) in parentheses. Run `kastan timetables --help` for the shortcut rules
+entry lists each timetable ID and its [shortcuts](#city-shortcuts) before the name, for example
+`idsjmk, jmk, brno, bm – IDS JMK / Brno`. Run `kastan timetables --help` for the shortcut rules
 or `kastan timetables` for the full list. The connection command's `--help` entry shows how to list
 filters for a timetable.
 

@@ -116,13 +116,20 @@ private extension TransitDataSource {
     }
 }
 
+private extension TransitTimetable {
+    /// Only IDOS timetables accept the built-in shortcuts.
+    var shortcuts: [String] {
+        guard dataSourceID == .idos else { return [] }
+        return IDOSTimetableShortcuts.byIdentifier[identifier] ?? []
+    }
+}
+
 private extension Localization {
-    /// Include shortcuts in help and timetable lists without changing the names in search results.
+    /// Include shortcuts in timetable lists without changing the names in search results.
     func timetableListingName(_ timetable: TransitTimetable) -> String {
         let name = timetableName(timetable)
-        guard timetable.dataSourceID == .idos, let shortcuts = IDOSTimetableShortcuts.byIdentifier[timetable.identifier] else {
-            return name
-        }
+        let shortcuts = timetable.shortcuts
+        guard !shortcuts.isEmpty else { return name }
         return "\(name) (\(shortcuts.joined(separator: ", ")))"
     }
 }
@@ -720,13 +727,16 @@ struct CommandRunner {
             }
             if command.optionNames.contains("--timetable") {
                 if includesSelectedDataSource {
-                    let entries = dataSource.timetables.map { ($0.identifier, localization.timetableListingName($0)) }
+                    let entries = dataSource.timetables.map { timetable in
+                        let spellings = [timetable.identifier] + timetable.shortcuts
+                        return (spellings.joined(separator: ", "), localization.timetableName(timetable))
+                    }
                     if !entries.isEmpty {
                         if showsIDOSExamples {
                             timetableHelp.append(layout.paragraph(localization.text(.helpTimetableShortcuts), indent: 4))
                         }
                         timetableHelp.append(layout.valueList(
-                            heading: localization.text(.helpTimetableValues), entries: entries
+                            heading: localization.text(.helpTimetableValues), entries: entries, separator: "–"
                         ))
                     }
                 } else {
