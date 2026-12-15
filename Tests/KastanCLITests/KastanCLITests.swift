@@ -1954,7 +1954,12 @@ func knownTimetableCanPrecedeTwoPlaces(arguments: [String]) async {
     #expect(output.contains("🧭 Connections Praha → Brno (Trains)"))
 }
 
-@Test(arguments: ["v": "vlaky", "a": "autobusy", "va": "vlakyautobusy"])
+@Test(arguments: [
+    "v": "vlaky", "t": "vlaky",
+    "a": "autobusy", "b": "autobusy",
+    "va": "vlakyautobusy", "av": "vlakyautobusy", "tb": "vlakyautobusy", "bt": "vlakyautobusy",
+    "vše": "vlakyautobusymhdvse", "vse": "vlakyautobusymhdvse", "all": "vlakyautobusymhdvse",
+])
 func idosTimetableShortcutsResolveToCatalogIDs(shortcut: String, identifier: String) async throws {
     let runner = englishCommandRunner(client: MockIDOSClient(expectedConnectionTimetable: identifier))
     for arguments in [[shortcut, "Praha", "Brno"], ["Praha", "Brno", "-T", shortcut]] {
@@ -3228,11 +3233,10 @@ func plainBoardNamesGoDirectlyToIDOS(arguments: [String]) async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["timetables"])
 
     #expect(output.contains("🗂 Timetables:\n\n  "))
-    #expect(output.contains("vlakyautobusymhdvse"))
-    #expect(output.contains("vlaky - Trains (v)"))
-    #expect(output.contains("autobusy - Buses (a)"))
-    #expect(output.contains("vlakyautobusy - Trains + Buses (va)"))
-    #expect(output.contains("All timetables"))
+    #expect(output.contains("vlakyautobusymhdvse - All timetables (vše, all)"))
+    #expect(output.contains("vlaky - Trains (v, t)"))
+    #expect(output.contains("autobusy - Buses (a, b)"))
+    #expect(output.contains("vlakyautobusy - Trains + Buses (va, av, tb, bt)"))
     #expect(output.contains("pid"))
     #expect(output.contains("frydekmistek"))
     #expect(output.contains("odis"))

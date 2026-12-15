@@ -587,13 +587,15 @@ swift run kastan-cli timetables
 For IDOS, Kaštan accepts these case-insensitive shortcuts before two places and anywhere you can use `-T`
 or `--timetable`.
 
-| Shortcut | Timetable ID | Example |
-| --- | --- | --- |
-| `v` | `vlaky` | `kastan v Praha Brno` |
-| `a` | `autobusy` | `kastan a Praha Brno` |
-| `va` | `vlakyautobusy` | `kastan va Praha Brno` |
+| Czech | English | Timetable ID | Example |
+| --- | --- | --- | --- |
+| `v` | `t` | `vlaky` | `kastan v Praha Brno` |
+| `a` | `b` | `autobusy` | `kastan a Praha Brno` |
+| `va`, `av` | `tb`, `bt` | `vlakyautobusy` | `kastan va Praha Brno` |
+| `vše` | `all` | `vlakyautobusymhdvse` | `kastan vše Praha Brno` |
 
-For example, `kastan Praha Brno -T va` searches both trains and buses.
+You can also type `vse` without diacritics. Both `kastan Praha Brno -T vse` and `kastan all Praha Brno`
+search all timetables.
 
 The built-in catalog includes 118 IDOS timetables, including 104 standalone Urban Public Transport city catalogs.
 Prague is represented by `pid`. The historical slug `vlakyautobusymhd` resolves to All timetables. Run `timetables`

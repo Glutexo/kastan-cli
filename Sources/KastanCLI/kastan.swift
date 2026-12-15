@@ -104,14 +104,23 @@ extension TransitConnectionTransportMode {
     }
 }
 
-private let idosTimetableShortcuts = ["v": "vlaky", "a": "autobusy", "va": "vlakyautobusy"]
+/// Keep Czech and English shortcuts in the order shown in help and timetable lists.
+private let idosTimetableShortcuts = [
+    "vlaky": ["v", "t"],
+    "autobusy": ["a", "b"],
+    "vlakyautobusy": ["va", "av", "tb", "bt"],
+    "vlakyautobusymhdvse": ["vše", "all"],
+]
 
 private extension TransitDataSource {
     /// Expand IDOS shortcuts only for user input, keeping saved identifiers and detail links intact.
     func resolveTimetableArgument(_ value: String?) throws -> TransitTimetable {
         guard descriptor.id == .idos, let value else { return try resolveTimetable(value) }
-        let key = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return try resolveTimetable(idosTimetableShortcuts[key] ?? value)
+        let key = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let identifier = idosTimetableShortcuts.first { _, shortcuts in
+            shortcuts.contains { $0.compare(key, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+        }?.key
+        return try resolveTimetable(identifier ?? value)
     }
 }
 
@@ -119,10 +128,10 @@ private extension Localization {
     /// Include shortcuts in help and timetable lists without changing the names in search results.
     func timetableListingName(_ timetable: TransitTimetable) -> String {
         let name = timetableName(timetable)
-        guard timetable.dataSourceID == .idos,
-              let shortcut = idosTimetableShortcuts.first(where: { $0.value == timetable.identifier })?.key
-        else { return name }
-        return "\(name) (\(shortcut))"
+        guard timetable.dataSourceID == .idos, let shortcuts = idosTimetableShortcuts[timetable.identifier] else {
+            return name
+        }
+        return "\(name) (\(shortcuts.joined(separator: ", ")))"
     }
 }
 
