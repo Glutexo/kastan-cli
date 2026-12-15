@@ -1,6 +1,7 @@
 import Foundation
 
 /// The order within each timetable controls how shortcuts appear in help and timetable lists.
+/// List Czech spellings here. The lookup also accepts them without diacritics.
 /// Multiword cities accept initials with and without connecting words. Established codes take
 /// precedence for KV (Karlovy Vary), KO (Kolín) and ML (Mariánské Lázně).
 enum IDOSTimetableShortcuts {
@@ -15,7 +16,7 @@ enum IDOSTimetableShortcuts {
         // Aš already has the two-letter identifier "as".
         "adamov": ["ad"],
         "benesov": ["bn"],
-        "bilina": ["bi"],
+        "bilina": ["bí"],
         "blansko": ["bk"],
         "bruntal": ["br"],
         "bystrice": ["bnp", "bp"],
@@ -24,7 +25,7 @@ enum IDOSTimetableShortcuts {
         "ceskebudejovice": ["čb"],
         "ceskykrumlov": ["čk"],
         "ceskytesin": ["čt"],
-        "decin": ["dc"],
+        "decin": ["dč"],
         "domazlice": ["do"],
         "duchcov": ["du"],
         "dvurkralove": ["dknl", "dkl"],
@@ -39,14 +40,14 @@ enum IDOSTimetableShortcuts {
         "chrudim": ["cr"],
         "jablonec": ["jn", "jnn"],
         "jachymov": ["já"],
-        "jicin": ["jc"],
+        "jicin": ["jč"],
         "jihlava": ["ji"],
         "jindrichuvhradec": ["jh"],
         "kadan": ["kad"],
         "karlovyvary": ["kv"],
         "karvina": ["ka", "ki"],
         "kladno": ["kl"],
-        "klasterecnadohri": ["kla", "kno"],
+        "klasterecnadohri": ["klá", "kno"],
         "klatovy": ["kt"],
         "kolin": ["ko"],
         "kostelecnadorlici": ["kos", "kno"],
@@ -64,7 +65,7 @@ enum IDOSTimetableShortcuts {
         "milevsko": ["mil"],
         "mladaboleslav": ["mb"],
         "most": ["mo", "mal"],
-        "nachod": ["na"],
+        "nachod": ["ná"],
         "novemestonamorave": ["nmnm", "nmm"],
         "novyjicin": ["nj"],
         "olomouc": ["ol"],
@@ -74,12 +75,12 @@ enum IDOSTimetableShortcuts {
         "ostrov": ["os"],
         "pardubice": ["pu", "pce"],
         "pelhrimov": ["pe"],
-        "pisek": ["pi"],
+        "pisek": ["pí"],
         "plzen": ["pm", "plz"],
         "policka": ["pol"],
         "prostejov": ["pv"],
         "prelouc": ["přl"],
-        "prerov": ["pr"],
+        "prerov": ["př"],
         "pribram": ["pb"],
         "rokycany": ["ro"],
         "roudnice": ["rnl", "rl"],
@@ -91,13 +92,13 @@ enum IDOSTimetableShortcuts {
         "stribro": ["stř"],
         "studenka": ["stu"],
         "spindleruvmlyn": ["šm"],
-        "sumperk": ["su"],
-        "tabor": ["ta"],
+        "sumperk": ["šu"],
+        "tabor": ["tá"],
         "tachov": ["tc"],
         "teplice": ["tp"],
         "trutnov": ["tu"],
-        "trebic": ["tr"],
-        "trinec": ["tri"],
+        "trebic": ["tř"],
+        "trinec": ["tři"],
         "turnov": ["tur"],
         "tynistenadorlici": ["tno", "to"],
         "uherskehradiste": ["uh"],
@@ -115,7 +116,7 @@ enum IDOSTimetableShortcuts {
         "zlin": ["zl", "zao", "zo"],
         "znojmo": ["zn"],
         "zatec": ["žat"],
-        "zdarnadsazavou": ["zr", "žns", "žs"],
+        "zdarnadsazavou": ["žr", "žns", "žs"],
     ]
 
     /// Keep every match for shared initials so the CLI can offer a stable choice of cities.

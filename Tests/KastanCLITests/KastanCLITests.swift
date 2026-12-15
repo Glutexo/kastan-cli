@@ -1962,6 +1962,7 @@ func knownTimetableCanPrecedeTwoPlaces(arguments: [String]) async {
     "praha": "pid", "pha": "pid", "bm": "idsjmk", "jmk": "idsjmk",
     "ha": "havirov", "hav": "havirov", "hb": "havlickuvbrod", "fm": "frydekmistek",
     "tr": "trebic", "tri": "trinec", "kv": "karlovyvary", "ko": "kolin", "ml": "marianskelazne",
+    "žr": "zdarnadsazavou", "zr": "zdarnadsazavou", "šU": "sumperk", "dč": "decin",
     "únl": "ustinadlabem", "unl": "ustinadlabem", "úl": "ustinadlabem", "ul": "ustinadlabem",
     "nmnm": "novemestonamorave", "nmm": "novemestonamorave", "zao": "zlin", "zo": "zlin",
 ])
@@ -1988,6 +1989,10 @@ func idosTimetableShortcutsResolveToCatalogIDs(shortcut: String, identifier: Str
         let prefix = "Urban Public Transport "
         guard timetable.displayName.hasPrefix(prefix) else { continue }
         let shortcuts = aliases[id] ?? []
+        for shortcut in shortcuts {
+            let plain = shortcut.folding(options: .diacriticInsensitive, locale: Locale(identifier: "cs_CZ"))
+            #expect(IDOSTimetableShortcuts.identifiers(for: plain).contains(id))
+        }
         #expect(([id] + shortcuts).contains { $0.count <= 3 && ($0 == id || IDOSTimetableShortcuts.identifiers(for: $0) == [id]) })
 
         let words = timetable.displayName.dropFirst(prefix.count).split { $0 == " " || $0 == "-" }
@@ -2029,7 +2034,7 @@ func ambiguousCityShortcutsShowUsableAlternatives(arguments: [String]) async {
     let output = await runner.output(for: ["kno", "Praha", "Brno", "--language", "cs", "-o=json"])
     let message = try #require(try jsonDictionary(output)["error"] as? String)
     #expect(message.contains("Zkratka kno označuje více jízdních řádů"))
-    #expect(message.contains("kla, klasterecnadohri — MHD Klášterec nad Ohří"))
+    #expect(message.contains("klá, klasterecnadohri — MHD Klášterec nad Ohří"))
     #expect(message.contains("kos, kostelecnadorlici — MHD Kostelec nad Orlicí"))
 }
 
@@ -3301,6 +3306,8 @@ func plainBoardNamesGoDirectlyToIDOS(arguments: [String]) async {
     #expect(output.contains("pid - Prague + PID (praha, pha)"))
     #expect(output.contains("frydekmistek - Urban Public Transport Frýdek-Místek (fm)"))
     #expect(output.contains("Ústí nad Labem (únl, úl)"))
+    #expect(output.contains("Žďár nad Sázavou (žr, žns, žs)"))
+    #expect(output.contains("Šumperk (šu)"))
     #expect(output.contains("odis"))
     #expect(output.contains("idsok"))
     #expect(output.contains("IDSOK"))

@@ -608,6 +608,8 @@ places, with or without `connections`, or with `-T` and `--timetable`. A shortcu
 only in these positions. For example, `kastan Praha Brno` still searches between two cities.
 
 All 104 urban transport timetables have a short spelling. Many use a two-letter district code.
+Kaštan shows Czech diacritics in the list. You can type either `žr` or `zr` for Žďár nad Sázavou,
+`dč` or `dc` for Děčín, and `šu` or `su` for Šumperk.
 For multiword names, try the initials with or without the preposition or conjunction. Case and
 diacritics are optional, so `ÚnL`, `unl`, `ÚL` and `ul` all select Ústí nad Labem.
 
@@ -621,10 +623,10 @@ diacritics are optional, so `ÚnL`, `unl`, `ÚL` and `ul` all select Ústí nad 
 | Český Těšín | `čt`, `ct` |
 | Nové Město na Moravě | `nmnm`, `nmm` |
 | Zlín a Otrokovice | `zl`, `zao`, `zo` |
-| Žďár nad Sázavou | `zr`, `žns`, `žs` |
+| Žďár nad Sázavou | `žr`, `zr`, `žns`, `zns`, `žs`, `zs` |
 
 If you enter `vm` or `kno`, Kaštan lists the matching cities and their unambiguous shortcuts.
-Use `val` for Valašské Meziříčí, `vel` for Velké Meziříčí, `kla` for Klášterec nad Ohří and
+Use `val` for Valašské Meziříčí, `vel` for Velké Meziříčí, `klá` for Klášterec nad Ohří and
 `kos` for Kostelec nad Orlicí.
 
 Three shorter spellings already identify other timetables. `kv` selects Karlovy Vary, `ko` selects
