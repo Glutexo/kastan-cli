@@ -215,6 +215,8 @@
 "help.placeType.borough" = "Part of a municipality or city";
 "help.placeType.address" = "Street address";
 "help.placeType.accessibleEntrance" = "Accessible entrance";
+"help.timetableShortcutExample" = "For local transport in Žďár nad Sázavou, use {command} žr <from> <to>. You can also type zr without accents. Run {command} timetables to see all shortcuts.";
+"help.timetableShortcuts" = "Shortcuts appear in parentheses. Omit the parentheses when typing, for example -T žr. Case and diacritics are optional. For multiword names, you can omit the initials of prepositions and conjunctions if the shorter form is available. For Žďár nad Sázavou, use žr, zr, žns, zns, žs or zs. For vm and kno, Kaštan lists the matching cities.";
 "help.timetableValues" = "Known timetables (id)";
 "help.timetableSelectSource" = "Use --help --source <source-id> to see the list.";
 "help.timetableFilters" = "🔎 Connection filters for {0} ({1})";
@@ -267,7 +269,7 @@
 "help.stationTimetablesSummary" = "Show a line’s timetable at a stop";
 "help.serviceSummary" = "Show the route and details of a service";
 "help.aliasesSummary" = "Manage stop aliases";
-"help.timetablesSummary" = "List known timetables and their IDs";
+"help.timetablesSummary" = "List timetables, their IDs and shortcuts";
 "help.generalOptions" = "⚙️ General options\n-h, --help\tShow help\n--version\tShow the app version\n--language, --lang\tOutput language.\n--source\t{0}";
 "help.searchOptions" = "📍 Places, date, and time\n-f, --from\tDeparture place or station\n-t, --to\tArrival place or direction stop\n-s, --station\tStation or stop\n--stations-only\tSearch only stations and stops\n--place-type <only|exclude>:<type>\tAllows or excludes place types when matching names. Repeat with the same operation.\n-T, --timetable <id>\tTimetable identifier supplied by the selected data source\n-d, --date\tSearch date\n-m, --time\tSearch time\n-a, --arrival\tSearch by arrival time instead of departure time\n-p, --departure\tSearch by departure time";
 "help.connectionOptions" = "🎛️ Connection filters\n-V, --via <place>\tVia place. Repeat for multiple places.\n-x, --direct, --only-direct\tDirect connections only\n--transport-mode <only|exclude>:<mode>\tIncludes or excludes the listed transport modes. Repeat with the same operation.\n--carrier <only|exclude>:<name>\tUse only to keep the named carriers or exclude to omit them. Repeat with the same operation.\n--line <only|exclude>:<name>\tUse only to keep the named lines or exclude to omit them. Repeat with the same operation.";

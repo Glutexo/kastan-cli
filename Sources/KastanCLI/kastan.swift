@@ -678,7 +678,9 @@ struct CommandRunner {
                 case .suggest:
                     let example = "'Frýdek-Místek (\(localization.text(.placeDescriptionStation)))'"
                     content.append(placeTypeHelpExample(example, localization: localization, layout: layout))
-                case .connectionDetail, .delayHistory, .service, .timetables:
+                case .timetables:
+                    content.append(layout.paragraph(localization.text(.helpTimetableShortcuts)))
+                case .connectionDetail, .delayHistory, .service:
                     break
                 }
             }
@@ -720,6 +722,9 @@ struct CommandRunner {
                 if includesSelectedDataSource {
                     let entries = dataSource.timetables.map { ($0.identifier, localization.timetableListingName($0)) }
                     if !entries.isEmpty {
+                        if showsIDOSExamples {
+                            timetableHelp.append(layout.paragraph(localization.text(.helpTimetableShortcuts), indent: 4))
+                        }
                         timetableHelp.append(layout.valueList(
                             heading: localization.text(.helpTimetableValues), entries: entries
                         ))
@@ -734,6 +739,9 @@ struct CommandRunner {
         } else {
             content += commandList(localization: localization, layout: layout)
             content.append(layout.paragraph(localization.text(.helpShorthandHint)))
+            if includesSelectedDataSource && showsIDOSExamples {
+                content.append(layout.paragraph(localization.text(.helpTimetableShortcutExample)))
+            }
         }
 
         let verboseDescription = command == .connectionDetail ? LocalizationKey.helpConnectionDetailVerbose : .helpVerbose

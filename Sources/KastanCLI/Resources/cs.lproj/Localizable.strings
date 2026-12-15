@@ -215,6 +215,8 @@
 "help.placeType.borough" = "Část obce nebo města";
 "help.placeType.address" = "Adresa";
 "help.placeType.accessibleEntrance" = "Bezbariérový vstup";
+"help.timetableShortcutExample" = "Pro MHD ve Žďáru nad Sázavou použijte {command} žr <odkud> <kam>. Funguje i zr bez diakritiky. Všechny zkratky vypíše {command} timetables.";
+"help.timetableShortcuts" = "Zkratky najdete v závorkách. Zadávejte je bez závorek, například -T žr. Na velikosti písmen ani diakritice nezáleží. U víceslovných názvů lze vynechat iniciály předložek a spojek, pokud je kratší zkratka volná. Pro Žďár nad Sázavou platí žr, zr, žns, zns, žs i zs. U vm a kno Kaštan nabídne výběr města.";
 "help.timetableValues" = "Známé jízdní řády (id)";
 "help.timetableSelectSource" = "Seznam zobrazíte volbou --help --source <id-zdroje>.";
 "help.timetableFilters" = "🔎 Filtry spojení pro jízdní řád {0} ({1})";
@@ -267,7 +269,7 @@
 "help.stationTimetablesSummary" = "Zobrazí zastávkový jízdní řád linky";
 "help.serviceSummary" = "Zobrazí trasu a podrobnosti konkrétního spoje";
 "help.aliasesSummary" = "Spravuje aliasy zastávek";
-"help.timetablesSummary" = "Vypíše známé jízdní řády a jejich ID";
+"help.timetablesSummary" = "Vypíše jízdní řády, jejich ID a zkratky";
 "help.generalOptions" = "⚙️ Obecné volby\n-h, --help\tZobrazí nápovědu\n--version\tZobrazí verzi aplikace\n--language, --lang\tJazyk výstupu.\n--source\t{0}";
 "help.searchOptions" = "📍 Místo, datum a čas\n-f, --from\tVýchozí místo nebo stanice\n-t, --to\tCílové místo nebo směrová zastávka\n-s, --station\tStanice nebo zastávka\n--stations-only\tHledat pouze stanice a zastávky\n--place-type <only|exclude>:<type>\tPovolí nebo vyloučí typy míst při hledání podle názvu. Při opakování použijte stejnou operaci.\n-T, --timetable <id>\tIdentifikátor jízdního řádu vybraného zdroje dat\n-d, --date\tDatum hledání\n-m, --time\tČas hledání\n-a, --arrival\tHledá podle času příjezdu místo odjezdu\n-p, --departure\tHledá podle času odjezdu";
 "help.connectionOptions" = "🎛️ Filtry spojení\n-V, --via <place>\tMísto na trase. Pro více míst volbu opakujte.\n-x, --direct, --only-direct\tJen přímá spojení\n--transport-mode <only|exclude>:<mode>\tZahrne nebo vyloučí vybrané dopravní prostředky. Při opakování použijte stejnou operaci.\n--carrier <only|exclude>:<name>\tHodnota only povolí jen uvedené dopravce, exclude je vyloučí. Volbu lze opakovat s jednou operací.\n--line <only|exclude>:<name>\tHodnota only povolí jen uvedené linky, exclude je vyloučí. Volbu lze opakovat s jednou operací.";

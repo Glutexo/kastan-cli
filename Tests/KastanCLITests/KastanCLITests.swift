@@ -87,7 +87,10 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
 
     #expect(help.contains(commandList))
     #expect(!help.contains("\n  stations ") && !help.contains("\n  stations\n"))
-    #expect(help.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(commandHint))
+    let unwrapped = help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    #expect(unwrapped.contains(commandHint))
+    #expect(unwrapped.contains(language == "cs" ? "kastan žr <odkud> <kam>" : "kastan žr <from> <to>"))
+    #expect(unwrapped.contains("kastan timetables"))
     for command in commands {
         #expect(help.contains("\n  \(command) ") || help.contains("\n  \(command)\n"))
     }
@@ -210,6 +213,19 @@ func delayHistoryLocalizesTimeouts(language: String, wrapped: Bool) async {
     #expect(error.contains("delay-history"))
     let foreign = await runner.output(for: ["delay-history", "https://example.com/vlaky/spojeni/prehled/?p=abc.123"])
     #expect(foreign.hasPrefix("❌ Error:"))
+}
+
+@Test(arguments: ["cs", "en"], ["connections", "departures", "timetables"])
+func idosHelpExplainsTimetableShortcuts(language: String, command: String) async {
+    let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": "40"])
+    let help = await runner.output(for: [command, "--help", "--language", language])
+    let text = help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    #expect(text.contains("-T žr"))
+    #expect(text.contains(language == "cs" ? "žr, zr, žns, zns, žs i zs" : "žr, zr, žns, zns, žs or zs"))
+    #expect(text.contains(language == "cs" ? "vm a kno" : "vm and kno"))
+    if command != "timetables" {
+        #expect(text.contains("Žďár nad Sázavou (žr, žns, žs)"))
+    }
 }
 
 @Test func connectionHelpShowsAllConnectionOptions() async {
@@ -658,6 +674,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     #expect(alternateHelp.contains("Required data source ID (available: alternate, idos)"))
     #expect(alternateHelp.contains("\n      shared — Alternate shared timetable\n"))
     #expect(!alternateHelp.contains("IDOS shared timetable"))
+    #expect(!alternateHelp.contains("žr"))
     #expect(alternateCzechHelp.contains("(výchozí: shared)"))
     #expect(alternateUnknownCommand.contains("📚 Commands"))
     #expect(!alternateUnknownCommand.contains("(default: shared)"))

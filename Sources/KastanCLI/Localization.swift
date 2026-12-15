@@ -315,6 +315,8 @@ enum LocalizationKey: String, CaseIterable {
     case helpAliasLocation = "help.aliasLocation"
     case helpTimetableFiltersHint = "help.timetableFiltersHint"
     case helpTimetableFiltersReference = "help.timetableFiltersReference"
+    case helpTimetableShortcutExample = "help.timetableShortcutExample"
+    case helpTimetableShortcuts = "help.timetableShortcuts"
     case helpTimetableValues = "help.timetableValues"
     case helpTimetableSelectSource = "help.timetableSelectSource"
     case helpTimetableFilters = "help.timetableFilters"
