@@ -21,6 +21,7 @@
 "error.invalidIntegerMinimum" = "Invalid {0}: {1}. Use an integer of at least {2}.";
 "error.invalidOptionValue" = "Invalid {0}: {1}. Use one of: {2}.";
 "error.conflictingOptions" = "Conflicting options: {0} and {1}. Use only one.";
+"error.ambiguousTimetable" = "The shortcut {0} matches several timetables. Choose one of the following.";
 "error.aliasTimetableMismatch" = "Stop alias {0} belongs to {1}, but requested timetable is {2}.";
 "error.conflictingAliasTimetables" = "Stop aliases use conflicting timetables: {0} and {1}. Use --timetable only when all used aliases belong to it.";
 "error.calendarImportUnavailable" = "Calendar import is not available on this system.";

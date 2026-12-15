@@ -601,6 +601,35 @@ The built-in catalog includes 118 IDOS timetables, including 104 standalone Urba
 Prague is represented by `pid`. The historical slug `vlakyautobusymhd` resolves to All timetables. Run `timetables`
 to list every current built-in slug and display name.
 
+### City shortcuts
+
+Run `kastan timetables` to see the shortcuts beside each timetable. You can use them before two
+places, with or without `connections`, or with `-T` and `--timetable`. A shortcut selects a timetable
+only in these positions. For example, `kastan Praha Brno` still searches between two cities.
+
+All 104 urban transport timetables have a short spelling. Many use a two-letter district code.
+For multiword names, try the initials with or without the preposition or conjunction. Case and
+diacritics are optional, so `ÚnL`, `unl`, `ÚL` and `ul` all select Ústí nad Labem.
+
+| Timetable | Short spellings |
+| --- | --- |
+| Praha + PID | `pid`, `praha`, `pha` |
+| IDS JMK / Brno | `idsjmk`, `jmk`, `brno`, `bm` |
+| Ostrava | `ov`, `ova` |
+| Havířov | `ha`, `hav` |
+| Frýdek-Místek | `fm` |
+| Český Těšín | `čt`, `ct` |
+| Nové Město na Moravě | `nmnm`, `nmm` |
+| Zlín a Otrokovice | `zl`, `zao`, `zo` |
+| Žďár nad Sázavou | `zr`, `žns`, `žs` |
+
+If you enter `vm` or `kno`, Kaštan lists the matching cities and their unambiguous shortcuts.
+Use `val` for Valašské Meziříčí, `vel` for Velké Meziříčí, `kla` for Klášterec nad Ohří and
+`kos` for Kostelec nad Orlicí.
+
+Three shorter spellings already identify other timetables. `kv` selects Karlovy Vary, `ko` selects
+Kolín and `ml` selects Mariánské Lázně. Use `knv` for Kralupy nad Vltavou and `mal` for Most a Litvínov.
+
 ## Data Source
 
 Select a registered provider by its stable ID with the global `--source` option. Both separated and attached forms

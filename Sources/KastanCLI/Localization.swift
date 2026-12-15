@@ -88,6 +88,7 @@ enum LocalizationKey: String, CaseIterable {
     case invalidIntegerMinimum = "error.invalidIntegerMinimum"
     case invalidOptionValue = "error.invalidOptionValue"
     case conflictingOptions = "error.conflictingOptions"
+    case ambiguousTimetable = "error.ambiguousTimetable"
     case aliasTimetableMismatch = "error.aliasTimetableMismatch"
     case conflictingAliasTimetables = "error.conflictingAliasTimetables"
     case calendarImportUnavailable = "error.calendarImportUnavailable"

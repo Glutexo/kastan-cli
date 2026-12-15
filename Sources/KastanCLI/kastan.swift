@@ -104,23 +104,15 @@ extension TransitConnectionTransportMode {
     }
 }
 
-/// Keep Czech and English shortcuts in the order shown in help and timetable lists.
-private let idosTimetableShortcuts = [
-    "vlaky": ["v", "t"],
-    "autobusy": ["a", "b"],
-    "vlakyautobusy": ["va", "av", "tb", "bt"],
-    "vlakyautobusymhdvse": ["vše", "all"],
-]
-
 private extension TransitDataSource {
     /// Expand IDOS shortcuts only for user input, keeping saved identifiers and detail links intact.
     func resolveTimetableArgument(_ value: String?) throws -> TransitTimetable {
         guard descriptor.id == .idos, let value else { return try resolveTimetable(value) }
-        let key = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let identifier = idosTimetableShortcuts.first { _, shortcuts in
-            shortcuts.contains { $0.compare(key, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
-        }?.key
-        return try resolveTimetable(identifier ?? value)
+        let matches = IDOSTimetableShortcuts.identifiers(for: value)
+        if matches.count > 1 {
+            throw CommandError.ambiguousTimetable(value, try matches.map(resolveTimetable))
+        }
+        return try resolveTimetable(matches.first ?? value)
     }
 }
 
@@ -128,7 +120,7 @@ private extension Localization {
     /// Include shortcuts in help and timetable lists without changing the names in search results.
     func timetableListingName(_ timetable: TransitTimetable) -> String {
         let name = timetableName(timetable)
-        guard timetable.dataSourceID == .idos, let shortcuts = idosTimetableShortcuts[timetable.identifier] else {
+        guard timetable.dataSourceID == .idos, let shortcuts = IDOSTimetableShortcuts.byIdentifier[timetable.identifier] else {
             return name
         }
         return "\(name) (\(shortcuts.joined(separator: ", ")))"
@@ -1841,8 +1833,14 @@ struct CommandRunner {
         let explicit = options.value(for: "--timetable", short: "-T")
         guard positional.count == 3, explicit == nil,
               options.firstOption(named: ["--from", "-f", "--to", "-t"]) == nil,
-              !positional.contains(where: { $0.contains("→") || $0.contains("->") }),
-              let timetable = try? dataSource.resolveTimetableArgument(positional[0]),
+              !positional.contains(where: { $0.contains("→") || $0.contains("->") })
+        else { return (explicit, positional) }
+
+        // Delay resolving shared initials until the same validation used by -T can report both cities.
+        if dataSource.descriptor.id == .idos, !IDOSTimetableShortcuts.identifiers(for: positional[0]).isEmpty {
+            return (positional[0], Array(positional.dropFirst()))
+        }
+        guard let timetable = try? dataSource.resolveTimetable(positional[0]),
               dataSource.timetables.contains(where: { $0.identifier == timetable.identifier })
         else { return (explicit, positional) }
 
@@ -1979,6 +1977,7 @@ private enum CommandError: Error {
     case invalidIntegerMinimum(name: String, value: String, minimum: Int)
     case invalidOptionValue(name: String, value: String, allowed: [String])
     case conflictingOptions(String, String)
+    case ambiguousTimetable(String, [TransitTimetable])
     case aliasTimetableMismatch(alias: String, aliasTimetable: TransitTimetable, requestedTimetable: TransitTimetable)
     case conflictingAliasTimetables(TransitTimetable, TransitTimetable)
     case calendarImportUnavailable
@@ -2033,6 +2032,14 @@ private enum CommandError: Error {
             return localization.text(.invalidOptionValue, name, value, allowed.joined(separator: ", "))
         case .conflictingOptions(let first, let second):
             return localization.text(.conflictingOptions, first, second)
+        case .ambiguousTimetable(let value, let matches):
+            let choices = matches.map { timetable in
+                let shortcuts = IDOSTimetableShortcuts.byIdentifier[timetable.identifier] ?? []
+                let unique = shortcuts.filter { IDOSTimetableShortcuts.identifiers(for: $0).count == 1 }
+                let names = (unique + [timetable.identifier]).joined(separator: ", ")
+                return "  \(names) — \(localization.timetableName(timetable))"
+            }
+            return ([localization.text(.ambiguousTimetable, value)] + choices).joined(separator: "\n")
         case .aliasTimetableMismatch(let alias, let aliasTimetable, let requestedTimetable):
             return localization.text(
                 .aliasTimetableMismatch,

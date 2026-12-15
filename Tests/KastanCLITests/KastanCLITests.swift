@@ -1959,6 +1959,11 @@ func knownTimetableCanPrecedeTwoPlaces(arguments: [String]) async {
     "a": "autobusy", "b": "autobusy",
     "va": "vlakyautobusy", "av": "vlakyautobusy", "tb": "vlakyautobusy", "bt": "vlakyautobusy",
     "vše": "vlakyautobusymhdvse", "vse": "vlakyautobusymhdvse", "all": "vlakyautobusymhdvse",
+    "praha": "pid", "pha": "pid", "bm": "idsjmk", "jmk": "idsjmk",
+    "ha": "havirov", "hav": "havirov", "hb": "havlickuvbrod", "fm": "frydekmistek",
+    "tr": "trebic", "tri": "trinec", "kv": "karlovyvary", "ko": "kolin", "ml": "marianskelazne",
+    "únl": "ustinadlabem", "unl": "ustinadlabem", "úl": "ustinadlabem", "ul": "ustinadlabem",
+    "nmnm": "novemestonamorave", "nmm": "novemestonamorave", "zao": "zlin", "zo": "zlin",
 ])
 func idosTimetableShortcutsResolveToCatalogIDs(shortcut: String, identifier: String) async throws {
     let runner = englishCommandRunner(client: MockIDOSClient(expectedConnectionTimetable: identifier))
@@ -1970,6 +1975,62 @@ func idosTimetableShortcutsResolveToCatalogIDs(shortcut: String, identifier: Str
     let suggestions = await runner.output(for: ["suggest", "Praha", "--timetable=\(shortcut.uppercased())", "-o=json"])
     let json = try jsonDictionary(suggestions)
     #expect((json["timetable"] as? [String: Any])?["slug"] as? String == identifier)
+}
+
+@Test func cityShortcutsCoverTheCatalogAndOnlyShareExpectedInitials() {
+    let catalog = TransitTimetable.known
+    let ids = Set(catalog.map(\.identifier))
+    let aliases = IDOSTimetableShortcuts.byIdentifier
+    #expect(Set(aliases.keys).isSubset(of: ids))
+    for timetable in catalog {
+        let id = timetable.identifier
+        #expect(IDOSTimetableShortcuts.identifiers(for: id).isEmpty)
+        let prefix = "Urban Public Transport "
+        guard timetable.displayName.hasPrefix(prefix) else { continue }
+        let shortcuts = aliases[id] ?? []
+        #expect(([id] + shortcuts).contains { $0.count <= 3 && ($0 == id || IDOSTimetableShortcuts.identifiers(for: $0) == [id]) })
+
+        let words = timetable.displayName.dropFirst(prefix.count).split { $0 == " " || $0 == "-" }
+        guard words.count > 1 else { continue }
+        for parts in [words, words.filter({ !["n.", "nad", "na", "a"].contains($0) })] {
+            let initials = String(parts.compactMap(\.first))
+            let plain = initials.folding(options: .diacriticInsensitive, locale: Locale(identifier: "cs_CZ")).lowercased()
+            let matches = IDOSTimetableShortcuts.identifiers(for: initials)
+            #expect(matches == IDOSTimetableShortcuts.identifiers(for: plain))
+            switch plain {
+            case "kv": #expect(matches == ["karlovyvary"])
+            case "ko": #expect(matches == ["kolin"])
+            case "ml": #expect(matches == ["marianskelazne"])
+            default: #expect(matches.contains(id))
+            }
+        }
+    }
+    let shared = aliases.values.flatMap { $0 }.filter { IDOSTimetableShortcuts.identifiers(for: $0).count > 1 }
+    #expect(Set(shared) == ["vm", "kno"])
+}
+
+@Test(arguments: [
+    ["VM", "Praha", "Brno"], ["connections", "vm", "Praha", "Brno"],
+    ["Praha", "Brno", "-T", "vm"], ["suggest", "Praha", "--timetable=vm"],
+])
+func ambiguousCityShortcutsShowUsableAlternatives(arguments: [String]) async {
+    let runner = englishCommandRunner(client: MockIDOSClient(rejectsSuggestions: true))
+    guard case .failure(let message) = await runner.run(arguments) else {
+        Issue.record("Expected an ambiguous timetable")
+        return
+    }
+    #expect(message.contains("matches several timetables"))
+    #expect(message.contains("val, valasskemezirici"))
+    #expect(message.contains("vel, velkemezirici"))
+}
+
+@Test func ambiguousCityShortcutsRespectLanguageAndJSON() async throws {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let output = await runner.output(for: ["kno", "Praha", "Brno", "--language", "cs", "-o=json"])
+    let message = try #require(try jsonDictionary(output)["error"] as? String)
+    #expect(message.contains("Zkratka kno označuje více jízdních řádů"))
+    #expect(message.contains("kla, klasterecnadohri — MHD Klášterec nad Ohří"))
+    #expect(message.contains("kos, kostelecnadorlici — MHD Kostelec nad Orlicí"))
 }
 
 @Test func positionalTimetableKeepsHyphenatedPlaceNamesIntact() async {
@@ -3237,8 +3298,9 @@ func plainBoardNamesGoDirectlyToIDOS(arguments: [String]) async {
     #expect(output.contains("vlaky - Trains (v, t)"))
     #expect(output.contains("autobusy - Buses (a, b)"))
     #expect(output.contains("vlakyautobusy - Trains + Buses (va, av, tb, bt)"))
-    #expect(output.contains("pid"))
-    #expect(output.contains("frydekmistek"))
+    #expect(output.contains("pid - Prague + PID (praha, pha)"))
+    #expect(output.contains("frydekmistek - Urban Public Transport Frýdek-Místek (fm)"))
+    #expect(output.contains("Ústí nad Labem (únl, úl)"))
     #expect(output.contains("odis"))
     #expect(output.contains("idsok"))
     #expect(output.contains("IDSOK"))

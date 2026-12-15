@@ -21,6 +21,7 @@
 "error.invalidIntegerMinimum" = "Neplatná hodnota {0}: {1}. Použijte celé číslo nejméně {2}.";
 "error.invalidOptionValue" = "Neplatná hodnota {0}: {1}. Použijte jednu z hodnot: {2}.";
 "error.conflictingOptions" = "Volby {0} a {1} jsou ve vzájemném konfliktu. Použijte jen jednu.";
+"error.ambiguousTimetable" = "Zkratka {0} označuje více jízdních řádů. Vyberte jeden z nich.";
 "error.aliasTimetableMismatch" = "Alias zastávky {0} patří k jízdnímu řádu {1}, ale požadován je {2}.";
 "error.conflictingAliasTimetables" = "Aliasy zastávek používají různé jízdní řády: {0} a {1}. Volbu --timetable použijte jen tehdy, když k ní patří všechny použité aliasy.";
 "error.calendarImportUnavailable" = "Import do kalendáře není na tomto systému dostupný.";
