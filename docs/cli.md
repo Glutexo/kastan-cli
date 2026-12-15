@@ -188,6 +188,11 @@ swift run kastan-cli connections "Praha → Brno"
 swift run kastan-cli Praha→Brno
 ```
 
+With two separate places, you can put a known timetable ID or alias before them. For example,
+`kastan vlaky Praha Brno` and `kastan connections vlaky Praha Brno` both mean
+`kastan Praha Brno -T vlaky`. With just two arguments, Kaštan treats both as places.
+Use `-T` for custom IDOS slugs, route expressions, or named endpoints.
+
 Kaštan sends plain origin, destination, and via names directly to IDOS. You can enter a city name even
 when a railway station has the same name. IDOS decides how to interpret it. If you get no connections,
 use `suggest` to check the available names and types.
@@ -562,10 +567,11 @@ swift run kastan-cli departures --station work --time 16:00
 
 When saving an alias, Kaštan still checks for ambiguous station names so you can choose the intended stop.
 When you qualify a place with its type, Kaštan saves the exact station selection for `connections` and `departures`.
-When all aliases use the same timetable, Kaštan selects it automatically. An explicit `--timetable` must match
-every used alias. Each persisted alias remains bound to its data source and stable timetable identifier; Kaštan
-refreshes its display name from the active catalog and refuses to send an alias to another source. The default
-database is `~/.config/kastan/aliases.json`; set `KASTAN_ALIAS_DATABASE` to use a different JSON file.
+When all aliases use the same timetable, Kaštan selects it automatically. A timetable specified before the
+places or with `--timetable` must match every used alias. Each saved alias stays bound to its data source and
+stable timetable identifier. Kaštan refreshes its display name from the active catalog and refuses to send
+an alias to another source. The default database is `~/.config/kastan/aliases.json`. Set `KASTAN_ALIAS_DATABASE`
+to use a different JSON file.
 
 ## Timetables
 

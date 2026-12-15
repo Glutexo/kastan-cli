@@ -1030,10 +1030,11 @@ struct CommandRunner {
 
         let aliasDatabase = try aliasFile.loadWithSelections()
 
+        let input = connectionInput(in: options)
         let endpoints = try connectionEndpoints(
             from: options.value(for: "--from", short: "-f"),
             to: options.value(for: "--to", short: "-t"),
-            positional: positionalValues(in: options)
+            positional: input.places
         )
 
         let fromPlace = resolvePlace(endpoints.from, in: aliasDatabase)
@@ -1043,7 +1044,7 @@ struct CommandRunner {
         let carrierFilter = try options.nameFilter(for: "--carrier")
         let lineFilter = try options.nameFilter(for: "--line")
         let timetable = try resolveTimetable(
-            explicitValue: options.value(for: "--timetable", short: "-T"),
+            explicitValue: input.timetable,
             aliases: ([fromPlace, toPlace] + viaPlaces).compactMap(\.alias)
         )
         let maxTransfers = try options.nonNegativeIntegerValue(for: "--max-transfers", short: "-X")
@@ -1802,6 +1803,21 @@ struct CommandRunner {
         return first
     }
 
+    /// Recognize a catalog timetable only before two separate places. IDOS also accepts arbitrary
+    /// custom slugs with -T, which would otherwise turn unknown commands into connection searches.
+    private func connectionInput(in options: CommandOptions) -> (timetable: String?, places: [String]) {
+        let positional = positionalValues(in: options)
+        let explicit = options.value(for: "--timetable", short: "-T")
+        guard positional.count == 3, explicit == nil,
+              options.firstOption(named: ["--from", "-f", "--to", "-t"]) == nil,
+              !positional.contains(where: { $0.contains("→") || $0.contains("->") }),
+              let timetable = try? dataSource.resolveTimetable(positional[0]),
+              dataSource.timetables.contains(where: { $0.identifier == timetable.identifier })
+        else { return (explicit, positional) }
+
+        return (timetable.identifier, Array(positional.dropFirst()))
+    }
+
     private func connectionEndpoints(from: String?, to: String?, positional: [String]) throws -> ConnectionEndpoints {
         let from = from?.trimmingCharacters(in: .whitespacesAndNewlines)
         let to = to?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1813,8 +1829,6 @@ struct CommandRunner {
         if from?.isEmpty == false || to?.isEmpty == false {
             throw CommandError.usage(.usageConnections)
         }
-
-        let positional = positionalValues(positional)
 
         if positional.count == 2 {
             return ConnectionEndpoints(from: positional[0], to: positional[1])
@@ -1853,7 +1867,7 @@ struct CommandRunner {
             return true
         }
 
-        let positional = positionalValues(in: options)
+        let positional = connectionInput(in: options).places
         if positional.count == 2 {
             return true
         }

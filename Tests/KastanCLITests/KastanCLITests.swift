@@ -1944,6 +1944,40 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
     #expect(output.contains("R9"))
 }
 
+@Test(arguments: [
+    ["vlaky", "Praha", "Brno"],
+    ["connections", "vlaky", "Praha", "Brno"],
+    ["-l", "1", "trains", "Praha", "--time", "12:00", "Brno"],
+])
+func knownTimetableCanPrecedeTwoPlaces(arguments: [String]) async {
+    let output = await englishCommandRunner(client: MockIDOSClient()).output(for: arguments)
+    #expect(output.contains("🧭 Connections Praha → Brno (Trains)"))
+}
+
+@Test func positionalTimetableKeepsHyphenatedPlaceNamesIntact() async {
+    let client = MockIDOSClient(expectedConnectionTimetable: "odis", expectedFrom: "Frýdek-Místek", expectedTo: "Ostrava")
+    let output = await englishCommandRunner(client: client).output(for: ["odis", "Frýdek-Místek", "Ostrava"])
+    #expect(output.contains("🧭 Connections Frýdek-Místek → Ostrava (ODIS)"))
+}
+
+@Test(arguments: [["Brno", "Praha"], ["Brno", "→", "Praha"]])
+func placeMatchingATimetableAliasRemainsAnOrigin(arguments: [String]) async {
+    let client = MockIDOSClient(expectedConnectionTimetable: "vlakyautobusymhdvse", expectedFrom: "Brno", expectedTo: "Praha")
+    let output = await englishCommandRunner(client: client).output(for: arguments)
+    #expect(output.contains("🧭 Connections Brno → Praha (All timetables)"))
+}
+
+@Test func positionalTimetableMustMatchStopAliases() async throws {
+    let file = temporaryAliasFile()
+    var database = StopAliasDatabase()
+    try database.upsert(StopAlias(name: "home", station: "Ostrava", timetable: try IDOSTimetable.resolve("odis")))
+    try file.save(database)
+
+    let runner = englishCommandRunner(client: MockIDOSClient(), aliasFile: file)
+    let output = await runner.output(for: ["vlaky", "home", "Praha"])
+    #expect(output.contains("Stop alias home belongs to ODIS, but requested timetable is Trains."))
+}
+
 @Test func connectionCommandAcceptsAsciiArrowRouteExpression() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(
         for: ["connections", "Praha->Brno", "--timetable", "vlaky", "--limit", "1"]

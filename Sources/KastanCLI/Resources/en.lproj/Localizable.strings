@@ -42,7 +42,7 @@
 "error.unsupportedOutputFormat" = "{0} output is not available for {1}.";
 "usage.line" = "Usage: {0}";
 "usage.suggest" = "{command} suggest <text> [--stations-only] [--timetable id] [--format text|markdown|html|json] [--limit count]";
-"usage.connections" = "{command} connections route|from to|-f place -t place [-V place] [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-x] [-X count] [-M minutes] [journey-options] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
+"usage.connections" = "{command} connections route|[id] from to|-f place -t place [-V place] [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-x] [-X count] [-M minutes] [journey-options] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
 "usage.connectionDetail" = "{command} connection-detail <reference> [-v] [-c] [-o text|markdown|html|json|ics]";
 "usage.departures" = "{command} departures station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [-o text|markdown|html|json] [-l count]";
 "usage.stationTimetables" = "{command} station-timetables -L line -f stop -t direction [-T id] [-u municipality] [-d d.m.yyyy] [-w] [-o text|markdown|html|json]";
@@ -258,7 +258,7 @@
 "help.rootSynopsis" = "{command} <command> [options]";
 "help.commandsHeading" = "📚 Commands";
 "help.commandHint" = "Run {command} <command> --help for details about a command.";
-"help.shorthandHint" = "Use {command} \"Praha → Brno\" to find connections or {command} Praha to see departures.";
+"help.shorthandHint" = "Use {command} \"Praha → Brno\" for connections, {command} vlaky Praha Brno for trains, or {command} Praha for departures.";
 "help.suggestSummary" = "Suggest places by name";
 "help.connectionsSummary" = "Find connections between places";
 "help.connectionDetailSummary" = "Show the itinerary, fares, disruptions, and notes for a connection link";
