@@ -12,7 +12,7 @@ let package = Package(
         .executable(name: "kastan-cli", targets: ["KastanCommandLine"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/Glutexo/kastan.git", .upToNextMinor(from: "0.10.9")),
+        .package(url: "https://github.com/Glutexo/kastan.git", .upToNextMinor(from: "0.11.0")),
     ],
     targets: [
         .executableTarget(
