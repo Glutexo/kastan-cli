@@ -588,10 +588,17 @@ to use a different JSON file.
 
 ## Timetables
 
-The default is `vlakyautobusymhdvse`, called **All timetables** by English IDOS. Select a known alias, English
-catalog name, or custom IDOS URL slug with `--timetable`:
+The default is `vlakyautobusymhdvse`, called **All timetables** by English IDOS. With `-T` or
+`--timetable`, you can use an ID, a shortcut, a Czech or English name from `kastan timetables`,
+or a custom IDOS URL slug. Names work in either output language. Case and diacritics are optional.
+
+Quote names containing spaces. For city timetables, `Žďár nad Sázavou`, `MHD Žďár nad Sázavou`
+and `Urban Public Transport Žďár nad Sázavou` all select the same timetable. You can also put
+a quoted catalog name before two places.
 
 ```sh
+kastan Praha Brno -T 'Vlaky + autobusy'
+kastan suggest Nádraží --timetable 'Žďár nad Sázavou'
 swift run kastan-cli connections Praha Beroun --timetable pid
 swift run kastan-cli connections Ostrava "Frýdek-Místek" --timetable odis
 swift run kastan-cli timetables

@@ -116,7 +116,18 @@ private extension TransitDataSource {
     }
 
     func resolveTimetableArgument(_ value: String?) throws -> TransitTimetable {
-        try resolveTimetable(value.map(expandTimetableShortcut))
+        // IDOS already resolves English names and bare city names. Also accept the Czech labels
+        // shown by timetables, including the MHD prefix, regardless of the output language.
+        if descriptor.id == .idos, let value, value.contains(where: \.isWhitespace) {
+            let name = value.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let czech = Localization(language: .czech)
+            if let timetable = timetables.first(where: {
+                czech.timetableName($0).compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+            }) {
+                return timetable
+            }
+        }
+        return try resolveTimetable(value.map(expandTimetableShortcut))
     }
 
     func connectionReference(_ input: String, baseURL: URL) throws -> IDOSConnectionReference? {
@@ -1871,7 +1882,7 @@ struct CommandRunner {
         if dataSource.descriptor.id == .idos, !IDOSTimetableShortcuts.identifiers(for: positional[0]).isEmpty {
             return (positional[0], Array(positional.dropFirst()))
         }
-        guard let timetable = try? dataSource.resolveTimetable(positional[0]),
+        guard let timetable = try? dataSource.resolveTimetableArgument(positional[0]),
               dataSource.timetables.contains(where: { $0.identifier == timetable.identifier })
         else { return (explicit, positional) }
 

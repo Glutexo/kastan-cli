@@ -223,6 +223,8 @@ func idosHelpExplainsTimetableShortcuts(language: String, command: String) async
     let help = await runner.output(for: [command, "--help", "--language", language])
     let text = help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     #expect(text.contains("-T žr"))
+    #expect(text.contains("-T 'Žďár nad Sázavou'"))
+    #expect(text.contains(language == "cs" ? "-T 'Vlaky + autobusy'" : "-T 'Trains + Buses'"))
     #expect(text.contains(language == "cs" ? "žr, zr, žns, zns, žs i zs" : "žr, zr, žns, zns, žs or zs"))
     #expect(text.contains(language == "cs" ? "vm a kno" : "vm and kno"))
     if command != "timetables" {
@@ -2016,6 +2018,34 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
 func knownTimetableCanPrecedeTwoPlaces(arguments: [String]) async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(for: arguments)
     #expect(output.contains("🧭 Connections Praha → Brno (Trains)"))
+}
+
+@Test(arguments: [
+    "Žďár nad Sázavou": "zdarnadsazavou", "Zdar nad Sazavou": "zdarnadsazavou",
+    "mhd  ZDAR nad sazavou": "zdarnadsazavou", "Vlaky + autobusy": "vlakyautobusy",
+    "Vsechny jizdni rady": "vlakyautobusymhdvse", "MHD Jablonec nad Nisou": "jablonec",
+])
+func connectionSearchAcceptsTimetableNames(name: String, identifier: String) async {
+    let runner = englishCommandRunner(client: MockIDOSClient(expectedConnectionTimetable: identifier))
+    for arguments in [["Praha", "Brno", "-T", name], ["connections", name, "Praha", "Brno"]] {
+        let output = await runner.output(for: arguments)
+        #expect(output.contains("🧭 Connections Praha → Brno"))
+    }
+}
+
+@Test(arguments: [AppLanguage.czech, .english])
+func timetableOptionAcceptsEveryListedName(language: AppLanguage) async throws {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let localization = Localization(language: language)
+    let outputLanguage = language == .czech ? "en" : "cs"
+    for timetable in TransitTimetable.known {
+        let name = localization.timetableName(timetable)
+        let output = await runner.output(for: [
+            "suggest", "Praha", "--timetable=\(name)", "--language", outputLanguage, "-o=json",
+        ])
+        let json = try jsonDictionary(output)
+        #expect((json["timetable"] as? [String: Any])?["slug"] as? String == timetable.identifier, "\(name)")
+    }
 }
 
 @Test(arguments: [
