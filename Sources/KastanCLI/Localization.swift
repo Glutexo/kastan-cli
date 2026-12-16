@@ -309,6 +309,7 @@ enum LocalizationKey: String, CaseIterable {
     case helpConnectionDetailSearchCommand = "help.connectionDetailSearchCommand"
     case helpConnectionDetailExampleOutput = "help.connectionDetailExampleOutput"
     case helpConnectionDetailExampleCommand = "help.connectionDetailExampleCommand"
+    case helpConnectionDetailShorthand = "help.connectionDetailShorthand"
     case helpConnectionCalendarExportExample = "help.connectionCalendarExportExample"
     case helpConnectionCalendarImportExample = "help.connectionCalendarImportExample"
     case helpDelayHistoryLookup = "help.delayHistoryLookup"

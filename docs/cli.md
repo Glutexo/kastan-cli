@@ -306,7 +306,12 @@ The results include a line like this.
 ```
 
 Copy the whole value after `Detail link:`, including the timetable prefix. In this example the
-value is `vlaky:abc.123`. Use the value from your own search in the next command.
+value is `vlaky:abc.123`. You can open it with `kaštan 'vlaky:abc.123'` or
+`kastan connection-detail 'vlaky:abc.123'`. Replace the example with the value from your own search.
+
+The short form accepts a reference with a known timetable ID or a full IDOS connection link.
+It supports the same options as `connection-detail`. Use the explicit command for a custom timetable
+ID or if the reference matches a saved stop alias.
 
 ```sh
 swift run kastan-cli connection-detail '<reference>'

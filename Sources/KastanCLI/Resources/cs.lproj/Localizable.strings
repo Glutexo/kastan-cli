@@ -287,6 +287,7 @@
 "help.connectionDetailWorkflow" = "Od vyhledání k detailu";
 "help.connectionDetailSearchCommand" = "{command} connections Praha Brno -T vlaky -l 1 --detail";
 "help.connectionDetailExampleOutput" = "Ukázkový řádek výstupu";
+"help.connectionDetailShorthand" = "Detail spojení zobrazíte i příkazem {command} '{0}'.";
 "help.connectionDetailExampleCommand" = "{command} connection-detail '{0}'";
 "help.connectionCalendarExportExample" = "Export do souboru .ics";
 "help.connectionCalendarImportExample" = "Import do kalendáře na macOS";

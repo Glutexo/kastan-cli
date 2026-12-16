@@ -161,6 +161,7 @@ struct CommandRunner {
     private static let defaultPlaceLimit = 8
     private static let defaultConnectionLimit = 5
     private static let defaultDepartureLimit = 10
+    private static let detailExampleReference = "vlaky:abc.123"
 
     private enum Command: String, CaseIterable {
         case suggest, connections
@@ -605,7 +606,7 @@ struct CommandRunner {
     private func connectionDetailHelpExample(
         localization: Localization, layout: HelpLayout, indent: Int
     ) -> String {
-        let reference = "vlaky:abc.123"
+        let reference = Self.detailExampleReference
         let label = localization.text(.connectionDetailReference)
         return [
             layout.paragraph(localization.text(.helpConnectionDetailWorkflow), indent: indent),
@@ -616,6 +617,7 @@ struct CommandRunner {
             layout.shellExample(
                 localization.text(.helpConnectionDetailExampleCommand, reference), indent: indent + 2
             ),
+            layout.paragraph(localization.text(.helpConnectionDetailShorthand, reference), indent: indent),
         ].joined(separator: "\n")
     }
 
@@ -741,6 +743,7 @@ struct CommandRunner {
             content += commandList(localization: localization, layout: layout)
             content.append(layout.paragraph(localization.text(.helpShorthandHint)))
             if includesSelectedDataSource && showsIDOSExamples {
+                content.append(layout.paragraph(localization.text(.helpConnectionDetailShorthand, Self.detailExampleReference)))
                 content.append(layout.paragraph(localization.text(.helpTimetableShortcutExample)))
             }
         }
@@ -1491,11 +1494,22 @@ struct CommandRunner {
 
     private func shorthandOutput(for arguments: [String], localization: Localization) async throws -> String? {
         let options = CommandOptions(arguments)
+        let positional = positionalValues(in: options)
+        // A detail token can contain hyphens. Recognize it before splitting a route or looking up a station.
+        if positional.count == 1, let input = positional.first,
+           options.firstOption(named: ["--from", "-f", "--to", "-t"]) == nil,
+           let baseURL = connectionDetailBaseURL,
+           let reference = IDOSConnectionReference(argument: input, baseURL: baseURL),
+           input.contains("://") || dataSource.timetables.contains(where: { $0.identifier == reference.timetable }),
+           try aliasFile.loadWithSelections().alias(named: input) == nil {
+            return try await connectionDetailOutput(for: arguments, localization: localization)
+        }
+
         if try await isConnectionShorthand(options) {
             return try await connectionsOutput(for: arguments, localization: localization)
         }
 
-        if positionalValues(in: options).count == 1 {
+        if positional.count == 1 {
             return try await departuresOutput(for: arguments, localization: localization)
         }
 

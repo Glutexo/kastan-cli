@@ -287,6 +287,7 @@
 "help.connectionDetailWorkflow" = "From search to connection detail";
 "help.connectionDetailSearchCommand" = "{command} connections Praha Brno -T vlaky -l 1 --detail";
 "help.connectionDetailExampleOutput" = "Example output line";
+"help.connectionDetailShorthand" = "You can also open a connection directly with {command} '{0}'.";
 "help.connectionDetailExampleCommand" = "{command} connection-detail '{0}'";
 "help.connectionCalendarExportExample" = "Export to an .ics file";
 "help.connectionCalendarImportExample" = "Import into Calendar on macOS";

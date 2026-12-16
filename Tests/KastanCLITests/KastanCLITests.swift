@@ -340,11 +340,14 @@ func connectionHelpShowsExactlyWhichPartOfTheDetailLineToCopy(width: Int, langua
         "kastan connection-detail 'vlaky:abc.123'",
     ].joined(separator: " ")
 
-    for command in ["connections", "connection-detail"] {
-        let help = await runner.output(for: [command, "--help", "--language", language])
+    for command in [[], ["connections"], ["connection-detail"]] {
+        let help = await runner.output(for: command + ["--help", "--language", language])
         let unwrapped = help.replacingOccurrences(of: "\\\n", with: "")
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        #expect(unwrapped.contains(example))
+        #expect(unwrapped.contains("kastan 'vlaky:abc.123'"))
+        if !command.isEmpty {
+            #expect(unwrapped.contains(example))
+        }
     }
 }
 
@@ -1333,6 +1336,8 @@ func connectionDetailUsesThePrintedReferenceInAnotherInvocation(format: String) 
         }
     }
     let detailOutput = await reader.output(for: ["connection-detail", shortRef, "-o", "json", "--language", "cs"])
+    let shorthand = await reader.output(for: [shortRef, "-o", "json", "--language", "cs"])
+    #expect(shorthand == detailOutput)
     let detail = try jsonDictionary(detailOutput)
     #expect(detail["id"] as? String == shortRef)
     #expect((detail["timetable"] as? [String: Any])?["slug"] as? String == "vlaky")
@@ -1399,6 +1404,24 @@ func connectionDetailAcceptsTheFullLinkAndRendersAllHumanReadableFormats(format:
     let plain = await runner.output(for: arguments + ["--no-emoji"])
     #expect(plain.contains("Wi-Fi available"))
     #expect(!plain.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F })
+}
+
+@Test(arguments: ["vlaky:abc.123", "https://idos.cz/en/vlaky/spojeni/prehled/?p=abc.123"])
+func rootCommandOpensConnectionDetails(reference: String) async throws {
+    let runner = englishCommandRunner(client: MockIDOSClient(
+        rejectsSuggestions: true,
+        loadConnectionDetail: { connection, timetable, _ in
+            #expect(connection.id == "vlaky:abc.123")
+            #expect(timetable.identifier == "vlaky")
+            return TransitConnectionDetail(information: [.init(text: "Board at the front")])
+        }
+    ), aliasFile: temporaryAliasFile())
+    let explicit = await runner.output(for: ["connection-detail", reference])
+    let shorthand = await runner.output(for: [reference])
+    #expect(shorthand.contains("Board at the front"))
+    #expect(shorthand == explicit)
+    let json = await runner.output(for: ["-o", "json", reference, "-v"])
+    #expect(try jsonDictionary(json)["id"] as? String == "vlaky:abc.123")
 }
 
 @Test func connectionDetailRendersEmptyPublishedDetails() async throws {
@@ -3618,7 +3641,7 @@ func aliasAddPersistsAnExactStationForLaterSearches(useFilter: Bool) async throw
     #expect(output.contains("🚏 Departures Ostrava,Hrabůvka,Benzina (ODIS)"))
 }
 
-@Test(arguments: ["work", "my-work"])
+@Test(arguments: ["work", "my-work", "vlaky:abc.123"])
 func rootCommandUsesStopAliasAsDepartureStation(name: String) async throws {
     let aliasFile = temporaryAliasFile()
     var database = StopAliasDatabase()
