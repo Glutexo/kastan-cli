@@ -309,9 +309,14 @@ Copy the whole value after `Detail link:`, including the timetable prefix. In th
 value is `vlaky:abc.123`. You can open it with `kaštan 'vlaky:abc.123'` or
 `kastan connection-detail 'vlaky:abc.123'`. Replace the example with the value from your own search.
 
-The short form accepts a reference with a known timetable ID or a full IDOS connection link.
-It supports the same options as `connection-detail`. Use the explicit command for a custom timetable
-ID or if the reference matches a saved stop alias.
+You can replace the timetable ID before the first colon with a [shortcut](#city-shortcuts).
+For example, `kaštan 'v:abc.123'` opens the same connection as `kaštan 'vlaky:abc.123'`.
+Keep everything after the first colon unchanged. The shortcut also works with `connection-detail`
+and `delay-history`. JSON output uses the full timetable ID.
+
+The short form also accepts a full IDOS connection link and supports the same options as
+`connection-detail`. Use the explicit command for a custom timetable ID or if the reference
+matches a saved stop alias.
 
 ```sh
 swift run kastan-cli connection-detail '<reference>'

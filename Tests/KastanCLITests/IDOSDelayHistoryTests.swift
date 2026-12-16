@@ -5,7 +5,7 @@ import Testing
 
 @Test func delayHistoryRequestsUseTheBoardingAndAlightingKeysOfEachLeg() throws {
     let baseURL = try #require(URL(string: "https://idos.cz"))
-    let reference = try #require(IDOSConnectionReference(argument: "vlaky:abc.123", baseURL: baseURL))
+    let reference = try #require(try IDOSConnectionReference(argument: "vlaky:abc.123", baseURL: baseURL))
     let lookup = try IDOSDelayHistoryRequest(reference: reference, baseURL: baseURL, language: .english)
     let html = """
     var connResult = new Conn.ConnResult(params, null, {"handle":987,"absCombId":"catalog","searchItem":{"sCombId":"Vlak"},

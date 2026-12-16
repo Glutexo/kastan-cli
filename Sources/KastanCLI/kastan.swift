@@ -105,14 +105,22 @@ extension TransitConnectionTransportMode {
 }
 
 private extension TransitDataSource {
-    /// Expand IDOS shortcuts only for user input, keeping saved identifiers and detail links intact.
-    func resolveTimetableArgument(_ value: String?) throws -> TransitTimetable {
-        guard descriptor.id == .idos, let value else { return try resolveTimetable(value) }
+    /// Expand shortcuts in user input while keeping saved identifiers and published URLs intact.
+    func expandTimetableShortcut(_ value: String) throws -> String {
+        guard descriptor.id == .idos else { return value }
         let matches = IDOSTimetableShortcuts.identifiers(for: value)
         if matches.count > 1 {
             throw CommandError.ambiguousTimetable(value, try matches.map(resolveTimetable))
         }
-        return try resolveTimetable(matches.first ?? value)
+        return matches.first ?? value
+    }
+
+    func resolveTimetableArgument(_ value: String?) throws -> TransitTimetable {
+        try resolveTimetable(value.map(expandTimetableShortcut))
+    }
+
+    func connectionReference(_ input: String, baseURL: URL) throws -> IDOSConnectionReference? {
+        try IDOSConnectionReference(argument: input, baseURL: baseURL, expandTimetable: expandTimetableShortcut)
     }
 }
 
@@ -1212,7 +1220,7 @@ struct CommandRunner {
         else {
             throw CommandError.connectionDetailsUnavailable(dataSource.descriptor.displayName)
         }
-        guard let reference = IDOSConnectionReference(argument: input, baseURL: baseURL),
+        guard let reference = try dataSource.connectionReference(input, baseURL: baseURL),
               let permalink = reference.permalink(baseURL: baseURL)
         else {
             throw CommandError.invalidConnectionReference
@@ -1267,7 +1275,7 @@ struct CommandRunner {
         guard let provider = dataSource as? any IDOSDelayHistoryProviding, let baseURL = connectionDetailBaseURL else {
             throw CommandError.delayHistoryUnavailable(dataSource.descriptor.displayName)
         }
-        guard let reference = IDOSConnectionReference(argument: input, baseURL: baseURL) else {
+        guard let reference = try dataSource.connectionReference(input, baseURL: baseURL) else {
             throw CommandError.invalidConnectionReference
         }
         let timetable = try dataSource.resolveTimetable(reference.timetable)
@@ -1499,9 +1507,9 @@ struct CommandRunner {
         if positional.count == 1, let input = positional.first,
            options.firstOption(named: ["--from", "-f", "--to", "-t"]) == nil,
            let baseURL = connectionDetailBaseURL,
-           let reference = IDOSConnectionReference(argument: input, baseURL: baseURL),
-           input.contains("://") || dataSource.timetables.contains(where: { $0.identifier == reference.timetable }),
-           try aliasFile.loadWithSelections().alias(named: input) == nil {
+           input.contains(":"), try aliasFile.loadWithSelections().alias(named: input) == nil,
+           let reference = try dataSource.connectionReference(input, baseURL: baseURL),
+           input.contains("://") || dataSource.timetables.contains(where: { $0.identifier == reference.timetable }) {
             return try await connectionDetailOutput(for: arguments, localization: localization)
         }
 

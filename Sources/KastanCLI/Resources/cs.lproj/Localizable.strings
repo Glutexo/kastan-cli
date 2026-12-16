@@ -287,13 +287,13 @@
 "help.connectionDetailWorkflow" = "Od vyhledání k detailu";
 "help.connectionDetailSearchCommand" = "{command} connections Praha Brno -T vlaky -l 1 --detail";
 "help.connectionDetailExampleOutput" = "Ukázkový řádek výstupu";
-"help.connectionDetailShorthand" = "Detail spojení zobrazíte i příkazem {command} '{0}'.";
+"help.connectionDetailShorthand" = "Detail spojení zobrazíte příkazem {command} '{0}' nebo zkráceně {command} 'v:abc.123'.";
 "help.connectionDetailExampleCommand" = "{command} connection-detail '{0}'";
 "help.connectionCalendarExportExample" = "Export do souboru .ics";
 "help.connectionCalendarImportExample" = "Import do kalendáře na macOS";
 "help.delayHistorySummary" = "Zobrazí zpoždění při odjezdu a příjezdu po jednotlivých dnech pro každý úsek spojení";
 "usage.delayHistory" = "{command} delay-history <reference> [-o text|markdown|html|json]";
-"help.delayHistoryLookup" = "Z příkazu {command} connections --detail zkopírujte celou hodnotu z řádku Detail včetně předpony jízdního řádu. Lze použít i celý trvalý odkaz IDOSu.";
+"help.delayHistoryLookup" = "Z příkazu {command} connections --detail zkopírujte celou hodnotu z řádku Detail včetně předpony jízdního řádu. Funguje i zkratka jízdního řádu, například {command} delay-history 'v:abc.123', nebo celý trvalý odkaz IDOSu.";
 "output.delayHistory" = "Přehled zpoždění";
 "output.delayHistoryLeg" = "Úsek {0}";
 "output.noDelayHistory" = "IDOS zde neposkytuje přehled zpoždění.";

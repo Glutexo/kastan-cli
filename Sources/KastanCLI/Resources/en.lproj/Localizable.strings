@@ -287,13 +287,13 @@
 "help.connectionDetailWorkflow" = "From search to connection detail";
 "help.connectionDetailSearchCommand" = "{command} connections Praha Brno -T vlaky -l 1 --detail";
 "help.connectionDetailExampleOutput" = "Example output line";
-"help.connectionDetailShorthand" = "You can also open a connection directly with {command} '{0}'.";
+"help.connectionDetailShorthand" = "Open the connection with {command} '{0}' or use the timetable shortcut in {command} 'v:abc.123'.";
 "help.connectionDetailExampleCommand" = "{command} connection-detail '{0}'";
 "help.connectionCalendarExportExample" = "Export to an .ics file";
 "help.connectionCalendarImportExample" = "Import into Calendar on macOS";
 "help.delayHistorySummary" = "Show daily departure and arrival delays for each leg of a connection";
 "usage.delayHistory" = "{command} delay-history <reference> [-o text|markdown|html|json]";
-"help.delayHistoryLookup" = "Use the entire value from the Detail link line in {command} connections --detail, including the timetable prefix. The full IDOS permanent link also works.";
+"help.delayHistoryLookup" = "Use the entire value from the Detail link line in {command} connections --detail, including the timetable prefix. You can also use a timetable shortcut, as in {command} delay-history 'v:abc.123', or the full IDOS permanent link.";
 "output.delayHistory" = "Delay history";
 "output.delayHistoryLeg" = "Leg {0}";
 "output.noDelayHistory" = "IDOS provides no delay history here.";

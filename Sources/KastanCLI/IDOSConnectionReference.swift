@@ -16,13 +16,16 @@ struct IDOSConnectionReference {
         self.token = token
     }
 
-    init?(argument: String, baseURL: URL) {
+    /// Only a compact reference can use a shortcut. Keep the timetable path of a published URL intact.
+    init?(
+        argument: String, baseURL: URL, expandTimetable: (String) throws -> String = { $0 }
+    ) rethrows {
         if argument.contains("://") {
             self.init(permalink: argument, baseURL: baseURL)
         } else {
             let parts = argument.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
             guard parts.count == 2 else { return nil }
-            self.init(timetable: String(parts[0]), token: String(parts[1]))
+            self.init(timetable: try expandTimetable(String(parts[0])), token: String(parts[1]))
         }
     }
 

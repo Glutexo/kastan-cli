@@ -123,6 +123,8 @@ func delayHistoryCommandRendersEachLegAndShowsMissingValues(format: String) asyn
     let output = await runner.output(for: [
         "delay-history", "https://idos.cz/en/vlaky/spojeni/prehled/?p=abc.123", "--language", "cs", "--format", format,
     ])
+    let shortcut = await runner.output(for: ["delay-history", "v:abc.123", "--language", "cs", "--format", format])
+    #expect(shortcut == output)
     if format == "json" {
         let report = try #require(try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any])
         #expect(report["reference"] as? String == "vlaky:abc.123")
@@ -345,6 +347,7 @@ func connectionHelpShowsExactlyWhichPartOfTheDetailLineToCopy(width: Int, langua
         let unwrapped = help.replacingOccurrences(of: "\\\n", with: "")
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
         #expect(unwrapped.contains("kastan 'vlaky:abc.123'"))
+        #expect(unwrapped.contains("kastan 'v:abc.123'"))
         if !command.isEmpty {
             #expect(unwrapped.contains(example))
         }
@@ -1406,7 +1409,7 @@ func connectionDetailAcceptsTheFullLinkAndRendersAllHumanReadableFormats(format:
     #expect(!plain.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F })
 }
 
-@Test(arguments: ["vlaky:abc.123", "https://idos.cz/en/vlaky/spojeni/prehled/?p=abc.123"])
+@Test(arguments: ["vlaky:abc.123", "v:abc.123", "https://idos.cz/en/vlaky/spojeni/prehled/?p=abc.123"])
 func rootCommandOpensConnectionDetails(reference: String) async throws {
     let runner = englishCommandRunner(client: MockIDOSClient(
         rejectsSuggestions: true,
@@ -1422,6 +1425,24 @@ func rootCommandOpensConnectionDetails(reference: String) async throws {
     #expect(shorthand == explicit)
     let json = await runner.output(for: ["-o", "json", reference, "-v"])
     #expect(try jsonDictionary(json)["id"] as? String == "vlaky:abc.123")
+}
+
+@Test(arguments: ["VA": "vlakyautobusy", "jmk": "idsjmk", "ŽR": "zdarnadsazavou", "zr": "zdarnadsazavou"])
+func detailShortcutsExpandOnlyTheTimetable(shortcut: String, identifier: String) async throws {
+    let token = "AB-cd:Ef.1+z="
+    let runner = englishCommandRunner(client: MockIDOSClient(
+        rejectsSuggestions: true,
+        loadConnectionDetail: { connection, timetable, _ in
+            #expect(timetable.identifier == identifier)
+            #expect(connection.shareURL == "https://idos.cz/\(identifier)/spojeni/prehled/?p=AB-cd:Ef.1%2Bz%3D")
+            return .init()
+        }
+    ), aliasFile: temporaryAliasFile())
+    let input = "\(shortcut):\(token)"
+    for arguments in [[input], ["connection-detail", input]] {
+        let output = await runner.output(for: arguments + ["-o=json"])
+        #expect(try jsonDictionary(output)["id"] as? String == "\(identifier):\(token)")
+    }
 }
 
 @Test func connectionDetailRendersEmptyPublishedDetails() async throws {
@@ -2060,6 +2081,7 @@ func idosTimetableShortcutsResolveToCatalogIDs(shortcut: String, identifier: Str
 @Test(arguments: [
     ["VM", "Praha", "Brno"], ["connections", "vm", "Praha", "Brno"],
     ["Praha", "Brno", "-T", "vm"], ["suggest", "Praha", "--timetable=vm"],
+    ["vm:abc.123"], ["connection-detail", "VM:abc.123"], ["delay-history", "vm:abc.123"],
 ])
 func ambiguousCityShortcutsShowUsableAlternatives(arguments: [String]) async {
     let runner = englishCommandRunner(client: MockIDOSClient(rejectsSuggestions: true))
@@ -3641,7 +3663,7 @@ func aliasAddPersistsAnExactStationForLaterSearches(useFilter: Bool) async throw
     #expect(output.contains("🚏 Departures Ostrava,Hrabůvka,Benzina (ODIS)"))
 }
 
-@Test(arguments: ["work", "my-work", "vlaky:abc.123"])
+@Test(arguments: ["work", "my-work", "vlaky:abc.123", "v:abc.123", "vm:abc.123"])
 func rootCommandUsesStopAliasAsDepartureStation(name: String) async throws {
     let aliasFile = temporaryAliasFile()
     var database = StopAliasDatabase()
