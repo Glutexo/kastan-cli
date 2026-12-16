@@ -224,6 +224,8 @@ func idosHelpExplainsTimetableShortcuts(language: String, command: String) async
     let text = help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     #expect(text.contains("-T žr"))
     #expect(text.contains("-T 'Žďár nad Sázavou'"))
+    #expect(text.contains("-T 'vla aut'"))
+    #expect(text.contains("-T 'ž n s'"))
     #expect(text.contains(language == "cs" ? "-T 'Vlaky + autobusy'" : "-T 'Trains + Buses'"))
     #expect(text.contains(language == "cs" ? "žr, zr, žns, zns, žs i zs" : "žr, zr, žns, zns, žs or zs"))
     #expect(text.contains(language == "cs" ? "vm a kno" : "vm and kno"))
@@ -2033,6 +2035,31 @@ func connectionSearchAcceptsTimetableNames(name: String, identifier: String) asy
     }
 }
 
+@Test(arguments: [
+    "vla aut": "vlakyautobusy", "TRA  bu": "vlakyautobusy", "vla": "vlasim", "vlaky": "vlaky",
+    "ž n s": "zdarnadsazavou", "Z N S": "zdarnadsazavou", "ž sá": "zdarnadsazavou",
+    "MHD žď n sá": "zdarnadsazavou", "frý mís": "frydekmistek", "zl otr": "zlin",
+    "úst n lab": "ustinadlabem", "id jm": "idsjmk", "jabl n ni": "jablonec",
+])
+func timetablePrefixesWorkWithAndWithoutTheOption(query: String, identifier: String) async throws {
+    let runner = englishCommandRunner(client: MockIDOSClient(expectedConnectionTimetable: identifier))
+    for arguments in [[query, "Praha", "Brno"], ["connections", query, "Praha", "Brno"], ["Praha", "Brno", "-T", query]] {
+        let output = await runner.output(for: arguments)
+        #expect(output.contains("🧭 Connections Praha → Brno"))
+    }
+    let output = await runner.output(for: ["suggest", "Praha", "--timetable=\(query)", "-o=json"])
+    let json = try jsonDictionary(output)
+    #expect((json["timetable"] as? [String: Any])?["slug"] as? String == identifier)
+}
+
+@Test func timetablePrefixesRespectWordOrderAndPreserveCustomSlugs() async throws {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let invalid = await runner.output(for: ["suggest", "Praha", "-T", "aut vla"])
+    #expect(invalid.contains("Invalid timetable"))
+    let custom = await runner.output(for: ["suggest", "Praha", "-T", "custom-id", "-o=json"])
+    #expect((try jsonDictionary(custom)["timetable"] as? [String: Any])?["slug"] as? String == "custom-id")
+}
+
 @Test(arguments: [AppLanguage.czech, .english])
 func timetableOptionAcceptsEveryListedName(language: AppLanguage) async throws {
     let runner = englishCommandRunner(client: MockIDOSClient())
@@ -2110,6 +2137,7 @@ func idosTimetableShortcutsResolveToCatalogIDs(shortcut: String, identifier: Str
 
 @Test(arguments: [
     ["VM", "Praha", "Brno"], ["connections", "vm", "Praha", "Brno"],
+    ["v mez", "Praha", "Brno"], ["connections", "v m", "Praha", "Brno"], ["Praha", "Brno", "-T", "v mez"],
     ["Praha", "Brno", "-T", "vm"], ["suggest", "Praha", "--timetable=vm"],
     ["vm:abc.123"], ["connection-detail", "VM:abc.123"], ["delay-history", "vm:abc.123"],
 ])

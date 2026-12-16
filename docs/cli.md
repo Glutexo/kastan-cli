@@ -596,6 +596,11 @@ Quote names containing spaces. For city timetables, `Žďár nad Sázavou`, `MHD
 and `Urban Public Transport Žďár nad Sázavou` all select the same timetable. You can also put
 a quoted catalog name before two places.
 
+You can also type the first letters of each word in order. For example, `kastan 'vla aut' Praha Brno`
+selects **Vlaky + autobusy**. Use `-T 'ž n s'`, `-T 'z n s'` or `-T 'ž sá'` for **Žďár nad Sázavou**.
+You can omit connecting words such as `nad`, `na` and `a`. Exact IDs, names and shortcuts take
+precedence, so `vla` still selects Vlašim. If several names match, Kaštan lists the choices.
+
 ```sh
 kastan Praha Brno -T 'Vlaky + autobusy'
 kastan suggest Nádraží --timetable 'Žďár nad Sázavou'

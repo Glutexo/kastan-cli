@@ -116,18 +116,21 @@ private extension TransitDataSource {
     }
 
     func resolveTimetableArgument(_ value: String?) throws -> TransitTimetable {
-        // IDOS already resolves English names and bare city names. Also accept the Czech labels
-        // shown by timetables, including the MHD prefix, regardless of the output language.
-        if descriptor.id == .idos, let value, value.contains(where: \.isWhitespace) {
-            let name = value.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            let czech = Localization(language: .czech)
-            if let timetable = timetables.first(where: {
-                czech.timetableName($0).compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
-            }) {
-                return timetable
-            }
+        guard descriptor.id == .idos, let value else { return try resolveTimetable(value) }
+
+        // Prefer known IDs, names and shortcuts (including "vla" for Vlašim). IDOS also accepts
+        // arbitrary custom slugs, so only fall back to those after checking the catalog.
+        let expanded = try expandTimetableShortcut(value)
+        let resolved = Result { try resolveTimetable(expanded) }
+        if let exact = try? resolved.get(), timetables.contains(where: { $0.identifier == exact.identifier }) {
+            return exact
         }
-        return try resolveTimetable(value.map(expandTimetableShortcut))
+
+        let matches = IDOSTimetableShortcuts.matchingNames(value, in: timetables)
+        if matches.count > 1 {
+            throw CommandError.ambiguousTimetable(value, matches)
+        }
+        return try matches.first ?? resolved.get()
     }
 
     func connectionReference(_ input: String, baseURL: URL) throws -> IDOSConnectionReference? {
@@ -1084,7 +1087,7 @@ struct CommandRunner {
 
         let aliasDatabase = try aliasFile.loadWithSelections()
 
-        let input = connectionInput(in: options)
+        let input = try connectionInput(in: options)
         let endpoints = try connectionEndpoints(
             from: options.value(for: "--from", short: "-f"),
             to: options.value(for: "--to", short: "-t"),
@@ -1870,7 +1873,7 @@ struct CommandRunner {
 
     /// Recognize a catalog timetable only before two separate places. IDOS also accepts arbitrary
     /// custom slugs with -T, which would otherwise turn unknown commands into connection searches.
-    private func connectionInput(in options: CommandOptions) -> (timetable: String?, places: [String]) {
+    private func connectionInput(in options: CommandOptions) throws -> (timetable: String?, places: [String]) {
         let positional = positionalValues(in: options)
         let explicit = options.value(for: "--timetable", short: "-T")
         guard positional.count == 3, explicit == nil,
@@ -1878,14 +1881,18 @@ struct CommandRunner {
               !positional.contains(where: { $0.contains("→") || $0.contains("->") })
         else { return (explicit, positional) }
 
-        // Delay resolving shared initials until the same validation used by -T can report both cities.
-        if dataSource.descriptor.id == .idos, !IDOSTimetableShortcuts.identifiers(for: positional[0]).isEmpty {
-            return (positional[0], Array(positional.dropFirst()))
+        let timetable: TransitTimetable
+        do {
+            timetable = try dataSource.resolveTimetableArgument(positional[0])
+        } catch let error as CommandError {
+            // A shared shortcut or prefix must offer the same choices as -T.
+            throw error
+        } catch {
+            return (explicit, positional)
         }
-        guard let timetable = try? dataSource.resolveTimetableArgument(positional[0]),
-              dataSource.timetables.contains(where: { $0.identifier == timetable.identifier })
-        else { return (explicit, positional) }
-
+        guard dataSource.timetables.contains(where: { $0.identifier == timetable.identifier }) else {
+            return (explicit, positional)
+        }
         return (timetable.identifier, Array(positional.dropFirst()))
     }
 
@@ -1938,7 +1945,7 @@ struct CommandRunner {
             return true
         }
 
-        let positional = connectionInput(in: options).places
+        let positional = try connectionInput(in: options).places
         if positional.count == 2 {
             return true
         }

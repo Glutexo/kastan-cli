@@ -1,4 +1,5 @@
 import Foundation
+import Kastan
 
 /// The order within each timetable controls how shortcuts appear in help and timetable lists.
 /// List Czech spellings here. The lookup also accepts them without diacritics.
@@ -132,6 +133,35 @@ enum IDOSTimetableShortcuts {
 
     static func identifiers(for value: String) -> [String] {
         byShortcut[key(value)] ?? []
+    }
+
+    /// Match word beginnings in catalog order, with or without connecting words such as "nad".
+    /// A city can be entered on its own or with the published MHD or Urban Public Transport label.
+    static func matchingNames(_ value: String, in catalog: [TransitTimetable]) -> [TransitTimetable] {
+        func words(in text: String) -> [Substring] {
+            key(text).split { $0.isWhitespace || "+/-.".contains($0) }
+        }
+
+        let terms = words(in: value)
+        guard let first = terms.first else { return [] }
+        let czech = Localization(language: .czech)
+        let cityPrefix = "Urban Public Transport "
+
+        func matches(_ name: String) -> Bool {
+            let words = words(in: name)
+            func startsWithTerms(_ words: [Substring]) -> Bool {
+                words.starts(with: terms) { word, term in word.hasPrefix(term) }
+            }
+            return startsWithTerms(words) || startsWithTerms(words.filter { !["nad", "na", "n", "a"].contains($0) })
+        }
+
+        return catalog.filter { timetable in
+            let name = timetable.displayName
+            if name.hasPrefix(cityPrefix), first != "mhd", first != "urban" {
+                return matches(String(name.dropFirst(cityPrefix.count)))
+            }
+            return matches(czech.timetableName(timetable)) || matches(name)
+        }
     }
 
     private static func key(_ value: String) -> String {

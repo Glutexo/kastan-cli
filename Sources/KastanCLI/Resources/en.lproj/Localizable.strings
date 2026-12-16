@@ -217,7 +217,7 @@
 "help.placeType.address" = "Street address";
 "help.placeType.accessibleEntrance" = "Accessible entrance";
 "help.timetableShortcutExample" = "For local transport in Žďár nad Sázavou, use {command} žr <from> <to>. You can also type zr without accents. Run {command} timetables to see all shortcuts.";
-"help.timetableShortcuts" = "You can use a Czech or English name or a shortcut in place of the ID, for example -T 'Trains + Buses', -T 'Žďár nad Sázavou' or -T žr. For cities, you can omit the Urban Public Transport or MHD prefix. Case and diacritics are optional. For multiword names, you can omit the initials of prepositions and conjunctions if the shorter form is available. For Žďár nad Sázavou, use žr, zr, žns, zns, žs or zs. For vm and kno, Kaštan lists the matching cities.";
+"help.timetableShortcuts" = "You can use a Czech or English name or a shortcut in place of the ID, for example -T 'Trains + Buses', -T 'Žďár nad Sázavou' or -T žr. You can type word prefixes in order, for example -T 'vla aut' or -T 'ž n s'. For cities, you can omit the Urban Public Transport or MHD prefix. Case and diacritics are optional. For multiword names, you can omit the initials of prepositions and conjunctions if the shorter form is available. For Žďár nad Sázavou, use žr, zr, žns, zns, žs or zs. For vm and kno, Kaštan lists the matching cities.";
 "help.timetableValues" = "Known timetables";
 "help.timetableSelectSource" = "Use --help --source <source-id> to see the list.";
 "help.timetableFilters" = "🔎 Connection filters for {0} ({1})";
