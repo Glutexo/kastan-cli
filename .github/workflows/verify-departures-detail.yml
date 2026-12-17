@@ -21,16 +21,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 10
 
       - name: Install both CLI names from the tested code
         run: |
           set -eu
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git config --global http.version HTTP/1.1
-          if ! command -v python3 >/dev/null; then
-            apt-get update && apt-get install -y --no-install-recommends python3
-          fi
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends make python3 tzdata ca-certificates libcurl4t64 libxml2
           python3 --version
           git diff --exit-code 6b229aa957cbe352c2c72f0671c7b4382dbbdbec HEAD -- Sources Scripts Package.swift Package.resolved Makefile
           make install-cli PREFIX="$RUNNER_TEMP/kastan"
