@@ -309,7 +309,9 @@ func delayHistoryLocalizesTimeouts(language: String, wrapped: Bool) async {
     let runner = englishCommandRunner(client: MockIDOSClient())
     let help = await runner.output(for: ["delay-history", "--help"])
     #expect(help.contains("delay-history <reference>"))
-    #expect(help.contains("connections --detail"))
+    let unwrapped = help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    #expect(unwrapped.contains("connections --detail"))
+    #expect(unwrapped.contains("“Connection detail”"))
     let error = await runner.output(for: ["delay-history", "vlaky:abc.123", "--format", "ics"])
     #expect(error.hasPrefix("❌ Error:"))
     #expect(error.contains("delay-history"))
@@ -433,10 +435,10 @@ func connectionHelpShowsExactlyWhichPartOfTheDetailLineToCopy(width: Int, langua
     let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
     let heading = language == "cs" ? "Od vyhledání k detailu" : "From search to connection detail"
     let exampleOutput = language == "cs" ? "Ukázkový řádek výstupu" : "Example output line"
-    let label = language == "cs" ? "Detail" : "Detail link"
+    let label = language == "cs" ? "Detail spojení" : "Connection detail"
     let instructions = language == "cs"
-        ? "Zkopírujte celou hodnotu za popiskem „Detail:“ včetně předpony jízdního řádu."
-        : "Copy the whole value after “Detail link:”, including the timetable prefix."
+        ? "Zkopírujte celou hodnotu za popiskem „\(label):“ včetně předpony jízdního řádu."
+        : "Copy the whole value after “\(label):”, including the timetable prefix."
     let example = [
         heading,
         "kastan connections Praha Brno -T vlaky -l 1 --detail",
@@ -454,6 +456,7 @@ func connectionHelpShowsExactlyWhichPartOfTheDetailLineToCopy(width: Int, langua
         #expect(unwrapped.contains("kastan 'v:abc.123'"))
         if !command.isEmpty {
             #expect(unwrapped.contains(example))
+            #expect(unwrapped.contains(language == "cs" ? "„Detail spoje“" : "Service detail"))
         }
     }
 }
@@ -989,7 +992,8 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
 
     #expect(output.contains("🧭 Spojení Praha → Brno (Vlaky)"))
     #expect(output.contains("➡️  Přímý · ⚡ Nejrychlejší"))
-    #expect(output.contains("🔗 \u{001B}[90mDetail: vlaky:abc\u{001B}[0m"))
+    #expect(output.contains("🔗 \u{001B}[90mDetail spojení: vlaky:abc\u{001B}[0m"))
+    #expect(output.contains("🔗 \u{001B}[90mDetail spoje: vlaky:0-74552-18.06.2026@12:04:00\u{001B}[0m"))
     #expect(!output.contains("396829589"))
     #expect(!output.contains("vlaky:0-74552-18.06.2026 12:04:00"))
     #expect(output.contains("         tarifní zóna P\n         nástupiště 4"))
@@ -1141,7 +1145,7 @@ func outputAppearanceOptionsAreIndependent(format: String, flags: [String]) asyn
     switch format {
     case "text":
         #expect(output.contains("\u{001B}[38;2;0;128;0m") == hasColor)
-        #expect(output.contains("\u{001B}[90mDetail link: vlaky:abc\u{001B}[0m") == hasColor)
+        #expect(output.contains("\u{001B}[90mConnection detail: vlaky:abc\u{001B}[0m") == hasColor)
         #expect(output.contains("\u{001B}[1m12:04\u{001B}[0m"))
     case "markdown":
         #expect(output.contains("style=\"color: #008000\"") == hasColor)
@@ -1163,7 +1167,7 @@ func outputAppearanceOptionsAreIndependent(format: String, flags: [String]) asyn
         #expect(output.contains("Direct · Shortest"))
     }
     #expect(output.contains("→"))
-    #expect(output.contains("Detail link:"))
+    #expect(output.contains("Connection detail:"))
     #expect(output.contains("R9 (R 981 Vysočina)"))
 }
 
@@ -1456,9 +1460,9 @@ func connectionDetailUsesThePrintedReferenceInAnotherInvocation(format: String) 
         #expect(legs.first?["detailReference"] as? String == serviceRef)
     } else {
         for result in [linked, both] {
-            #expect(result.contains("Detail link:"))
+            #expect(result.contains("Connection detail:"))
             #expect(result.contains(shortRef))
-            #expect(result.contains("Service detail"))
+            #expect(result.contains("Service detail:"))
             #expect(result.contains(serviceRef))
             #expect(!result.contains(publishedLink))
         }
@@ -1466,7 +1470,7 @@ func connectionDetailUsesThePrintedReferenceInAnotherInvocation(format: String) 
         #expect(both.contains("⚡ Shortest"))
         for result in [plain, verbose] {
             #expect(!result.contains(shortRef))
-            #expect(!result.contains("Service detail"))
+            #expect(!result.contains("Service detail:"))
             #expect(!result.contains(serviceRef))
         }
         for result in [plain, verbose, linked, both] {
@@ -1712,7 +1716,7 @@ func connectionDetailShowsTheBoardedSegmentOrTheFullServiceRoute(format: String)
         return
     }
     for result in [output, verbose] {
-        #expect(result.contains("Detail spoje"))
+        #expect(result.contains("Detail spoje:"))
         #expect(result.contains(serviceRef))
         #expect(!result.contains(serviceID))
     }
@@ -1879,7 +1883,7 @@ func detailRejectsInvalidReferencesBeforeFetching(input: String) async {
     let args = ["Praha", "Brno", "-T", "vlaky", "--detail"]
     let output = await runner.output(for: ["connections"] + args)
     #expect(output.contains("🕒"))
-    #expect(!output.contains("Detail link:"))
+    #expect(!output.contains("Connection detail:"))
     #expect(output.components(separatedBy: "Service detail:").count == 3)
     let search = try jsonDictionary(await runner.output(for: args + ["-o", "json"]))
     let match = try #require((search["connections"] as? [[String: Any]])?.first)
@@ -2034,7 +2038,7 @@ func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String
     )
 
     #expect(output.contains("         tariff zone P\n         platform 4"))
-    #expect(!output.contains("Detail link:"))
+    #expect(!output.contains("Connection detail:"))
     #expect(output.contains("      🏢 České dráhy, a.s."))
     #expect(output.contains("      ⏱️ Currently no delay"))
 }
@@ -2167,7 +2171,7 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
     #expect(output.contains("🚏 Departures \(name) (Trains)"))
     let linked = await runner.output(for: [name, "-T", "vlaky", "--detail", "--lang", "cs", "--no-color", "--no-emoji"])
     #expect(linked.contains("Odjezdy \(name) (Vlaky)"))
-    #expect(linked.contains("\n   Detail: vlaky:0-74552-18.06.2026@12:04:00"))
+    #expect(linked.contains("\n   Detail spoje: vlaky:0-74552-18.06.2026@12:04:00"))
     #expect(!linked.contains("🔗"))
     #expect(!linked.contains("\u{001B}[90m"))
 }
@@ -2491,7 +2495,7 @@ func placeMatchingATimetableAliasRemainsAnOrigin(arguments: [String]) async {
 
     #expect(output.contains("| Line | From | From Tariff Zone | From Platform | Departure | To | To Tariff Zone | To Platform | Arrival | Carrier | Delay |"))
     #expect(output.contains("| 🚆 <span style=\"color: #008000\">R9 (R 981 Vysočina)</span> | Praha hl.n. | P | 4 | **12:04** | Brno hl.n. | 100 |  | **15:44** | České dráhy, a.s. | Currently no delay |"))
-    #expect(!output.contains("Detail link:"))
+    #expect(!output.contains("Connection detail:"))
 }
 
 @Test func connectionCommandPrintsLocalizedSemanticHTML() async {
@@ -2508,7 +2512,7 @@ func placeMatchingATimetableAliasRemainsAnOrigin(arguments: [String]) async {
     #expect(!output.contains("⏱️ <strong>Doba jízdy:"))
     #expect(output.contains("<span style=\"color: #008000\">R9 (R 981 Vysočina)</span>"))
     #expect(!output.contains("<th scope=\"col\">ID spoje</th>"))
-    #expect(output.contains("<p class=\"detail-reference\">🔗 Detail: <code>vlaky:abc</code></p>"))
+    #expect(output.contains("<p class=\"detail-reference\">🔗 Detail spojení: <code>vlaky:abc</code></p>"))
     #expect(output.contains("Aktuálně bez zpoždění"))
 }
 
@@ -3253,10 +3257,10 @@ func boardDetailLinksAreIndependentOfVerbosity(command: String, format: String) 
             #expect(!output.contains("https://idos.cz"))
             #expect(output.contains("863980") == flags.contains("--verbose"))
             #expect(output.contains("🔗") == linked)
-            #expect(output.contains("Detail link") == linked)
+            #expect(output.contains("Service detail") == linked)
             #expect(output.contains(reference) == linked)
             switch format {
-            case "text": #expect(output.contains("\u{001B}[90mDetail link: \(reference)\u{001B}[0m") == linked)
+            case "text": #expect(output.contains("\u{001B}[90mService detail: \(reference)\u{001B}[0m") == linked)
             case "markdown": #expect(output.contains("style=\"color: #6e7781\"") == linked)
             default: #expect(output.contains("class=\"detail-reference\"") == linked)
             }
@@ -3314,6 +3318,7 @@ func boardReferenceOpensTheExactRunWithoutAnItinerary(command: String) async thr
     let output = await board.output(for: [command, "fm", station, "--detail", "--no-color", "--language", "cs"])
     let reference = try #require(output.split(whereSeparator: \.isWhitespace).first { $0.hasPrefix("frydekmistek:") })
     #expect(reference == "frydekmistek:0-1066-17.12.2026@11:07:00")
+    #expect(output.contains("🔗 Detail spoje: \(reference)"))
     let reader = englishCommandRunner(client: MockIDOSClient(
         loadConnectionDetail: { _, _, _ in
             Issue.record("A board reference must not open the IDOS journey search")
@@ -3336,6 +3341,7 @@ func boardReferenceOpensTheExactRunWithoutAnItinerary(command: String) async thr
     let detail = await reader.output(for: ["detail"] + args)
     let shorthand = await reader.output(for: args)
     #expect(detail == shorthand)
+    #expect(detail.contains("🔗 Detail spoje: \(reference)"))
     #expect(detail.contains("314"))
     #expect(detail.contains("Janovice,,škola"))
     #expect(detail.contains(station))

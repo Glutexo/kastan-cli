@@ -177,7 +177,6 @@ enum LocalizationKey: String, CaseIterable {
     case noDelayHistory = "output.noDelayHistory"
     case delayHistoryFailed = "output.delayHistoryFailed"
     case connectionDetail = "output.connectionDetail"
-    case connectionDetailReference = "output.connectionDetailReference"
     case serviceDetailReference = "output.serviceDetailReference"
     case noConnections = "output.noConnections"
     case noConnectionFares = "output.noConnectionFares"

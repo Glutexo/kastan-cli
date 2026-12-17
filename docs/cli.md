@@ -304,9 +304,9 @@ Kaštan selects the view from the reference.
 
 | Where to copy the reference | What `detail` opens |
 | --- | --- |
-| `Detail link` for a result in `connections --detail` | [The whole journey](#connection-details), including transfers, fares, and restrictions |
+| `Connection detail` for a result in `connections --detail` | [The whole journey](#connection-details), including transfers, fares, and restrictions |
 | `Service detail` for a leg in the search results or journey details | [The complete route of that service](#service-details) on the selected date |
-| `departures --detail` or `arrivals --detail` | [The complete route of one service](#service-details) on the selected date |
+| `Service detail` in `departures --detail` or `arrivals --detail` | [The complete route of one service](#service-details) on the selected date |
 
 For either compact reference or a full IDOS connection URL, you can omit the command name
 and run `kastan '<reference>'`. Use `detail` explicitly for a custom timetable ID, a reference
@@ -395,7 +395,7 @@ a `status` of `runs`, `doesNotRun`, or `informationUnavailable`. All three are s
 
 #### Delay History
 
-`delay-history` accepts the whole journey's `Detail link` from `connections --detail` or a full IDOS
+`delay-history` accepts the whole journey's `Connection detail` link from `connections --detail` or a full IDOS
 connection URL. Individual service references containing `@` are unsupported.
 
 ```sh
@@ -454,7 +454,7 @@ kastan arrivals fm "Frýdek,Na Veselé" --detail --verbose
 kastan "Frýdek,Na Veselé" -T fm --detail
 ```
 
-Copy the value after `Detail link:` or from the last column in Markdown or HTML.
+Copy the value after `Service detail:` or from the last column in Markdown or HTML.
 [Open the service route](#service-details) with `kastan detail '<reference>'` or `kastan '<reference>'`. JSON retains
 `departures[].id` and adds `departures[].detailReference` when available with `--detail`.
 If an older station-board link fails, rerun the board search with `--detail` to get a dated
@@ -513,7 +513,7 @@ without that chooser is rejected before a network request.
 
 ### Service Details
 
-Copy the `Service detail` reference from a journey leg or the `Detail link` from a station board.
+Copy the `Service detail` reference from a journey leg or a station board.
 Pass it to `kastan detail '<reference>'` or `kastan '<reference>'` to see the service's complete route.
 These examples open the same service using its full timetable ID or the [shortcut](#city-shortcuts)
 `fm`. Replace the reference with one from your results.

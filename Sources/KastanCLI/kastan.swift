@@ -640,7 +640,7 @@ struct CommandRunner {
         localization: Localization, layout: HelpLayout, indent: Int
     ) -> String {
         let reference = Self.detailExampleReference
-        let label = localization.text(.connectionDetailReference)
+        let label = localization.text(.connectionDetail)
         return [
             layout.paragraph(localization.text(.helpConnectionDetailWorkflow), indent: indent),
             layout.shellExample(localization.text(.helpConnectionDetailSearchCommand), indent: indent + 2),
@@ -2532,7 +2532,7 @@ private enum OutputFormat: String {
     }
 
     func detailReferenceLine(_ reference: String, localization: Localization, service: Bool = false) -> String {
-        let label = localization.text(service ? .serviceDetailReference : .connectionDetailReference)
+        let label = localization.text(service ? .serviceDetailReference : .connectionDetail)
         switch self {
         case .text:
             let link = "\(label): \(reference)"
@@ -2713,7 +2713,7 @@ private enum OutputFormat: String {
 
     func renderServiceDetail(_ output: ServiceDetailOutput, localization: Localization) throws -> String {
         let service = output.service
-        let label = localization.text(output.detailReference == nil ? .serviceIdentifier : .connectionDetailReference)
+        let label = localization.text(output.detailReference == nil ? .serviceIdentifier : .serviceDetailReference)
         let value = output.detailReference ?? service.id
         let icon = output.detailReference == nil ? "🆔" : "🔗"
         let groups = TransitServiceInformation.groups(in: service.serviceInformation)
@@ -3424,7 +3424,7 @@ private enum OutputFormat: String {
         if output.verbose { headers += [localization.text(.tariffZone), localization.text(.platform)] }
         headers.append(localization.text(.via))
         if output.verbose { headers += [localization.text(.carrier), localization.text(.delay)] }
-        if showLinks { headers.append("🔗 \(localization.text(.connectionDetailReference))") }
+        if showLinks { headers.append("🔗 \(localization.text(.serviceDetailReference))") }
 
         let rows = output.departures.enumerated().map { index, item in
             let departure = item.departure
@@ -3471,7 +3471,7 @@ private enum OutputFormat: String {
 
         var details: [String] = []
         if let reference = item.detailReference {
-            details.append(detailReferenceLine(reference, localization: localization))
+            details.append(detailReferenceLine(reference, localization: localization, service: true))
         }
         if includeDetails {
             if let tariffZone = departure.tariffZone, !tariffZone.isEmpty {

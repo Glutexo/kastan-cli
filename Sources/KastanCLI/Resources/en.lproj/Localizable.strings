@@ -27,9 +27,9 @@
 "error.calendarImportUnavailable" = "Calendar import is not available on this system.";
 "error.unknownOption" = "Unknown option: {0}.";
 "error.connectionDetailsUnavailable" = "Connection details are not available from {0}.";
-"error.invalidConnectionReference" = "For delay history, use a link from {command} connections --detail.";
+"error.invalidConnectionReference" = "For delay history, use the “Connection detail” link from {command} connections --detail.";
 "error.timetableInReference" = "The link already specifies the timetable. Omit --timetable (-T).";
-"error.invalidDetailReference" = "Invalid detail link. Copy the Detail link from {command} connections --detail, departures --detail, or arrivals --detail.";
+"error.invalidDetailReference" = "Invalid detail link. Copy the reference after “Connection detail” or “Service detail” from {command} connections --detail, departures --detail, or arrivals --detail.";
 "error.unresolvedConnectionReference" = "IDOS returned no itinerary details for this link. If you copied it from an older departure or arrival board, run the board search again with --detail and use the new link.";
 "output.noConnectionFares" = "IDOS does not list basic fares for this connection.";
 "output.noConnectionRestrictions" = "IDOS does not list traffic restrictions for this connection.";
@@ -39,7 +39,6 @@
 "output.boarding" = "Boarding";
 "output.alighting" = "Alighting";
 "output.connectionDetail" = "Connection detail";
-"output.connectionDetailReference" = "Detail link";
 "output.serviceDetailReference" = "Service detail";
 "output.basicFares" = "Basic fares";
 "output.trafficRestrictions" = "Traffic restrictions";
@@ -287,8 +286,8 @@
 "help.verbose" = "Show tariff zones, platforms, carriers, delays, and full bus line numbers when available";
 "help.connectionDetailVerbose" = "Show each full service route, mark boarding and alighting, and include full bus line numbers when available. Report unavailable details.";
 "help.connectionVerboseLabels" = "Also marks direct and shortest connections.";
-"help.boardDetail" = "Open the full service route with {command} detail '<reference>' or {command} '<reference>'. Works with or without --verbose.";
-"help.serviceLinks" = "Use the same command with the Detail link for the whole journey or the Service detail link for the full route of one ride.";
+"help.boardDetail" = "Open the “Service detail” link with {command} detail '<reference>' or {command} '<reference>'. Works with or without --verbose.";
+"help.serviceLinks" = "“Connection detail” opens the whole journey including transfers. “Service detail” opens the full route of one service.";
 "help.connectionDetailHint" = "Copy the whole value after “{0}:”, including the timetable prefix.";
 "help.connectionDetailWorkflow" = "From search to connection detail";
 "help.connectionDetailSearchCommand" = "{command} connections Praha Brno -T vlaky -l 1 --detail";
@@ -311,11 +310,11 @@
 "error.invalidCalendarDate" = "Invalid date “{0}”. Use d.m.yyyy or yyyy-mm-dd.";
 "help.delayHistorySummary" = "Show daily departure and arrival delays for each leg of a connection";
 "usage.delayHistory" = "{command} delay-history <reference> [-o text|markdown|html|json]";
-"help.delayHistoryLookup" = "Use the entire value from the Detail link line in {command} connections --detail, including the timetable prefix. You can also use a timetable shortcut, as in {command} delay-history 'v:abc.123', or the full IDOS permanent link.";
+"help.delayHistoryLookup" = "In {command} connections --detail, copy the full “Connection detail” value, including the timetable prefix. You can also use a timetable shortcut, as in {command} delay-history 'v:abc.123', or the full IDOS permanent link.";
 "output.delayHistory" = "Delay history";
 "output.delayHistoryLeg" = "Leg {0}";
 "output.noDelayHistory" = "IDOS provides no delay history here.";
 "output.delayHistoryFailed" = "Could not load delay history for this leg.";
 "error.delayHistoryUnavailable" = "Delay history is unavailable from {0}.";
-"help.connectionDetailLookup" = "A departure or arrival board link opens one service’s full route. A connection search link includes transfers. You can also use a full connection URL from shareURL. Quote service IDs copied from JSON. Use -T if an ID has no timetable prefix.";
+"help.connectionDetailLookup" = "Departure and arrival boards also show “Service detail” links. For a whole journey, you can also use the full connection URL from shareURL. Quote service IDs copied from JSON. Use -T if an ID has no timetable prefix.";
 "help.aliasLocation" = "Stop aliases are stored in ~/.config/kastan/aliases.json unless KASTAN_ALIAS_DATABASE is set.";
