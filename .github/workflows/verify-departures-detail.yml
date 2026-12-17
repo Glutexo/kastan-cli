@@ -1,0 +1,83 @@
+name: Verify live IDOS service links
+
+on:
+  push:
+    branches:
+      - verify/cli-departures-detail-7893958
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Open printed journey and service links with the installed Kaštan CLI
+    runs-on: macos-26
+    timeout-minutes: 12
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      TZ: Europe/Prague
+      LANG: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Install both CLI names from the tested code
+        run: |
+          set -eu
+          git diff --exit-code 6b229aa957cbe352c2c72f0671c7b4382dbbdbec HEAD -- Sources Scripts Package.swift Package.resolved Makefile
+          make install-cli PREFIX="$RUNNER_TEMP/kastan"
+          echo "$RUNNER_TEMP/kastan/bin" >> "$GITHUB_PATH"
+
+      - name: Pass the actual text reference to a new detail process
+        run: |
+          set -eu
+          command -v kaštan
+          command -v kastan
+          cmp "$(command -v kaštan)" "$(command -v kastan)"
+          python3 - <<'PY'
+          import os, re, subprocess, sys, unicodedata
+
+          def run(*args):
+              command = ["kaštan", *args, "--language", "cs", "--no-color"]
+              print("$", " ".join(command), flush=True)
+              proc = subprocess.run(command, capture_output=True, encoding="utf-8", timeout=90)
+              print(proc.stdout, flush=True)
+              if proc.stderr:
+                  print(proc.stderr, file=sys.stderr, flush=True)
+              proc.check_returncode()
+              return unicodedata.normalize("NFC", re.sub(r"\x1b\[[0-9;]*m", "", proc.stdout))
+
+          def link(output, label):
+              references = re.findall("🔗 " + re.escape(label) + r":\s+(\S+)", output)
+              assert len(references) == 1, (label, references)
+              return references[0]
+
+          def verify_service(reference):
+              result = run("detail", reference)
+              assert link(result, "Detail") == reference
+              assert "314" in result.splitlines()[0]
+              stops = re.split(r"(?m)^\d+\. 📍 ", result)[1:]
+              assert len(stops) == 18, len(stops)
+              assert "Janovice" in stops[0] and "10:40" in stops[0]
+              assert "Frýdek,Na Veselé" in stops[-2] and "11:07" in stops[-2]
+              assert "Frýdek,žel.st." in stops[-1] and "11:09" in stops[-1]
+              print("LIVE SERVICE OK", reference, len(stops), "stops", flush=True)
+
+          args = ["-d", "17.12.2026", "-m", "11:07", "--detail", "-l", "1"]
+          board = run("departures", "fm", "Frýdek,Na,veselé", *args)
+          from_board = link(board, "Detail")
+          verify_service(from_board)
+
+          search = run("connections", "fm", "Frýdek,Na Veselé", "Frýdek,žel.st.", *args)
+          from_search = link(search, "Detail spoje")
+          verify_service(from_search)
+
+          journey = run("detail", link(search, "Detail"))
+          from_journey = link(journey, "Detail spoje")
+          verify_service(from_journey)
+          assert from_search == from_journey == from_board, (from_search, from_journey, from_board)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("### Bus 314\n\nDepartures, connection results and journey details all opened the same 18-stop route.\n\n" + from_search + "\n")
+          PY
