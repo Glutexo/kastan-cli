@@ -501,7 +501,10 @@ With a raw ID, `detail` shows the service ID and returns the `service` object in
 Scripts should treat connection, service, and departure IDs as opaque values.
 
 Service details include all stops supplied by IDOS, arrival and departure times, tariff zones, platforms or
-tracks, distance, stop notes, and service information. Human-readable details mark service metadata and every
+tracks, distance, stop notes, and service information. In terminal output, each numbered stop name appears
+on its own line. Each available detail and note follows on a separate indented line.
+
+Human-readable details mark service metadata and every
 information line with a semantic emoji for details such as replacement buses, sleeping and couchette cars,
 through coaches, train-designation changes, first-class availability and second-class-only restrictions,
 onboard amenities, accessibility including low-floor vehicles, family and bicycle services, tickets, baggage,

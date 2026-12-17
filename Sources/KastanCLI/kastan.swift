@@ -2662,9 +2662,9 @@ private enum OutputFormat: String {
                     details.append(distance)
                 }
 
-                let notes = stop.notes.map { "\n      \(ServiceStopNote.render($0))" }.joined()
-                let suffix = details.isEmpty ? "" : " — \(details.joined(separator: " · "))"
-                return "\(index + 1). 📍 \(stop.name)\(suffix)\(notes)"
+                details += stop.notes.map(ServiceStopNote.render)
+                let heading = "\(index + 1). 📍 \(stop.name)"
+                return ([heading] + details).joined(separator: "\n      ")
             }.joined(separator: "\n\n")
             let date = service.date.map { "\n   📅 \(localization.text(.date)): \(localization.providerDateLabel($0))" } ?? ""
             let notes = groups.flatMap { group in

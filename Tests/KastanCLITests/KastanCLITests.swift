@@ -3493,13 +3493,29 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(output.contains("🚆 \u{001B}[38;2;0;128;0mRJ 1051 RegioJet\u{001B}[0m · Service (Trains)"))
     #expect(output.contains("   🆔 Service ID: vlaky:0-74552-18.06.2026 12:04:00"))
     #expect(output.contains("   📅 Date: Thursday, June 18, 2026"))
-    #expect(output.contains("🛤️ Route:\n\n1. 📍 Praha-Zahradní Město — Departure \u{001B}[1m11:45\u{001B}[0m · track 3 · 0 km"))
-    #expect(output.contains("🚧 Traffic restrictions"))
-    #expect(output.contains("\n\n2. 📍 Praha hl.n. — Arrival \u{001B}[1m11:53\u{001B}[0m · Departure \u{001B}[1m12:04\u{001B}[0m"))
-    #expect(output.contains("🚇 transfer to the undeground"))
-    #expect(output.contains("♿ wheelchair accessible station"))
-    #expect(output.contains("🚉 rail station"))
-    #expect(output.contains("platform 3 track 1 · 262 km"))
+    #expect(output.contains("""
+    🛤️ Route:
+
+    1. 📍 Praha-Zahradní Město
+          Departure \u{001B}[1m11:45\u{001B}[0m
+          track 3
+          0 km
+          🚧 Traffic restrictions
+
+    2. 📍 Praha hl.n.
+          Arrival \u{001B}[1m11:53\u{001B}[0m
+          Departure \u{001B}[1m12:04\u{001B}[0m
+          tariff zone P
+          7 km
+          🚇 transfer to the undeground
+
+    3. 📍 Brno hl.n.
+          Arrival \u{001B}[1m15:44\u{001B}[0m
+          platform 3 track 1
+          262 km
+          ♿ wheelchair accessible station
+          🚉 rail station
+    """))
     #expect(!output.contains("platform/track 3/1"))
     #expect(output.contains("ℹ️ Information:"))
     #expect(output.contains("   🚧 Planned traffic restriction"))
@@ -3573,7 +3589,7 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(output.contains("🆔 ID spoje: vlaky:0-74552-18.06.2026 12:04:00"))
     #expect(output.contains("📅 Datum: čtvrtek 18. června 2026"))
     #expect(output.contains("🛤️ Trasa:"))
-    #expect(output.contains("Příjezd \u{001B}[1m11:53\u{001B}[0m · Odjezd \u{001B}[1m12:04\u{001B}[0m"))
+    #expect(output.contains("Příjezd \u{001B}[1m11:53\u{001B}[0m\n      Odjezd \u{001B}[1m12:04\u{001B}[0m"))
     #expect(output.contains("🚧 Omezení provozu"))
     #expect(output.contains("🚇 přestup na Metro"))
     #expect(output.contains("♿ bezbariérově přístupná stanice"))
