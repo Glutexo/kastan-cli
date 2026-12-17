@@ -372,7 +372,8 @@ struct CommandRunner {
                 environment: environment
             ),
             executableName: executableName,
-            usesColor: usesColor
+            usesColor: usesColor,
+            usesEmoji: !hidesEmoji
         )
 
         func present(_ output: String, as format: OutputFormat = .text) -> String {
@@ -2718,6 +2719,13 @@ private enum OutputFormat: String {
         let groups = TransitServiceInformation.groups(in: service.serviceInformation)
         switch self {
         case .text:
+            // The pin occupies two terminal columns, in addition to the space before it.
+            let pin = localization.usesEmoji ? " 📍" : ""
+            let pinWidth = localization.usesEmoji ? 3 : 0
+            let markerWidth = String(service.stops.count).count + 1 + pinWidth
+            let distanceWidth = service.stops.compactMap { $0.distance?.count }.max() ?? 0
+            let columnWidth = max(markerWidth, distanceWidth)
+            let indent = String(repeating: " ", count: columnWidth + 1)
             let stops = service.stops.enumerated().map { index, stop in
                 var details: [String] = []
                 if let tariffZone = stop.tariffZone {
@@ -2735,13 +2743,15 @@ private enum OutputFormat: String {
                         details.append(localization.text(.trackInline, track))
                     }
                 }
-                if let distance = stop.distance {
-                    details.append(distance)
-                }
-
                 details += stop.notes.map(ServiceStopNote.render)
-                let heading = stop.heading(marker: "\(index + 1). 📍", emphasizeTime: Terminal.bold, escape: { $0 })
-                return ([heading] + details).joined(separator: "\n      ")
+
+                let number = "\(index + 1)."
+                let marker = number + pin + String(repeating: " ", count: columnWidth - number.count - pinWidth)
+                let heading = stop.heading(marker: marker, emphasizeTime: Terminal.bold, escape: { $0 })
+                let distance = stop.distance ?? ""
+                guard !details.isEmpty else { return distance.isEmpty ? heading : "\(heading)\n\(distance)" }
+                let prefix = distance.padding(toLength: columnWidth + 1, withPad: " ", startingAt: 0)
+                return heading + "\n" + prefix + details.joined(separator: "\n" + indent)
             }.joined(separator: "\n\n")
             let date = service.date.map { "\n   📅 \(localization.text(.date)): \(localization.providerDateLabel($0))" } ?? ""
             let notes = groups.flatMap { group in

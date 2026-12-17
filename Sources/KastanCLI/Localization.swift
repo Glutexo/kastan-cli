@@ -354,6 +354,7 @@ enum LocalizationKey: String, CaseIterable {
 struct Localization {
     let language: AppLanguage
     let usesColor: Bool
+    let usesEmoji: Bool
 
     private var dateLocale: Locale { Locale(identifier: language == .czech ? "cs_CZ" : "en_US") }
 
@@ -384,9 +385,10 @@ struct Localization {
 
     private let executableName: String
 
-    init(language: AppLanguage, executableName: String = "kastan", usesColor: Bool = true) {
+    init(language: AppLanguage, executableName: String = "kastan", usesColor: Bool = true, usesEmoji: Bool = true) {
         self.language = language
         self.usesColor = usesColor
+        self.usesEmoji = usesEmoji
         self.executableName = executableName
 
         if let path = Bundle.module.path(forResource: language.rawValue, ofType: "lproj"),
@@ -399,7 +401,7 @@ struct Localization {
     }
 
     func selectingLanguage(_ language: AppLanguage) -> Self {
-        Self(language: language, executableName: executableName, usesColor: usesColor)
+        Self(language: language, executableName: executableName, usesColor: usesColor, usesEmoji: usesEmoji)
     }
 
     func connectionModeDescription(_ mode: TransitConnectionTransportMode) -> String {

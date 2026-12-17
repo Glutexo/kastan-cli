@@ -541,7 +541,8 @@ Scripts should treat connection, service, and departure IDs as opaque values.
 Service details include all stops supplied by IDOS, arrival and departure times, tariff zones, platforms or
 tracks, distance, stop notes, and service information. In terminal output, times appear before the stop name.
 In `11:53 → 12:04 Praha hl.n.`, the train arrives at 11:53 and departs at 12:04.
-If both times are the same, Kaštan shows the time once. Each remaining detail and note follows on a separate indented line.
+If both times are the same, Kaštan shows the time once. The distance appears below the stop number,
+beside the first available detail. Other details and notes line up under the time, one per line.
 
 Human-readable details mark service metadata and every
 information line with a semantic emoji for details such as replacement buses, sleeping and couchette cars,
