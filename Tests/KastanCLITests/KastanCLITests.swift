@@ -3641,21 +3641,17 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(output.contains("""
     🛤️ Route:
 
-    1. 📍 Praha-Zahradní Město
-          Departure \u{001B}[1m11:45\u{001B}[0m
+    1. 📍 \u{001B}[1m11:45\u{001B}[0m Praha-Zahradní Město
           track 3
           0 km
           🚧 Traffic restrictions
 
-    2. 📍 Praha hl.n.
-          Arrival \u{001B}[1m11:53\u{001B}[0m
-          Departure \u{001B}[1m12:04\u{001B}[0m
+    2. 📍 \u{001B}[1m11:53\u{001B}[0m → \u{001B}[1m12:04\u{001B}[0m Praha hl.n.
           tariff zone P
           7 km
           🚇 transfer to the undeground
 
-    3. 📍 Brno hl.n.
-          Arrival \u{001B}[1m15:44\u{001B}[0m
+    3. 📍 \u{001B}[1m15:44\u{001B}[0m Brno hl.n.
           platform 3 track 1
           262 km
           ♿ wheelchair accessible station
@@ -3666,6 +3662,28 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(output.contains("   🚧 Planned traffic restriction"))
     #expect(output.contains("   🏢 České dráhy, a.s."))
     #expect(!output.contains("   • "))
+}
+
+@Test func serviceStopHeadingsShowSharedOrMissingTimes() async {
+    let runner = englishCommandRunner(client: MockIDOSClient(loadServiceDetail: { id, timetable, _ in
+        TransitServiceDetail(id: id, timetable: timetable, name: "Bus 303", stops: [
+            .init(name: "Frýdek,žel.st.", arrivalTime: "12:04", departureTime: "12:04"),
+            .init(name: "Místek,poliklinika"),
+            .init(name: "Baška,Hodoňovice,Kamenec", arrivalTime: "12:51", tariffZone: "49,511",
+                  platform: "2", distance: "22 km"),
+        ])
+    }))
+    let output = await runner.output(for: ["detail", "frydekmistek:0-410-17.12.2026@12:51:00", "--language", "cs"])
+    #expect(output.contains("""
+    1. 📍 \u{001B}[1m12:04\u{001B}[0m Frýdek,žel.st.
+
+    2. 📍 Místek,poliklinika
+
+    3. 📍 \u{001B}[1m12:51\u{001B}[0m Baška,Hodoňovice,Kamenec
+          tarifní zóna 49,511
+          nástupiště 2
+          22 km
+    """))
 }
 
 @Test func detailWithServiceIDNestsOnlyTariffZoneDescriptions() async throws {
@@ -3734,7 +3752,7 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(output.contains("🆔 ID spoje: vlaky:0-74552-18.06.2026 12:04:00"))
     #expect(output.contains("📅 Datum: čtvrtek 18. června 2026"))
     #expect(output.contains("🛤️ Trasa:"))
-    #expect(output.contains("Příjezd \u{001B}[1m11:53\u{001B}[0m\n      Odjezd \u{001B}[1m12:04\u{001B}[0m"))
+    #expect(output.contains("2. 📍 \u{001B}[1m11:53\u{001B}[0m → \u{001B}[1m12:04\u{001B}[0m Praha hl.n."))
     #expect(output.contains("🚧 Omezení provozu"))
     #expect(output.contains("🚇 přestup na Metro"))
     #expect(output.contains("♿ bezbariérově přístupná stanice"))

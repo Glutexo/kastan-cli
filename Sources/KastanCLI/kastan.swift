@@ -2720,12 +2720,6 @@ private enum OutputFormat: String {
         case .text:
             let stops = service.stops.enumerated().map { index, stop in
                 var details: [String] = []
-                if let arrivalTime = stop.arrivalTime {
-                    details.append("\(localization.text(.arrival)) \(Terminal.bold(arrivalTime))")
-                }
-                if let departureTime = stop.departureTime {
-                    details.append("\(localization.text(.departure)) \(Terminal.bold(departureTime))")
-                }
                 if let tariffZone = stop.tariffZone {
                     details.append(localization.text(.tariffZoneInline, tariffZone))
                 }
@@ -2746,7 +2740,7 @@ private enum OutputFormat: String {
                 }
 
                 details += stop.notes.map(ServiceStopNote.render)
-                let heading = "\(index + 1). 📍 \(stop.name)"
+                let heading = stop.heading(marker: "\(index + 1). 📍", emphasizeTime: Terminal.bold, escape: { $0 })
                 return ([heading] + details).joined(separator: "\n      ")
             }.joined(separator: "\n\n")
             let date = service.date.map { "\n   📅 \(localization.text(.date)): \(localization.providerDateLabel($0))" } ?? ""
@@ -3864,11 +3858,9 @@ private struct ConnectionDetailOutput: Encodable {
         let date = connection.departureDate.flatMap(localization.date).map { "📅 \(escape($0))" }
         let legs = routes.map { leg in
             let stops = leg.stops(verbose: verbose).map { row in
-                let stop = row.stop
-                let times = [stop.arrivalTime == stop.departureTime ? nil : stop.arrivalTime, stop.departureTime]
-                    .compactMap(\.self).filter { !$0.isEmpty }.map(emphasizeTime).joined(separator: " → ")
+                let heading = row.stop.heading(marker: row.marker, emphasizeTime: emphasizeTime, escape: escape)
                 let label = row.role.map { " · " + escape(localization.text($0)) } ?? ""
-                return stopIndent + [row.marker, times, escape(stop.name)].filter { !$0.isEmpty }.joined(separator: " ") + label
+                return stopIndent + heading + label
             }
             let note = verbose ? leg.routeNote.map { [stopIndent + "ℹ️ " + escape(localization.text($0))] } ?? [] : []
             let service = lineName(leg.displayedService(verbose: verbose))
@@ -3916,6 +3908,15 @@ private struct ConnectionDetailOutput: Encodable {
             let groups = section.groups.filter { !$0.rows.isEmpty }
             return groups.isEmpty ? nil : (section.heading, groups)
         }
+    }
+}
+
+private extension TransitServiceStop {
+    /// Show arrival before departure and print a shared time only once.
+    func heading(marker: String, emphasizeTime: (String) -> String, escape: (String) -> String) -> String {
+        let times = [arrivalTime == departureTime ? nil : arrivalTime, departureTime]
+            .compactMap(\.self).filter { !$0.isEmpty }.map(emphasizeTime).joined(separator: " → ")
+        return [marker, times, escape(name)].filter { !$0.isEmpty }.joined(separator: " ")
     }
 }
 
