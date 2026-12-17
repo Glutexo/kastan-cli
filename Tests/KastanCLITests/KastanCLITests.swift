@@ -150,6 +150,41 @@ private func serviceCalendarRunner() -> CommandRunner {
     ))
 }
 
+@Test(arguments: [
+    [calendarReference], ["0-74552-18.06.2026 12:04:00", "-T", "v"],
+])
+func verboseServiceDetailPrintsUsableCalendarCommand(input: [String]) async throws {
+    let runner = serviceCalendarRunner()
+    let args = ["detail"] + input
+    let compact = await runner.output(for: args)
+    let verbose = await runner.output(for: args + ["--verbose"])
+    #expect(!compact.contains("kastan calendar"))
+    #expect(verbose.contains("   📅 jede v X\n      kastan calendar vlaky:0-74552-18.06.2026@12:04:00"))
+    let line = try #require(verbose.split(separator: "\n").first { $0.contains("kastan calendar") })
+    let calendar = await runner.output(for: line.split(separator: " ").dropFirst().map(String.init))
+    #expect(calendar.contains("Operating calendar · Train"))
+}
+
+@Test(arguments: ["odis:2-6919-17.12.2026@14:53:00", "odis:2-6919-17.12.2026 14:53:00"])
+func verboseServiceDetailPrintsCalendarOnlyOnceBelowLastRule(input: String) async {
+    let runner = englishCommandRunner(client: MockIDOSClient(loadServiceDetail: { id, timetable, _ in
+        TransitServiceDetail(id: id, timetable: timetable, name: "Bus 37", stops: [],
+                             information: ["jede v X", "nejede v sobotu", "Další informace"])
+    }))
+    let args = ["detail", input, "-v", "--no-emoji", "--language", "cs"]
+    guard case .success(let output) = await runner.run(args, executableName: "kaštan") else {
+        Issue.record("Expected a service detail")
+        return
+    }
+    #expect(output.contains("""
+       jede v X
+       nejede v sobotu
+          kaštan calendar odis:2-6919-17.12.2026@14:53:00
+       Další informace
+    """))
+    #expect(output.components(separatedBy: "kaštan calendar").count == 2)
+}
+
 @Test(arguments: ["text", "markdown", "html"])
 func operatingCalendarShowsProviderMonthsAndWeekdays(format: String) async {
     let output = await serviceCalendarRunner().output(for: ["calendar", calendarReference, "-o", format, "--no-emoji"])
@@ -3644,13 +3679,13 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(compact.contains("""
     🛤️ Route:
 
-    \u{001B}[1m11:45\u{001B}[0m Praha-Zahradní Město 🚧
+    1. 📍 \u{001B}[1m11:45\u{001B}[0m Praha-Zahradní Město 🚧
     0 km track 3
 
-    \u{001B}[1m11:53\u{001B}[0m → \u{001B}[1m12:04\u{001B}[0m Praha hl.n. P 🚇
+    2. 📍 \u{001B}[1m11:53\u{001B}[0m → \u{001B}[1m12:04\u{001B}[0m Praha hl.n. P 🚇
     7 km
 
-    \u{001B}[1m15:44\u{001B}[0m Brno hl.n. ♿ 🚉
+    3. 📍 \u{001B}[1m15:44\u{001B}[0m Brno hl.n. ♿ 🚉
     262 km platform 3 track 1
     """))
 
@@ -3691,11 +3726,11 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     }))
     let output = await runner.output(for: ["detail", "frydekmistek:0-410-17.12.2026@12:51:00", "--language", "cs"])
     #expect(output.contains("""
-    \u{001B}[1m12:04\u{001B}[0m Frýdek,žel.st.
+    1. 📍 \u{001B}[1m12:04\u{001B}[0m Frýdek,žel.st.
 
-    Místek,poliklinika
+    2. 📍 Místek,poliklinika
 
-    \u{001B}[1m12:51\u{001B}[0m Baška,Hodoňovice,Kamenec 49,511
+    3. 📍 \u{001B}[1m12:51\u{001B}[0m Baška,Hodoňovice,Kamenec 49,511
     22 km nástupiště 2
     """))
 }
@@ -3726,7 +3761,7 @@ func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
     #expect(english.contains("6.019 km"))
     #expect(english.contains("6.500 km"))
     if format == "text" {
-        #expect(rounded.contains("Anděl P\n6 km\n\nZborovská\n7 km"))
+        #expect(rounded.contains("1. 📍 Anděl P\n6 km\n\n2. 📍 Zborovská\n7 km"))
         #expect(verbose.contains("1. 📍    Anděl\n6,019 km 🗺️ tarifní zóna P"))
     }
 }
@@ -3779,17 +3814,18 @@ func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
     #expect(text.contains("""
     🛤️ Trasa:
 
-    \u{001B}[1m14:57\u{001B}[0m Náměstí Republiky 1-2 🚉
+    1. 📍 \u{001B}[1m14:57\u{001B}[0m Náměstí Republiky 1-2 🚉
     14 km nástupiště D
 
-    Další 🔔
+    2. 📍 Další 🔔
     nástupiště 1
     Dočasně přemístěna
     """))
     #expect(verbose.contains("14,000 km 🗺️ tarifní zóna 1-2"))
     #expect(verbose.contains("nástupiště D"))
     #expect(verbose.contains("🚉 přestup na vlak"))
-    #expect(plain.contains("Náměstí Republiky 1-2\n14 km nástupiště D\npřestup na vlak"))
+    #expect(!verbose.contains("kastan calendar"))
+    #expect(plain.contains("1. \u{001B}[1m14:57\u{001B}[0m Náměstí Republiky 1-2\n14 km nástupiště D\npřestup na vlak"))
     #expect(!plain.contains("🗺️") && !plain.contains("🚉"))
     #expect(markdown.contains("| 🗺️ Tarifní zóna |"))
     #expect(markdown.contains("| 1-2 | D |"))

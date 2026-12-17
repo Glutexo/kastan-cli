@@ -539,21 +539,29 @@ With a raw ID, `detail` shows the service ID and returns the `service` object in
 Scripts should treat connection, service, and departure IDs as opaque values.
 
 Service details include all stops supplied by IDOS, arrival and departure times, tariff zones, platforms or
-tracks, distance, stop notes, and service information. In terminal output, times appear before the stop name.
+tracks, distance, stop notes, and service information. In terminal output, each stop starts with its
+number and a 📍 marker. Times appear before the stop name.
 In `11:53 → 12:04 Praha hl.n.`, the train arrives at 11:53 and departs at 12:04.
 If both times are the same, Kaštan shows the time once. By default, the tariff zone and symbols for
 common stop notes follow the name. The next line shows the distance and platform or track when available.
 
 ```text
-14:57 Náměstí Republiky 1-2 🚉
+25. 📍 14:57 Náměstí Republiky 1-2 🚉
 14 km nástupiště D
 ```
 
 In this example, `1-2` is the tariff zone and 🚉 marks a train transfer. Notes without a specific symbol
-keep their full text. Use `--no-emoji` to read all notes as text or `--verbose` (`-v`) for numbered stops,
-labelled zones and full notes. In verbose output, the distance appears below the stop number.
-Markdown and HTML show the map
-in the column heading. JSON stores the zone value (for example, `1-2`) in `tariffZone` and keeps the
+keep their full text. Use `--no-emoji` to hide the pins and read all notes as text. Stop numbers remain visible.
+With `--verbose` (`-v`), the distance appears below the stop number alongside labelled details and full notes.
+When IDOS lists operating days, the verbose terminal output includes a command to open the service calendar
+immediately below the last operating rule.
+
+```text
+📅 jede v X
+   kastan calendar odis:2-6919-17.12.2026@14:53:00
+```
+
+Markdown and HTML show the map in the column heading. JSON stores the zone value (for example, `1-2`) in `tariffZone` and keeps the
 transfer text in `notes`.
 
 Text, Markdown, and HTML round distances to the nearest kilometre by default, with half kilometres

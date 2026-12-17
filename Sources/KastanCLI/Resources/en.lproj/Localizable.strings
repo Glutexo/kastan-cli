@@ -284,7 +284,7 @@
 "help.stationTimetableOptions" = "🚏 Station Timetables\n-L, --line\tMHD line for Station Timetables\n-u, --municipality\tIntegrated-system municipality for Station Timetables\n-w, --whole-week\tShow Station Timetables for the whole week";
 "help.outputOptions" = "📋 Output\n-o, --format\tFormat of the results\n--no-color\tDisable output colors\n--no-emoji\tOmit emoji from the output\n-l, --limit\tMaximum number of printed results (positive integer)\n-v, --verbose\t{0}\n--detail\tShow a compact detail link\n-c, --add-to-calendar\tOpen the linked connection or service as an iCalendar import";
 "help.verbose" = "Show tariff zones, platforms, carriers, delays, and full bus line numbers when available";
-"help.connectionDetailVerbose" = "Show each full service route, mark boarding and alighting, and include full bus line numbers when available. Report unavailable details. Keep decimal places in service distances. In terminal service details, number the stops and show full stop notes.";
+"help.connectionDetailVerbose" = "Show each full service route, mark boarding and alighting, and include full bus line numbers when available. Report unavailable details. Keep decimal places in service distances. In terminal service details, show full stop notes and the calendar command below the operating days.";
 "help.connectionVerboseLabels" = "Also marks direct and shortest connections.";
 "help.boardDetail" = "Open the “Service detail” link with {command} detail '<reference>' or {command} '<reference>'. Works with or without --verbose.";
 "help.serviceLinks" = "“Connection detail” opens the whole journey including transfers. “Service detail” opens the full route of one service.";

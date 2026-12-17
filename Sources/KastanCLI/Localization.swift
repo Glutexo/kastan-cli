@@ -382,7 +382,7 @@ struct Localization {
 
     private let bundle: Bundle
 
-    private let executableName: String
+    let executableName: String
 
     init(language: AppLanguage, executableName: String = "kastan", usesColor: Bool = true, usesEmoji: Bool = true) {
         self.language = language

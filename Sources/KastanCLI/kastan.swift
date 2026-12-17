@@ -1315,6 +1315,7 @@ struct CommandRunner {
         let baseURL = connectionDetailBaseURL
         let (reference, timetable, serviceID) = try resolveDetail(input, options: options)
         let language = localization.language.idosLanguage
+        let verbose = options.contains("--verbose", short: "-v")
         let exporting = addToCalendar || format == .ics
         func export(_ calendar: String, timetable: TransitTimetable) throws -> String {
             if format == .ics { return calendar }
@@ -1333,9 +1334,18 @@ struct CommandRunner {
                 let calendar = try await dataSource.serviceCalendar(for: service, language: language)
                 return try export(calendar, timetable: service.timetable)
             }
+            var calendarCommand: String?
+            if verbose, format == .text, supportsServiceLinks, dataSource.descriptor.capabilities.contains(.serviceDateLimits) {
+                // Raw service IDs supplied with -T need their timetable in the copyable reference.
+                let run = reference ?? IDOSConnectionReference(serviceID: serviceID)
+                    ?? IDOSConnectionReference(serviceID: "\(timetable.identifier):\(serviceID)")
+                if let run {
+                    calendarCommand = "\(localization.executableName) calendar \(run.compact)"
+                }
+            }
             return try format.renderServiceDetail(
                 ServiceDetailOutput(service: service, detailReference: reference?.compact),
-                verbose: options.contains("--verbose", short: "-v"), localization: localization
+                verbose: verbose, calendarCommand: calendarCommand, localization: localization
             )
         }
 
@@ -1369,7 +1379,7 @@ struct CommandRunner {
         let routes = format == .json ? [] : try await connectionDetailLegs(legs, timetable: timetable, language: language)
         return try format.renderConnectionDetail(
             ConnectionDetailOutput(id: reference.compact, timetable: timetable, detail: detail, legs: legs, routes: routes),
-            verbose: options.contains("--verbose", short: "-v"),
+            verbose: verbose,
             localization: localization
         )
     }
@@ -2712,7 +2722,9 @@ private enum OutputFormat: String {
         }
     }
 
-    func renderServiceDetail(_ output: ServiceDetailOutput, verbose: Bool, localization: Localization) throws -> String {
+    func renderServiceDetail(
+        _ output: ServiceDetailOutput, verbose: Bool, calendarCommand: String?, localization: Localization
+    ) throws -> String {
         let service = output.service
         let distances = service.stops.map { localization.serviceDistance($0.distance, verbose: verbose) }
         let label = localization.text(output.detailReference == nil ? .serviceIdentifier : .serviceDetailReference)
@@ -2747,8 +2759,10 @@ private enum OutputFormat: String {
                     }
                 }
                 let distance = distances[index]
+                let number = "\(index + 1)."
+                let padding = verbose ? String(repeating: " ", count: columnWidth - number.count - pinWidth) : ""
+                let heading = stop.heading(marker: number + pin + padding, emphasizeTime: Terminal.bold, escape: { $0 })
                 if !verbose {
-                    let heading = stop.heading(marker: "", emphasizeTime: Terminal.bold, escape: { $0 })
                     var title = [heading, stop.tariffZone ?? ""]
                     var notes: [String] = []
                     for note in stop.notes {
@@ -2764,18 +2778,20 @@ private enum OutputFormat: String {
                 }
 
                 details += stop.notes.map(ServiceStopNote.render)
-                let number = "\(index + 1)."
-                let marker = number + pin + String(repeating: " ", count: columnWidth - number.count - pinWidth)
-                let heading = stop.heading(marker: marker, emphasizeTime: Terminal.bold, escape: { $0 })
                 guard !details.isEmpty else { return distance.isEmpty ? heading : "\(heading)\n\(distance)" }
                 let prefix = distance.padding(toLength: columnWidth + 1, withPad: " ", startingAt: 0)
                 return heading + "\n" + prefix + details.joined(separator: "\n" + indent)
             }.joined(separator: "\n\n")
             let date = service.date.map { "\n   📅 \(localization.text(.date)): \(localization.providerDateLabel($0))" } ?? ""
+            let lastRule = service.serviceInformation.lastIndex { $0.category == .operatingCalendar }
             let notes = groups.flatMap { group in
-                group.enumerated().map { index, note in
-                    let indent = index == 0 ? "   " : "      "
-                    return indent + localization.providerNote(note.displayText)
+                group.indices.map { index in
+                    let indent = index == group.startIndex ? "   " : "      "
+                    let line = indent + localization.providerNote(group[index].displayText)
+                    if index == lastRule, let calendarCommand {
+                        return line + "\n      " + calendarCommand
+                    }
+                    return line
                 }
             }
             let information = groups.isEmpty ? "" : """
