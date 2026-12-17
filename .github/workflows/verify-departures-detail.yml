@@ -11,21 +11,27 @@ permissions:
 jobs:
   verify:
     name: Open printed journey and service links with the installed Kaštan CLI
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
+    container: swift:6.3.3-noble
     timeout-minutes: 12
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
       TZ: Europe/Prague
-      LANG: en_US.UTF-8
+      LANG: C.UTF-8
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
 
       - name: Install both CLI names from the tested code
         run: |
           set -eu
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global http.version HTTP/1.1
+          if ! command -v python3 >/dev/null; then
+            apt-get update && apt-get install -y --no-install-recommends python3
+          fi
+          python3 --version
           git diff --exit-code 6b229aa957cbe352c2c72f0671c7b4382dbbdbec HEAD -- Sources Scripts Package.swift Package.resolved Makefile
           make install-cli PREFIX="$RUNNER_TEMP/kastan"
           echo "$RUNNER_TEMP/kastan/bin" >> "$GITHUB_PATH"
