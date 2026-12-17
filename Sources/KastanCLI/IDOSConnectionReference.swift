@@ -1,10 +1,32 @@
 import Foundation
 import Kastan
 
-/// The two variable parts of an IDOS itinerary link. The locale is chosen when the link is opened.
+/// A published IDOS itinerary or a dated run from a station board.
 struct IDOSConnectionReference {
     let timetable: String
     let token: String
+
+    /// A board links to one service, whose share URL may lead to an empty itinerary search.
+    /// The @ is shell-safe and never occurs in an IDOS itinerary token.
+    let serviceID: String?
+
+    /// The ID from JSON can also be supplied without its timetable via -T.
+    static func isServiceID(_ input: String) -> Bool {
+        let pattern = #"^(?:[A-Za-z0-9-]+:)?[0-9]+-[0-9]+-[0-9]{2}\.[0-9]{2}\.[0-9]{4} (?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\z"#
+        guard input.range(of: pattern, options: .regularExpression) != nil,
+              let date = input.split(separator: " ").first?.split(separator: "-").last else { return false }
+        return CLITransitRequestFormatting.serviceDate(from: String(date)) != nil
+    }
+
+    init?(serviceID: String) {
+        let parts = serviceID.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty, parts[0].unicodeScalars.allSatisfy(Self.slugCharacters.contains),
+              Self.isServiceID(serviceID) else { return nil }
+        timetable = parts[0].lowercased()
+        let run = parts[1]
+        token = run.replacingOccurrences(of: " ", with: "@")
+        self.serviceID = "\(timetable):\(run)"
+    }
 
     var compact: String { "\(timetable):\(token)" }
 
@@ -14,6 +36,7 @@ struct IDOSConnectionReference {
         else { return nil }
         self.timetable = timetable.lowercased()
         self.token = token
+        self.serviceID = nil
     }
 
     /// Only a compact reference can use a shortcut. Keep the timetable path of a published URL intact.
@@ -25,7 +48,13 @@ struct IDOSConnectionReference {
         } else {
             let parts = argument.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
             guard parts.count == 2 else { return nil }
-            self.init(timetable: try expandTimetable(String(parts[0])), token: String(parts[1]))
+            let timetable = try expandTimetable(String(parts[0]))
+            let token = String(parts[1])
+            if token.contains("@") {
+                self.init(serviceID: "\(timetable):" + token.replacingOccurrences(of: "@", with: " "))
+            } else {
+                self.init(timetable: timetable, token: token)
+            }
         }
     }
 
@@ -47,7 +76,8 @@ struct IDOSConnectionReference {
     }
 
     func permalink(baseURL: URL, language: TransitLanguage = .czech) -> URL? {
-        guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false),
+        guard serviceID == nil,
+              var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false),
               let encodedToken = token.addingPercentEncoding(withAllowedCharacters: Self.queryValueCharacters)
         else { return nil }
         let languagePrefix = language == .english ? "/en" : ""

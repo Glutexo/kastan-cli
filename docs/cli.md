@@ -109,7 +109,7 @@ swift test
 ```
 
 All query, alias, and output-format commands build on all three platforms. On Windows and Linux, use
-`connection-detail '<reference>' --format ics` to export a calendar file.
+`kastan detail '<reference>' --format ics` to export a calendar file.
 
 ### Install on Your PATH
 
@@ -130,7 +130,7 @@ Run `make install-cli` again after updating the checkout or to restore a missing
 Run `kastan` without arguments to see the commands and their descriptions in three groups.
 
 - Search for journeys and station boards with `connections`, `departures`, `arrivals`, and `station-timetables`.
-- Look up timetables, places, and journey details with `timetables`, `suggest`, `connection-detail`, `service`, and `delay-history`.
+- Look up timetables, places, and journey details with `timetables`, `suggest`, [`detail`](#journey-and-service-details), and `delay-history`.
 - Manage saved stop names with `aliases`.
 
 The Help section below the list shows both ways to get more information.
@@ -297,51 +297,47 @@ For IDOS, Kaštan reads the timetable's current search form. The command needs n
 filter information. It shows published defaults in parentheses for transfer and walking limits and the bed or
 couchette preference where available. Run `--help` for the command list and shared options.
 
+### Journey and Service Details
+
+Add `--detail` to a search, then pass the value after `Detail link:` to `kastan detail '<reference>'`.
+Kaštan selects the view from the reference.
+
+| Search | What `detail` opens |
+| --- | --- |
+| `connections --detail` | [The whole journey](#connection-details), including transfers, fares, and restrictions |
+| `departures --detail` or `arrivals --detail` | [The complete route of one service](#service-details) on the selected date |
+
+For either compact reference or a full IDOS connection URL, you can omit the command name
+and run `kastan '<reference>'`. Use `detail` explicitly for a custom timetable ID, a reference
+that matches a saved stop alias, or a quoted [service ID from JSON](#service-details).
+
+```sh
+kastan detail '<reference>'
+kastan '<reference>' --format json
+kastan detail '<reference>' --format ics > journey.ics
+kastan detail '<reference>' -c
+```
+
+Use `--format ics` to export a calendar file or, on macOS, `-c` (`--add-to-calendar`) to open
+the calendar import. Choose one calendar action per invocation.
+
 #### Connection Details
 
-Use `connection-detail` to see the itinerary, basic fares by section, linked traffic restrictions,
-and other IDOS notes for one connection. First request the detail link in the search results.
-
 ```sh
-swift run kastan-cli connections Praha Brno --timetable vlaky --limit 1 --detail
+kastan connections Praha Brno --timetable vlaky --limit 1 --detail
+kastan detail 'vlaky:abc.123'
 ```
 
-The results include a line like this.
+Replace `vlaky:abc.123` with the whole reference from your search, including the timetable
+prefix. You can use a [shortcut](#city-shortcuts) for the prefix, so `kaštan 'v:abc.123'` opens
+the same connection. Keep everything after the first colon unchanged. The shortcut also works
+with `delay-history`. JSON output uses the full timetable ID.
 
-```text
-🔗 Detail link: vlaky:abc.123
-```
-
-Copy the whole value after `Detail link:`, including the timetable prefix. In this example the
-value is `vlaky:abc.123`. You can open it with `kaštan 'vlaky:abc.123'` or
-`kastan connection-detail 'vlaky:abc.123'`. Replace the example with the value from your own search.
-
-You can replace the timetable ID before the first colon with a [shortcut](#city-shortcuts).
-For example, `kaštan 'v:abc.123'` opens the same connection as `kaštan 'vlaky:abc.123'`.
-Keep everything after the first colon unchanged. The shortcut also works with `connection-detail`
-and `delay-history`. JSON output uses the full timetable ID.
-
-The short form also accepts a full IDOS connection link and supports the same options as
-`connection-detail`. Use the explicit command for a custom timetable ID or if the reference
-matches a saved stop alias.
-
-```sh
-swift run kastan-cli connection-detail '<reference>'
-swift run kastan-cli connection-detail '<reference>' --format json
-```
-
-The reference has the form `<timetable>:<p>`, where `p` is the value from the IDOS permanent link.
+The connection reference has the form `<timetable>:<p>`, where `p` is the value from the IDOS permanent link.
 It carries the whole itinerary and can be copied to another machine. Kaštan uses the current output
 language when it opens the link. `--detail` works with or without `--verbose`. It prints the link in gray
 in text, Markdown, and HTML whenever IDOS supplies it. With JSON, the same value appears as
 `detailReference`. You can also pass the full IDOS URL from `shareURL` directly.
-Use `--format ics` to export the linked itinerary to a calendar file. On macOS, use `-c` or
-`--add-to-calendar` to open an iCalendar import directly. Choose one calendar action per invocation.
-
-```sh
-swift run kastan-cli connection-detail '<reference>' --format ics > connection.ics
-swift run kastan-cli connection-detail '<reference>' -c
-```
 
 Text, Markdown, and HTML list each leg's boarding, intermediate, and alighting stops with their scheduled
 times when IDOS supplies them. Human-readable dates spell out the weekday and month in the output language.
@@ -361,8 +357,9 @@ The calendar-import confirmation in JSON contains `reference`, `timetable`, and 
 
 #### Delay History
 
-Run `connections --detail` and copy the full value from the detail link line. Pass it to
-`delay-history`, or pass the full IDOS permanent link.
+`delay-history` accepts only connection references from `connections --detail` or full IDOS
+connection links. For a service found on a station board, first search for the journey with
+`connections --detail`.
 
 ```sh
 swift run kastan-cli delay-history '<reference>'
@@ -409,8 +406,10 @@ Without a command name, two positional arguments select a connection between two
 Both commands return the same JSON structure. The `departures` array contains the results.
 `request.isArrival` is `true` for arrivals and `false` for departures, including when a flag changes the mode.
 
-Use `--detail` to print a compact [connection detail link](#connection-details) for each service
-that has one. This also works with a single station in the shorthand form.
+Use `--detail` with either command or the single-station shorthand to get a reference for each
+dated IDOS service. Kaštan builds it from a valid service ID by replacing the space between the
+date and time with `@`. This requires no extra network request. The `--verbose` flag independently
+adds information such as the full bus line number, which may require a lookup.
 
 ```sh
 kastan departures fm "Frýdek,Na Veselé" --detail -l 3
@@ -418,14 +417,11 @@ kastan arrivals fm "Frýdek,Na Veselé" --detail --verbose
 kastan "Frýdek,Na Veselé" -T fm --detail
 ```
 
-Copy the value after `Detail link:` or from the last column in Markdown or HTML. Open it with
-`kastan '<reference>'` or `kastan connection-detail '<reference>'`. The `--verbose` flag controls
-additional service information independently. Neither flag prints raw service IDs in these formats.
-JSON retains `departures[].id` and adds `departures[].detailReference` for available links with `--detail`.
-
-Kaštan requests service details from IDOS only for results within `--limit`. It reuses the same
-lookup for the link and the full bus line number. If a link is missing or the lookup fails,
-the service stays on the board without a link.
+Copy the value after `Detail link:` or from the last column in Markdown or HTML.
+[Open the service route](#service-details) with `kastan detail '<reference>'` or `kastan '<reference>'`. JSON retains
+`departures[].id` and adds `departures[].detailReference` when available with `--detail`.
+If an older station-board link fails, rerun the board search with `--detail` to get a dated
+reference. [Connection links](#connection-details) from `connections` are unchanged.
 
 Kaštan sends plain station names directly to IDOS for both departures and arrivals. You can narrow the
 search with a place type qualifier or `--place-type`. If the board is empty, check the available names
@@ -480,18 +476,29 @@ without that chooser is rejected before a network request.
 
 ### Service Details
 
-To load an individual service's complete route, copy `departures[].id` from the JSON output of
-`departures` or `arrivals`, or `connections[].legs[].id` from a connection search. Pass that value to
-`service`. Use `connection-detail` for a compact link from `--detail`.
+Open a reference from `departures --detail` or `arrivals --detail` to see the service's complete
+route on the selected date. These examples open the same service using its full timetable ID
+or the [shortcut](#city-shortcuts) `fm`. Replace the reference with one from your board.
 
 ```sh
-swift run kastan-cli departures --station Praha --format json
-swift run kastan-cli service '<service-id>'
-swift run kastan-cli service '<service-id>' --format json
+kastan detail frydekmistek:0-1066-17.12.2026@11:07:00
+kaštan fm:0-1066-17.12.2026@11:07:00
 ```
 
-Quote the ID because it contains a space. Current IDs contain their timetable; `--timetable` remains available
-as context for legacy IDs. Scripts must treat connection-result, service, and departure IDs as opaque values.
+For compact references, text, Markdown, and HTML show the dated reference in place of the raw ID.
+JSON returns `service` and `detailReference`.
+
+You can also pass a raw service ID to `detail`. Copy `departures[].id` from `departures` or
+`arrivals` JSON, or `connections[].legs[].id` from a connection search. Keep the space between
+the date and time and quote the entire ID. If the ID lacks a timetable prefix, supply `-T`.
+
+```sh
+kastan detail 'frydekmistek:0-1066-17.12.2026 11:07:00'
+kastan detail '0-1066-17.12.2026 11:07:00' -T fm --format json
+```
+
+With a raw ID, `detail` shows the service ID and returns the `service` object in JSON.
+Scripts should treat connection, service, and departure IDs as opaque values.
 
 Service details include all stops supplied by IDOS, arrival and departure times, tariff zones, platforms or
 tracks, distance, stop notes, and service information. Human-readable details mark service metadata and every
@@ -513,8 +520,8 @@ Uncategorized information keeps its full text and uses a generic information mar
 Data and alias commands support `text`, `markdown`, `html`, and `json`; text is the default. HTML output is a
 self-contained UTF-8 document with the same localized semantic labels, transport symbols, line colors, and
 result details as the other human-readable formats. Redirect it to a file to open the result in a browser or
-use it as a rich message body. `connection-detail --format ics` exports the linked itinerary as iCalendar.
-On macOS, `connection-detail --add-to-calendar` opens the same itinerary in the system calendar
+use it as a rich message body. `detail --format ics` exports the linked itinerary or dated
+service as iCalendar. On macOS, `detail --add-to-calendar` opens it in the system calendar
 application. Human-readable text in either calendar form follows the selected CLI language.
 
 ```sh
@@ -523,8 +530,8 @@ swift run kastan-cli connections Praha Brno --format markdown
 swift run kastan-cli connections Praha Brno --format html > connections.html
 swift run kastan-cli connections Praha Brno --no-color --no-emoji
 swift run kastan-cli connections Praha Brno --verbose
-swift run kastan-cli connection-detail '<reference>' --format ics > connection.ics
-swift run kastan-cli connection-detail '<reference>' --add-to-calendar
+swift run kastan-cli detail '<reference>' --format ics > connection.ics
+swift run kastan-cli detail '<reference>' --add-to-calendar
 swift run kastan-cli departures --station Praha --format json
 swift run kastan-cli station-timetables -L 154 -f "Strašnická" -t "Sídliště Libuš" -T pid --format markdown
 swift run kastan-cli timetables --format json

@@ -8,16 +8,18 @@ updates. The rolling `main` tag tracks the default branch and `sha-<commit>` ide
 
 The container runs as the unprivileged numeric user `65532` and includes the CA certificates and libraries
 required to reach IDOS over HTTPS.
-Container builds run on Linux. Use `connection-detail '<reference>' --format ics` and redirect
-the output to a host file for calendar export.
+Add `--detail` to a connection search or station board, then pass the [reference](cli.md#journey-and-service-details)
+to `detail` to open the entire itinerary or one dated service. Containers run on Linux, so use
+`--format ics` and redirect the calendar to a host file.
 
 ## CLI Image
 
 Run CLI arguments directly after the image name:
 
 ```sh
-docker run --rm ghcr.io/glutexo/kastan-cli:latest Praha Brno --time 12:00
-docker run --rm ghcr.io/glutexo/kastan-cli:latest departures --station Praha --format json
+docker run --rm ghcr.io/glutexo/kastan-cli:latest Praha Brno --time 12:00 --detail
+docker run --rm ghcr.io/glutexo/kastan-cli:latest departures --station Praha --detail --format json
+docker run --rm ghcr.io/glutexo/kastan-cli:latest detail '<reference>' --format ics > journey.ics
 docker run --rm ghcr.io/glutexo/kastan-cli:latest --language cs --help
 ```
 

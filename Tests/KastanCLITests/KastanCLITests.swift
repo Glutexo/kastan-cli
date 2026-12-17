@@ -106,7 +106,7 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
         .map { $0.split(separator: " ").first.map(String.init) ?? "" }
     #expect(commandRows == [
         "connections", "departures", "arrivals", "station-timetables", "",
-        "timetables", "suggest", "connection-detail", "service", "delay-history", "",
+        "timetables", "suggest", "detail", "delay-history", "",
         "aliases", "",
     ])
     let lines = help.split(separator: "\n")
@@ -267,7 +267,7 @@ func idosHelpExplainsTimetableShortcuts(language: String, command: String) async
     #expect(output.contains("--verbose"))
     #expect(output.contains("--detail"))
     #expect(!output.contains("--details"))
-    #expect(output.contains("kastan connection-detail 'vlaky:abc.123'"))
+    #expect(output.contains("kastan detail 'vlaky:abc.123'"))
     #expect(output.contains("--max-transfers"))
     #expect(output.contains("--min-transfer-time"))
     #expect(output.contains("--max-transfer-time"))
@@ -358,10 +358,10 @@ func connectionHelpShowsExactlyWhichPartOfTheDetailLineToCopy(width: Int, langua
         exampleOutput,
         "🔗 \(label): vlaky:abc.123",
         instructions,
-        "kastan connection-detail 'vlaky:abc.123'",
+        "kastan detail 'vlaky:abc.123'",
     ].joined(separator: " ")
 
-    for command in [[], ["connections"], ["connection-detail"]] {
+    for command in [[], ["connections"], ["detail"]] {
         let help = await runner.output(for: command + ["--help", "--language", language])
         let unwrapped = help.replacingOccurrences(of: "\\\n", with: "")
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -377,9 +377,11 @@ func connectionHelpShowsExactlyWhichPartOfTheDetailLineToCopy(width: Int, langua
 func calendarHelpShowsCopyableExamplesUnderTheirOptions(width: Int, language: String) async throws {
     let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
     let searchHelp = await runner.output(for: ["connections", "--help", "--language", language])
-    let detailHelp = await runner.output(for: ["connection-detail", "--help", "--language", language])
+    let detailHelp = await runner.output(for: ["detail", "--help", "--language", language])
     let export = language == "cs" ? "Export do souboru .ics" : "Export to an .ics file"
     let calendarImport = language == "cs" ? "Import do kalendáře na macOS" : "Import into Calendar on macOS"
+    let exportCommand = "kastan detail '<reference>' --format ics > connection.ics"
+    let importCommand = "kastan detail '<reference>' -c"
     let options = [
         (searchHelp, "  --detail", true, true),
         (detailHelp, "  -o, --format", true, false),
@@ -394,10 +396,10 @@ func calendarHelpShowsCopyableExamplesUnderTheirOptions(width: Int, language: St
         let unwrapped = formatted.replacingOccurrences(of: "\\\n", with: "")
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
 
-        #expect(unwrapped.contains("\(export) kastan connection-detail '<reference>' --format ics > connection.ics") == showsExport)
-        #expect(unwrapped.contains("\(calendarImport) kastan connection-detail '<reference>' -c") == showsImport)
+        #expect(unwrapped.contains("\(export) \(exportCommand)") == showsExport)
+        #expect(unwrapped.contains("\(calendarImport) \(importCommand)") == showsImport)
         #expect(exampleLines.allSatisfy { $0.count <= width })
-        #expect(formatted.contains(" \\\n") == (width == 40 || (width == 60 && showsExport)))
+        #expect(formatted.contains(" \\\n") == (showsExport && exportCommand.count + 6 > width))
     }
 }
 
@@ -407,7 +409,7 @@ func calendarHelpShowsCopyableExamplesUnderTheirOptions(width: Int, language: St
     ["arrivals", "--station", "-a, --arrival", "-p, --departure", "--verbose"],
     ["station-timetables", "-L, --line", "--municipality", "--whole-week",
      "--from 'Strašnická (stop)'", "--to 'Sídliště Libuš (stop)'"],
-    ["service", "<service-id>", "--timetable"],
+    ["detail", "<reference>", "<service-id>", "--timetable"],
     ["aliases", "aliases add", "aliases remove", "KASTAN_ALIAS_DATABASE"],
     ["timetables", "--format", "json —"],
 ])
@@ -422,7 +424,7 @@ func eachSubcommandHasItsOwnHelp(invocation: [String]) async throws {
     }
     #expect(!help.contains("📚 Commands"))
     #expect(!help.contains("--transport-mode"))
-    #expect(!help.contains("ics —"))
+    #expect(help.contains("ics —") == (command == "detail"))
 }
 
 @Test(arguments: [
@@ -1086,7 +1088,7 @@ func outputAppearanceAppliesToDeparturesAndServiceNotes(format: String) async {
     let departure = await runner.output(
         for: ["departures", "--station", "Ostrava,Hrabůvka,Benzina", "-T", "odis", "-l", "1"] + flags
     )
-    let service = await runner.output(for: ["service", "vlaky:0-74552-18.06.2026 12:04:00"] + flags)
+    let service = await runner.output(for: ["detail", "vlaky:0-74552-18.06.2026 12:04:00"] + flags)
 
     #expect(departure.contains("Bus 980"))
     #expect(service.contains("RJ 1051 RegioJet"))
@@ -1171,7 +1173,7 @@ func outputAppearanceOptionsRejectAttachedValues(flag: String) async {
             "--to", "Sídliště Libuš", "--timetable", "pid", "--date", "17.7.2026",
             "--whole-week", "--format", "html",
         ],
-        ["service", "vlaky:0-74552-18.06.2026 12:04:00", "--format", "html"],
+        ["detail", "vlaky:0-74552-18.06.2026 12:04:00", "--format", "html"],
         ["timetables", "--format", "html"],
         ["aliases", "list", "--format", "html"],
     ]
@@ -1370,7 +1372,7 @@ func connectionDetailUsesThePrintedReferenceInAnotherInvocation(format: String) 
             #expect(!result.contains(serviceID))
         }
     }
-    let detailOutput = await reader.output(for: ["connection-detail", shortRef, "-o", "json", "--language", "cs"])
+    let detailOutput = await reader.output(for: ["detail", shortRef, "-o", "json", "--language", "cs"])
     let shorthand = await reader.output(for: [shortRef, "-o", "json", "--language", "cs"])
     #expect(shorthand == detailOutput)
     let detail = try jsonDictionary(detailOutput)
@@ -1410,7 +1412,7 @@ func connectionDetailAcceptsTheFullLinkAndRendersAllHumanReadableFormats(format:
         )
     }))
     let arguments = [
-        "connection-detail", "https://idos.cz/en/frydekmistek/spojeni/prehled/?p=abc", "-o", format,
+        "detail", "https://idos.cz/en/frydekmistek/spojeni/prehled/?p=abc", "-o", format,
     ]
     let output = await runner.output(for: arguments)
 
@@ -1451,7 +1453,7 @@ func rootCommandOpensConnectionDetails(reference: String) async throws {
             return TransitConnectionDetail(information: [.init(text: "Board at the front")])
         }
     ), aliasFile: temporaryAliasFile())
-    let explicit = await runner.output(for: ["connection-detail", reference])
+    let explicit = await runner.output(for: ["detail", reference])
     let shorthand = await runner.output(for: [reference])
     #expect(shorthand.contains("Board at the front"))
     #expect(shorthand == explicit)
@@ -1471,7 +1473,7 @@ func detailShortcutsExpandOnlyTheTimetable(shortcut: String, identifier: String)
         }
     ), aliasFile: temporaryAliasFile())
     let input = "\(shortcut):\(token)"
-    for arguments in [[input], ["connection-detail", input]] {
+    for arguments in [[input], ["detail", input]] {
         let output = await runner.output(for: arguments + ["-o=json"])
         #expect(try jsonDictionary(output)["id"] as? String == "\(identifier):\(token)")
     }
@@ -1483,7 +1485,7 @@ func detailShortcutsExpandOnlyTheTimetable(shortcut: String, identifier: String)
     let runner = englishCommandRunner(client: MockIDOSClient(loadConnectionDetail: { _, _, _ in
         TransitConnectionDetail(fares: [.init(section: "ODIS", tariffs: [tariff, other])])
     }))
-    let args = ["connection-detail", "odis:abc"]
+    let args = ["detail", "odis:abc"]
     for format in ["text", "markdown", "html"] {
         let output = await runner.output(for: args + ["-o", format])
         #expect(output.contains("60 Kč, Tarif ODIS – jízdné REGION – papírové jízdenky (tar. vzd. 20 km)"))
@@ -1496,7 +1498,7 @@ func detailShortcutsExpandOnlyTheTimetable(shortcut: String, identifier: String)
 
 @Test func connectionDetailRendersEmptyPublishedDetails() async throws {
     let runner = englishCommandRunner(client: MockIDOSClient(loadConnectionDetail: { _, _, _ in .init() }))
-    let args = ["connection-detail", "vlaky:abc"]
+    let args = ["detail", "vlaky:abc"]
     let text = await runner.output(for: args + ["--language", "cs"])
     let verbose = await runner.output(for: args + ["--language", "cs", "-v"])
     let note = "IDOS u tohoto spojení neuvádí základní jízdné ani výluky."
@@ -1529,7 +1531,7 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
             connection: itinerary
         )
     }))
-    let args = ["connection-detail", "vlaky:abc", "-o", format, "--language", "cs"]
+    let args = ["detail", "vlaky:abc", "-o", format, "--language", "cs"]
     let output = await runner.output(for: args)
     let verbose = await runner.output(for: args + ["--verbose"])
 
@@ -1560,7 +1562,7 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
     #expect(!verbose.contains("ℹ️ Informace"))
     if format == "text" {
         #expect(output.contains("\n\n🏢 České dráhy, a.s."))
-        let english = await runner.output(for: ["connection-detail", "vlaky:abc", "--language", "en"])
+        let english = await runner.output(for: ["detail", "vlaky:abc", "--language", "en"])
         #expect(english.contains("Monday, December 7, 2026"))
     }
     #expect(output.components(separatedBy: "České dráhy, a.s.").count == 2)
@@ -1595,7 +1597,7 @@ func connectionDetailShowsTheBoardedSegmentOrTheFullServiceRoute(format: String)
             ])
         }
     ))
-    let arguments = ["connection-detail", "vlaky:abc", "-o", format, "--language", "cs"]
+    let arguments = ["detail", "vlaky:abc", "-o", format, "--language", "cs"]
     let output = await runner.output(for: arguments)
     let verbose = await runner.output(for: arguments + ["--verbose"])
     if format == "json" {
@@ -1648,7 +1650,7 @@ func connectionDetailShowsTheFullBusLineOnlyInVerboseOutput(format: String, deta
             ])
         }
     ))
-    let arguments = ["connection-detail", "odis:abc", "--format", format]
+    let arguments = ["detail", "odis:abc", "--format", format]
     let plain = await runner.output(for: arguments)
     let verbose = await runner.output(for: arguments + ["--verbose"])
     #expect(plain.contains("Bus 980"))
@@ -1718,7 +1720,7 @@ func verboseResultsIncludeFullBusLineNumbersWhenAvailable(command: String, forma
             ])
         }
     ))
-    let output = await runner.output(for: ["connection-detail", "vlaky:abc", "--verbose"])
+    let output = await runner.output(for: ["detail", "vlaky:abc", "--verbose"])
     #expect(output.contains("R 1\n"))
     #expect(output.contains("12:00"))
     #expect(output.contains("R 2\n"))
@@ -1728,14 +1730,14 @@ func verboseResultsIncludeFullBusLineNumbersWhenAvailable(command: String, forma
 }
 
 @Test(arguments: [
-    "396829589", "vlaky:0-74552-18.06.2026 12:04:00", "vlaky:", "../vlaky:abc",
+    "396829589", "vlaky:", "../vlaky:abc", "not a reference", "fm:0-1066-31.02.2026@11:07:00",
     "https://example.test/vlaky/spojeni/prehled/?p=abc", "http://idos.cz/vlaky/spojeni/prehled/?p=abc",
     "https://idos.cz/vlaky/odjezdy/?p=abc", "https://idos.cz/vlaky/spojeni/prehled/?p=one&p=two",
 ])
-func connectionDetailRejectsInvalidReferencesBeforeFetching(input: String) async {
+func detailRejectsInvalidReferencesBeforeFetching(input: String) async {
     let runner = englishCommandRunner(client: MockIDOSClient())
-    let output = await runner.output(for: ["connection-detail", input])
-    #expect(output.contains("Invalid connection link."))
+    let output = await runner.output(for: ["detail", input])
+    #expect(output.contains("Invalid detail link."))
     #expect(output.contains("kastan connections --detail"))
 }
 
@@ -1747,28 +1749,29 @@ func connectionDetailRejectsInvalidReferencesBeforeFetching(input: String) async
     #expect(!output.contains("Detail link:"))
 }
 
-@Test func connectionDetailDocumentsItsArgumentsAndRejectsUnsupportedInputs() async {
+@Test func detailDocumentsBothInputsAndRejectsUnsupportedFormats() async {
     let runner = englishCommandRunner(client: MockIDOSClient())
-    let help = await runner.output(for: ["connection-detail", "--help"])
-    let empty = await runner.output(for: ["connection-detail"])
-    let wrongFormat = await runner.output(for: ["connection-detail", "vlaky:abc", "-o", "pdf"])
-    #expect(help.contains("connection-detail <reference>"))
+    let help = await runner.output(for: ["detail", "--help"])
+    let empty = await runner.output(for: ["detail"])
+    let wrongFormat = await runner.output(for: ["detail", "vlaky:abc", "-o", "pdf"])
+    #expect(help.contains("\n  kastan detail <reference> [-v] [-c]"))
+    #expect(help.contains("\n  kastan detail <service-id> [-T id]"))
     #expect(help.contains("-c, --add-to-calendar"))
-    #expect(help.contains("Open the linked connection"))
     #expect(help.contains("-v, --verbose"))
     let unwrappedHelp = help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     #expect(unwrappedHelp.contains("Show each full service route, mark boarding and alighting"))
     #expect(!help.contains("Show tariff zones"))
     #expect(help.contains("kastan connections Praha Brno -T vlaky -l 1 --detail"))
-    #expect(!help.contains("--timetable"))
-    #expect(help.contains("ics — calendar file for the linked connection"))
-    #expect(empty.contains("Usage: kastan connection-detail"))
+    #expect(help.contains("-T, --timetable"))
+    #expect(unwrappedHelp.contains("Open the linked connection or service"))
+    #expect(unwrappedHelp.contains("ics — calendar file for the linked connection or service"))
+    #expect(empty.contains("Usage: kastan detail <reference>"))
     #expect(wrongFormat.contains("Invalid output format: pdf"))
 }
 
 @Test func connectionDetailRejectsUnsupportedDataSources() async {
     let runner = CommandRunner(dataSourceRegistry: .builtIn)
-    let output = await runner.output(for: ["connection-detail", "mock:connection:1", "--source", "mock", "--language", "en"])
+    let output = await runner.output(for: ["detail", "mock:connection:1", "--source", "mock", "--language", "en"])
     #expect(output.contains("Connection details are not available"))
 }
 
@@ -2008,18 +2011,18 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
     let station = TransitSuggestion(timetableIdentifier: "vlaky", text: "Frýdek-Místek", description: "station")
     let client = MockIDOSClient(
         expectedDepartureTimetable: "vlaky", expectedStation: name,
-        stationResultsByPrefix: [name: [station]],
-        loadServiceDetail: { id, timetable, _ in
-            TransitServiceDetail(id: id, timetable: timetable, name: "R 1", stops: [],
-                                 shareURL: "https://idos.cz/vlaky/spojeni/prehled/?p=abc")
-        }
+        departureResults: [TransitDeparture(
+            timetableIdentifier: "vlaky", id: "vlaky:0-74552-18.06.2026 12:04:00", time: "12:04",
+            lineName: "R 1", transportMode: .train, destination: "Ostrava"
+        )],
+        stationResultsByPrefix: [name: [station]]
     )
     let runner = englishCommandRunner(client: client)
     let output = await runner.output(for: [name, "-T", "vlaky"])
     #expect(output.contains("🚏 Departures \(name) (Trains)"))
     let linked = await runner.output(for: [name, "-T", "vlaky", "--detail", "--lang", "cs", "--no-color", "--no-emoji"])
     #expect(linked.contains("Odjezdy \(name) (Vlaky)"))
-    #expect(linked.contains("\n   Detail: vlaky:abc"))
+    #expect(linked.contains("\n   Detail: vlaky:0-74552-18.06.2026@12:04:00"))
     #expect(!linked.contains("🔗"))
     #expect(!linked.contains("\u{001B}[90m"))
 }
@@ -2231,7 +2234,7 @@ func idosTimetableShortcutsResolveToCatalogIDs(shortcut: String, identifier: Str
     ["departures", "vm", "Nádraží"],
     ["v mez", "Praha", "Brno"], ["connections", "v m", "Praha", "Brno"], ["Praha", "Brno", "-T", "v mez"],
     ["Praha", "Brno", "-T", "vm"], ["suggest", "Praha", "--timetable=vm"],
-    ["vm:abc.123"], ["connection-detail", "VM:abc.123"], ["delay-history", "vm:abc.123"],
+    ["vm:abc.123"], ["detail", "VM:abc.123"], ["delay-history", "vm:abc.123"],
 ])
 func ambiguousCityShortcutsShowUsableAlternatives(arguments: [String]) async {
     let runner = englishCommandRunner(client: MockIDOSClient(rejectsSuggestions: true))
@@ -2511,7 +2514,7 @@ func connectionDetailExportsTheLinkedItinerary(format: String, language: AppLang
     let reference = language == .czech ? "vlaky:abc" : "https://idos.cz/en/vlaky/spojeni/prehled/?p=abc"
     let output = await runner.output(
         for: [
-            "connection-detail", reference, "--format", format, "--language", language.rawValue, "--no-color", "--no-emoji",
+            "detail", reference, "--format", format, "--language", language.rawValue, "--no-color", "--no-emoji",
         ]
     )
 
@@ -2541,7 +2544,7 @@ func connectionDetailImportsTheLinkedItinerary(flag: String, format: String) asy
         calendarImporter: MockCalendarImporter(path: "/tmp/kastan-test.ics", expectedCalendar: calendar)
     )
     let reference = flag == "-c" ? "vlaky:abc" : "https://idos.cz/en/vlaky/spojeni/prehled/?p=abc"
-    let output = await runner.output(for: ["connection-detail", reference, flag, "-o", format])
+    let output = await runner.output(for: ["detail", reference, flag, "-o", format])
     #expect(output.contains("/tmp/kastan-test.ics"))
     if format == "json" {
         let json = try jsonDictionary(output)
@@ -3075,37 +3078,40 @@ func departuresCommandPrintsVerboseDepartures(language: String) async {
 @Test(arguments: ["departures", "arrivals"], ["text", "markdown", "html", "json"])
 func boardDetailLinksAreIndependentOfVerbosity(command: String, format: String) async throws {
     let serviceID = "odis:1-4286-18.06.2026 16:03:00"
-    let runner = englishCommandRunner(client: MockIDOSClient(
-        expectedDepartureIsArrival: command == "arrivals",
-        loadServiceDetail: { id, timetable, language in
-            #expect(id == serviceID)
-            #expect(timetable.slug == "odis")
-            #expect(language == .english)
-            return TransitServiceDetail(
-                id: id, timetable: timetable, name: "Bus 980 (863980 57)", stops: [],
-                shareURL: "https://idos.cz/en/odis/spojeni/prehled/?p=abc.123"
-            )
-        }
-    ))
+    let reference = "odis:1-4286-18.06.2026@16:03:00"
     let args = [command, "odis", "Ostrava,Hrabůvka,Benzina", "-o", format]
     for flags in [[], ["--verbose"], ["--detail"], ["--verbose", "--detail"]] {
+        let runner = englishCommandRunner(client: MockIDOSClient(
+            expectedDepartureIsArrival: command == "arrivals",
+            loadServiceDetail: { id, timetable, language in
+                #expect(flags.contains("--verbose") && format != "json")
+                #expect(id == serviceID)
+                #expect(timetable.slug == "odis")
+                #expect(language == .english)
+                return TransitServiceDetail(
+                    id: id, timetable: timetable, name: "Bus 980 (863980 57)", stops: [],
+                    shareURL: "https://idos.cz/en/odis/spojeni/prehled/?p=abc.123"
+                )
+            }
+        ))
         let output = await runner.output(for: args + flags)
         let linked = flags.contains("--detail")
         #expect(output.contains("Bus 980"))
+        #expect(!output.contains("abc.123"))
         if format == "json" {
             let rows = try #require(try jsonDictionary(output)["departures"] as? [[String: Any]])
             #expect(rows.first?["id"] as? String == serviceID)
             #expect(rows.first?["lineName"] as? String == "Bus 980")
-            #expect(rows.first?["detailReference"] as? String == (linked ? "odis:abc.123" : nil))
+            #expect(rows.first?["detailReference"] as? String == (linked ? reference : nil))
         } else {
             #expect(!output.contains(serviceID))
             #expect(!output.contains("https://idos.cz"))
             #expect(output.contains("863980") == flags.contains("--verbose"))
             #expect(output.contains("🔗") == linked)
             #expect(output.contains("Detail link") == linked)
-            #expect(output.contains("odis:abc.123") == linked)
+            #expect(output.contains(reference) == linked)
             switch format {
-            case "text": #expect(output.contains("\u{001B}[90mDetail link: odis:abc.123\u{001B}[0m") == linked)
+            case "text": #expect(output.contains("\u{001B}[90mDetail link: \(reference)\u{001B}[0m") == linked)
             case "markdown": #expect(output.contains("style=\"color: #6e7781\"") == linked)
             default: #expect(output.contains("class=\"detail-reference\"") == linked)
             }
@@ -3113,39 +3119,164 @@ func boardDetailLinksAreIndependentOfVerbosity(command: String, format: String) 
     }
 }
 
-@Test func boardDetailUsesOneLookupPerVisibleServiceEvenWithVerboseOutput() async {
-    let rows = ["first", "first", "hidden"].map {
+@Test func verboseBoardSharesBusNumberLookupAcrossVisibleRowsWithDetailLinks() async {
+    let serviceID = "odis:1-4286-18.06.2026 16:00:00"
+    let rows = [serviceID, serviceID, "odis:1-4287-18.06.2026 16:05:00"].map {
         TransitDeparture(id: $0, time: "16:00", lineName: "Bus 980", transportMode: .bus, destination: "Ostrava")
     }
     await confirmation("Fetch the shared service once") { fetched in
         let runner = englishCommandRunner(client: MockIDOSClient(departureResults: rows, loadServiceDetail: { id, timetable, _ in
-            #expect(id == "first")
+            #expect(id == serviceID)
             fetched()
-            return TransitServiceDetail(
-                id: id, timetable: timetable, name: "Bus 980 (863980 57)", stops: [],
-                shareURL: "https://idos.cz/odis/spojeni/prehled/?p=abc"
-            )
+            return TransitServiceDetail(id: id, timetable: timetable, name: "Bus 980 (863980 57)", stops: [])
         }))
         let result = await runner.output(for: ["departures", "odis", "Ostrava,Hrabůvka,Benzina", "-l", "2", "-v", "--detail"])
-        #expect(result.components(separatedBy: "odis:abc").count == 3)
+        #expect(result.components(separatedBy: "odis:1-4286-18.06.2026@16:00:00").count == 3)
+        #expect(!result.contains("odis:1-4287"))
         #expect(result.components(separatedBy: "863980").count == 3)
     }
 }
 
-@Test func boardDetailKeepsRowsWithMissingInvalidOrUnavailableLinks() async throws {
-    let rows = ["missing", "foreign", "failed", "valid"].map {
+@Test func boardDetailKeepsRowsWithoutValidDatedServiceIDs() async throws {
+    let rows = ["", "not-an-id", "odis:1-4287", "odis:1-4286-18.06.2026 16:00:00"].map {
         TransitDeparture(id: $0, time: "16:00", lineName: "S1", transportMode: .train, destination: "Ostrava")
     }
-    let runner = englishCommandRunner(client: MockIDOSClient(departureResults: rows, loadServiceDetail: { id, timetable, _ in
-        if id == "failed" { throw IDOSError.invalidResponse }
-        let host = id == "foreign" ? "example.org" : "idos.cz"
-        let url = id == "missing" ? nil : "https://\(host)/odis/spojeni/prehled/?p=\(id)"
-        return TransitServiceDetail(id: id, timetable: timetable, name: "S1", stops: [], shareURL: url)
+    let runner = englishCommandRunner(client: MockIDOSClient(departureResults: rows, loadServiceDetail: { _, _, _ in
+        Issue.record("Station-board detail references must not fetch service details")
+        throw IDOSError.invalidResponse
     }))
     let result = await runner.output(for: ["departures", "odis", "Ostrava,Hrabůvka,Benzina", "--detail", "-o", "json"])
     let output = try #require(try jsonDictionary(result)["departures"] as? [[String: Any]])
     #expect(output.compactMap { $0["id"] as? String } == rows.map(\.id))
-    #expect(output.compactMap { $0["detailReference"] as? String } == ["odis:valid"])
+    #expect(output.compactMap { $0["detailReference"] as? String } == ["odis:1-4286-18.06.2026@16:00:00"])
+}
+
+@Test(arguments: ["departures", "arrivals"])
+func boardReferenceOpensTheExactRunWithoutAnItinerary(command: String) async throws {
+    let serviceID = "frydekmistek:0-1066-17.12.2026 11:07:00"
+    let station = "Frýdek,Na Veselé"
+    let board = englishCommandRunner(client: MockIDOSClient(
+        expectedDepartureTimetable: "frydekmistek", expectedStation: station,
+        expectedDepartureIsArrival: command == "arrivals",
+        departureResults: [
+            TransitDeparture(id: serviceID, time: "11:07", lineName: "Bus 314", transportMode: .bus, destination: "Frýdek,žel.st.")
+        ],
+        loadServiceDetail: { _, _, _ in
+            Issue.record("Printing a board reference should not need a service request")
+            throw IDOSError.invalidResponse
+        }
+    ))
+    let output = await board.output(for: [command, "fm", station, "--detail", "--no-color", "--language", "cs"])
+    let reference = try #require(output.split(whereSeparator: \.isWhitespace).first { $0.hasPrefix("frydekmistek:") })
+    #expect(reference == "frydekmistek:0-1066-17.12.2026@11:07:00")
+    let reader = englishCommandRunner(client: MockIDOSClient(
+        loadConnectionDetail: { _, _, _ in
+            Issue.record("A board reference must not open the IDOS journey search")
+            throw IDOSError.invalidResponse
+        },
+        loadServiceDetail: { id, timetable, language in
+            #expect(id == serviceID)
+            #expect(timetable.slug == "frydekmistek")
+            #expect(language == .czech)
+            return TransitServiceDetail(
+                id: id, timetable: timetable, name: "Bus 314", transportMode: .bus, stops: [
+                    .init(name: "Janovice,,škola", departureTime: "10:40"),
+                    .init(name: station, departureTime: "11:07"),
+                    .init(name: "Frýdek,žel.st.", arrivalTime: "11:09"),
+                ], shareURL: "https://idos.cz/frydekmistek/spojeni/prehled/?p=unusable"
+            )
+        }
+    ))
+    let args = [String(reference), "--language", "cs", "--no-color"]
+    let detail = await reader.output(for: ["detail"] + args)
+    let shorthand = await reader.output(for: args)
+    #expect(detail == shorthand)
+    #expect(detail.contains("314"))
+    #expect(detail.contains("Janovice,,škola"))
+    #expect(detail.contains(station))
+    #expect(detail.contains("11:07"))
+    #expect(detail.contains("Frýdek,žel.st."))
+    #expect(detail.contains("11:09"))
+    #expect(!detail.contains(serviceID))
+    let json = await reader.output(for: ["detail", "-o", "json"] + args)
+    let object = try jsonDictionary(json)
+    #expect((object["service"] as? [String: Any])?["id"] as? String == serviceID)
+    #expect(object["detailReference"] as? String == String(reference))
+}
+
+@Test func unavailableLegacyBoardLinkExplainsHowToGetANewReference() async {
+    let reader = englishCommandRunner(client: MockIDOSClient(
+        loadConnectionDetail: { _, _, _ in throw IDOSError.invalidResponse }
+    ))
+    let result = await reader.output(for: [
+        "detail", "frydekmistek:rq.ogI.XKfFNcgpfb684lO5qsVNu98BiRM4MtvpDH.45TTFjYfvYrQ--", "--language", "cs",
+    ])
+    #expect(result.contains("staršího výpisu"))
+    #expect(result.contains("--detail"))
+}
+
+@Test func datedBoardReferencesDoNotChangeIDOSPermalinkParsing() throws {
+    let baseURL = try #require(URL(string: "https://idos.cz/"))
+    let token = "0-1066-17.12.2026@11:07:00"
+    let link = try #require(IDOSConnectionReference(argument: "fm:" + token, baseURL: baseURL) {
+        $0 == "fm" ? "frydekmistek" : $0
+    })
+    #expect(link.serviceID == "frydekmistek:0-1066-17.12.2026 11:07:00")
+    #expect(link.permalink(baseURL: baseURL) == nil)
+    for argument in ["fm:unrelated@11:07:00", "fm:" + token + "-extra", "fm:0-1066-17.12.2026@25:00:00"] {
+        let invalid = try IDOSConnectionReference(argument: argument, baseURL: baseURL)
+        #expect(invalid == nil)
+    }
+    #expect(IDOSConnectionReference(permalink: "/fm/spojeni/prehled/?p=" + token, baseURL: baseURL) == nil)
+}
+
+@Test func datedBoardReferenceRejectsAnExtraTimetableAndExplainsDelayHistory() async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let reference = "fm:0-1066-17.12.2026@11:07:00"
+    let conflict = await runner.output(for: ["detail", reference, "-T", "odis"])
+    #expect(conflict.contains("The link already specifies the timetable"))
+    let history = await runner.output(for: ["delay-history", reference])
+    #expect(history.contains("kastan connections --detail"))
+    #expect(!history.contains("departures"))
+}
+
+@Test func detailReadsAnUnprefixedServiceIDWithATimetable() async {
+    let serviceID = "0-1066-17.12.2026 11:07:00"
+    let runner = englishCommandRunner(client: MockIDOSClient(loadServiceDetail: { id, timetable, _ in
+        #expect(id == serviceID)
+        #expect(timetable.slug == "frydekmistek")
+        return TransitServiceDetail(id: id, timetable: timetable, name: "Bus 314", stops: [])
+    }))
+    let detail = await runner.output(for: ["detail", serviceID, "-T", "fm"])
+    #expect(detail.contains("Bus 314"))
+}
+
+@Test func datedBoardReferenceExportsTheCompleteService() async throws {
+    let serviceID = "vlaky:0-74552-18.06.2026 12:04:00"
+    let reference = "vlaky:0-74552-18.06.2026@12:04:00"
+    let calendar = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n"
+    let runner = englishCommandRunner(
+        client: MockIDOSClient(
+            loadServiceDetail: { id, timetable, _ in
+                #expect(id == serviceID)
+                #expect(timetable.slug == "vlaky")
+                return mockServiceDetail(id: id)
+            },
+            loadServiceCalendar: { service, language in
+                #expect(service.id == serviceID)
+                #expect(!service.stops.isEmpty)
+                #expect(language == .english)
+                return calendar
+            }
+        ),
+        calendarImporter: MockCalendarImporter(path: "/tmp/kastan-test.ics", expectedCalendar: calendar)
+    )
+    let exported = await runner.output(for: ["detail", reference, "-o", "ics"])
+    #expect(exported == calendar)
+    let imported = await runner.output(for: [reference, "-c", "-o", "json"])
+    let json = try jsonDictionary(imported)
+    #expect(json["reference"] as? String == reference)
+    #expect(json["path"] as? String == "/tmp/kastan-test.ics")
 }
 
 @Test func stationTimetablesCommandPrintsCompleteMHDStationTimetable() async throws {
@@ -3354,9 +3485,9 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(unknown.contains("❌ Error: Unknown option: --unknown."))
 }
 
-@Test func serviceCommandPrintsCompleteRoute() async {
+@Test func detailWithServiceIDPrintsCompleteRoute() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(
-        for: ["service", "vlaky:0-74552-18.06.2026 12:04:00"]
+        for: ["detail", "vlaky:0-74552-18.06.2026 12:04:00"]
     )
 
     #expect(output.contains("🚆 \u{001B}[38;2;0;128;0mRJ 1051 RegioJet\u{001B}[0m · Service (Trains)"))
@@ -3376,7 +3507,7 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(!output.contains("   • "))
 }
 
-@Test func serviceCommandNestsOnlyTariffZoneDescriptions() async throws {
+@Test func detailWithServiceIDNestsOnlyTariffZoneDescriptions() async throws {
     let heading = "TARIFNÍ OPATŘENÍ:"
     let zones = "Mezi zastávkami Ostrava,Hrabůvka,Benzina a Frýdek-Místek,Místek,Anenská se nacházejí tarifní zóny 1-2 (5 km), tarifní zóny 2-18-51 (2 km), tarifní zóna 51 (3 km), tarifní zóny 50-51 (2 km) a tarifní zóna 50 (1 km)."
     let next = "linka 985 [ODIS]"
@@ -3384,7 +3515,7 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     let runner = englishCommandRunner(client: MockIDOSClient(loadServiceDetail: { id, timetable, _ in
         TransitServiceDetail(id: id, timetable: timetable, name: "Bus 985", stops: [], information: notes)
     }))
-    let args = ["service", "odis:15-1993-14.12.2026 12:29:00", "--language", "cs"]
+    let args = ["detail", "odis:15-1993-14.12.2026 12:29:00", "--language", "cs"]
     let text = await runner.output(for: args)
     let plain = await runner.output(for: args + ["--no-emoji"])
     let markdown = await runner.output(for: args + ["-o", "markdown"])
@@ -3399,10 +3530,10 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(service["information"] as? [String] == notes)
 }
 
-@Test func serviceCommandPrintsMarkdown() async {
+@Test func detailWithServiceIDPrintsMarkdown() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(
         for: [
-            "service", "vlaky:0-74552-18.06.2026 12:04:00", "--format", "markdown",
+            "detail", "vlaky:0-74552-18.06.2026 12:04:00", "--format", "markdown",
         ]
     )
 
@@ -3417,9 +3548,9 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(output.contains("- 🏢 České dráhy, a.s."))
 }
 
-@Test func serviceCommandPrintsJSON() async throws {
+@Test func detailWithServiceIDPrintsJSON() async throws {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(
-        for: ["service", "vlaky:0-74552-18.06.2026 12:04:00", "-o", "json"]
+        for: ["detail", "vlaky:0-74552-18.06.2026 12:04:00", "-o", "json"]
     )
     let json = try jsonDictionary(output)
     let service = json["service"] as? [String: Any]
@@ -3431,11 +3562,11 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(stops?[2]["notes"] as? [String] == ["wheelchair accessible station", "rail station"])
 }
 
-@Test func serviceCommandLocalizesCzechOutput() async {
+@Test func detailWithServiceIDLocalizesCzechOutput() async {
     let output = await englishCommandRunner(
         client: MockIDOSClient(expectedServiceLanguage: .czech)
     ).output(
-        for: ["service", "vlaky:0-74552-18.06.2026 12:04:00", "--language", "cs"]
+        for: ["detail", "vlaky:0-74552-18.06.2026 12:04:00", "--language", "cs"]
     )
 
     #expect(output.contains("· Spoj (Vlaky)"))
@@ -3451,28 +3582,28 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(output.contains("🏢 České dráhy, a.s."))
 }
 
-@Test func serviceCommandPassesAnExplicitTimetableContext() async {
+@Test func detailWithServiceIDPassesAnExplicitTimetableContext() async {
     let output = await englishCommandRunner(
         client: MockIDOSClient(expectedServiceTimetable: "odis")
     ).output(
         for: [
-            "service", "vlaky:0-74552-18.06.2026 12:04:00", "--timetable", "odis",
+            "detail", "vlaky:0-74552-18.06.2026 12:04:00", "--timetable", "odis",
         ]
     )
 
     #expect(output.contains("RJ 1051 RegioJet"))
 }
 
-@Test func serviceCommandRequiresIdentifier() async {
-    let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["service", "--timetable", "vlaky"])
+@Test func detailWithOnlyATimetableStillRequiresInput() async {
+    let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["detail", "--timetable", "vlaky"])
 
-    #expect(output.contains("Usage: kastan service <service-id>"))
+    #expect(output.contains("Usage: kastan detail <reference>"))
 }
 
-@Test func serviceCommandRejectsInvalidIdentifierBeforeNetworkRequest() async {
+@Test func detailRejectsInvalidServiceIDBeforeNetworkRequest() async {
     let client = IDOSClient(baseURL: URL(string: "http://127.0.0.1:9")!)
     let output = await englishCommandRunner(client: client).output(
-        for: ["service", "not-an-id", "--timetable", "vlaky"]
+        for: ["detail", "not-an-id", "--timetable", "vlaky"]
     )
 
     #expect(output.contains("Invalid service ID: not-an-id."))
@@ -4001,7 +4132,7 @@ func connectionInvocationsRejectCalendarOutput(invocation: [String], format: Str
 
 @Test(arguments: ["ics", "ical", "calendar"])
 func connectionDetailRejectsExportWithCalendarImport(format: String) async {
-    let invocation = ["connection-detail", "vlaky:abc"]
+    let invocation = ["detail", "vlaky:abc"]
     let formatOptions = [["--format", format], ["-o", format], ["--format=\(format)"], ["-o=\(format)"]]
     for formatOption in formatOptions {
         for flag in ["--add-to-calendar", "-c"] {
@@ -4171,6 +4302,7 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, 
     var loadDelayHistory: (@Sendable (IDOSConnectionReference, TransitLanguage) throws -> [IDOSDelayHistoryLeg])?
     var loadConnectionDetail: (@Sendable (TransitConnection, TransitTimetable, TransitLanguage) throws -> TransitConnectionDetail)?
     var loadServiceDetail: (@Sendable (String, TransitTimetable, TransitLanguage) throws -> TransitServiceDetail)?
+    var loadServiceCalendar: (@Sendable (TransitServiceDetail, TransitLanguage) throws -> String)?
     var loadPermanentCalendar: (@Sendable (URL, TransitTimetable, TransitLanguage) throws -> String)?
     var loadStationTimetableStops: (@Sendable (String, String, TransitTimetable, TransitStationTimetableMunicipality?) throws -> [TransitSuggestion])?
 
@@ -4304,6 +4436,11 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, 
                 shareURL: "https://idos.cz/en/vlaky/spojeni/prehled/?p=abc"
             )
         ]
+    }
+
+    func serviceCalendar(for service: TransitServiceDetail, language: TransitLanguage) async throws -> String {
+        let load = try #require(loadServiceCalendar)
+        return try load(service, language)
     }
 
     func connectionCalendar(at permalink: URL, timetable: TransitTimetable, language: TransitLanguage) async throws -> String {

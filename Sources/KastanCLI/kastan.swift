@@ -186,12 +186,11 @@ struct CommandRunner {
     private static let detailExampleReference = "vlaky:abc.123"
 
     private enum Command: String {
-        case suggest, connections
-        case connectionDetail = "connection-detail"
+        case suggest, connections, detail
         case delayHistory = "delay-history"
         case departures, arrivals
         case stationTimetables = "station-timetables"
-        case service, aliases, timetables
+        case aliases, timetables
 
         init?(argument: String) {
             switch argument {
@@ -205,12 +204,11 @@ struct CommandRunner {
             switch self {
             case .suggest: .helpSuggestSummary
             case .connections: .helpConnectionsSummary
-            case .connectionDetail: .helpConnectionDetailSummary
+            case .detail: .helpDetailSummary
             case .delayHistory: .helpDelayHistorySummary
             case .departures: .helpDeparturesSummary
             case .arrivals: .helpArrivalsSummary
             case .stationTimetables: .helpStationTimetablesSummary
-            case .service: .helpServiceSummary
             case .aliases: .helpAliasesSummary
             case .timetables: .helpTimetablesSummary
             }
@@ -220,12 +218,11 @@ struct CommandRunner {
             switch self {
             case .suggest: [.usageSuggest]
             case .connections: [.usageConnections]
-            case .connectionDetail: [.usageConnectionDetail]
+            case .detail: [.usageDetail, .usageServiceDetail]
             case .delayHistory: [.usageDelayHistory]
             case .departures: [.usageDepartures]
             case .arrivals: [.usageArrivals]
             case .stationTimetables: [.usageStationTimetables]
-            case .service: [.usageService]
             case .aliases: [.usageAliases, .usageAliasesAdd, .usageAliasesRemove]
             case .timetables: [.usageTimetables]
             }
@@ -237,9 +234,8 @@ struct CommandRunner {
             case .connections: connectionValueOptions.union(connectionFlags)
             case .departures, .arrivals: departureValueOptions.union(departureFlags)
             case .stationTimetables: stationTimetableValueOptions.union(stationTimetableFlags)
-            case .service: serviceValueOptions
             case .aliases: aliasAddValueOptions
-            case .connectionDetail: formatOptions.union(connectionDetailFlags)
+            case .detail: serviceValueOptions.union(detailFlags)
             case .delayHistory, .timetables: formatOptions
             }
         }
@@ -268,7 +264,7 @@ struct CommandRunner {
         "--station", "-s", "--from", "-f", "--date", "-d", "--time", "-m",
     ])
     private static let stationTimetableFlags: Set<String> = ["--whole-week", "-w"]
-    private static let connectionDetailFlags: Set<String> = ["--add-to-calendar", "-c", "--verbose", "-v"]
+    private static let detailFlags: Set<String> = ["--add-to-calendar", "-c", "--verbose", "-v"]
     private static let stationTimetableValueOptions = serviceValueOptions.union([
         "--line", "-L", "--from", "-f", "--to", "-t", "--municipality", "-u", "--date", "-d",
         placeTypeOption,
@@ -457,8 +453,8 @@ struct CommandRunner {
             )
         case .connections:
             return try await connectionsOutput(for: commandArguments, localization: localization)
-        case .connectionDetail:
-            return try await connectionDetailOutput(for: commandArguments, localization: localization)
+        case .detail:
+            return try await detailOutput(for: commandArguments, localization: localization)
         case .delayHistory:
             return try await delayHistoryOutput(for: commandArguments, localization: localization)
         case .departures:
@@ -467,8 +463,6 @@ struct CommandRunner {
             return try await stationBoardOutput(for: commandArguments, command: .arrivals, localization: localization)
         case .stationTimetables:
             return try await stationTimetablesOutput(for: commandArguments, localization: localization)
-        case .service:
-            return try await serviceOutput(for: commandArguments, localization: localization)
         case .aliases:
             return try await aliasesOutput(for: commandArguments, localization: localization)
         case .timetables:
@@ -667,7 +661,7 @@ struct CommandRunner {
     private func commandList(localization: Localization, layout: HelpLayout) -> String {
         let groups: [[Command]] = [
             [.connections, .departures, .arrivals, .stationTimetables],
-            [.timetables, .suggest, .connectionDetail, .service, .delayHistory],
+            [.timetables, .suggest, .detail, .delayHistory],
             [.aliases],
         ]
         let rows = groups.map { group in
@@ -720,7 +714,7 @@ struct CommandRunner {
                     content.append(placeTypeHelpExample(example, localization: localization, layout: layout))
                 case .timetables:
                     content.append(layout.paragraph(localization.text(.helpTimetableShortcuts)))
-                case .connectionDetail, .delayHistory, .service:
+                case .detail, .delayHistory:
                     break
                 }
             }
@@ -747,7 +741,7 @@ struct CommandRunner {
             if command == .stationTimetables {
                 sections.append(localization.text(.helpStationTimetableOptions))
             }
-            if command == .connectionDetail {
+            if command == .detail {
                 let examples = connectionCalendarHelpExamples(localization: localization, layout: layout)
                 let formats = layout.valueList(formatValues + "\n" + localization.text(.helpCalendarFormatValue))
                 additions["--format"] = formats + "\n" + examples.export
@@ -758,7 +752,7 @@ struct CommandRunner {
             if command == .delayHistory {
                 content.append(layout.paragraph(localization.text(.helpDelayHistoryLookup)))
             }
-            if command.optionNames.contains("--timetable") {
+            if command != .detail, command.optionNames.contains("--timetable") {
                 if includesSelectedDataSource {
                     let entries = dataSource.timetables.map { timetable in
                         (timetable.listedSpellings, localization.timetableName(timetable))
@@ -788,7 +782,7 @@ struct CommandRunner {
             }
         }
 
-        let verboseDescription = command == .connectionDetail ? LocalizationKey.helpConnectionDetailVerbose : .helpVerbose
+        let verboseDescription = command == .detail ? LocalizationKey.helpConnectionDetailVerbose : .helpVerbose
         sections.append(localization.text(.helpOutputOptions, localization.text(verboseDescription)))
         var optionNames = Self.formatOptions.union(command?.optionNames ?? [])
             .union(Self.appearanceOptions)
@@ -1209,12 +1203,12 @@ struct CommandRunner {
         let verbose = options.contains("--verbose", short: "-v")
         if verbose, format != .json {
             let services = results.flatMap(\.legs).map { ($0.id, $0.name, $0.transportMode) }
-            let summaries = try await serviceSummaries(
+            let numbers = try await fullBusLineNumbers(
                 for: services, timetable: timetable, language: localization.language.idosLanguage
             )
             for index in results.indices {
                 results[index].legs = results[index].legs.map { leg in
-                    guard leg.transportMode == .bus, let id = leg.id, let number = summaries[id]?.lineNumber else { return leg }
+                    guard leg.transportMode == .bus, let id = leg.id, let number = numbers[id] else { return leg }
                     var displayed = leg
                     displayed.name = BusLineName.withFullNumber(number, in: leg.name)
                     return displayed
@@ -1235,44 +1229,76 @@ struct CommandRunner {
         return (dataSource as? IDOSDataSource)?.baseURL ?? IDOSDataSource().baseURL
     }
 
-    private func connectionDetailOutput(for arguments: [String], localization: Localization) async throws -> String {
+    private func detailOutput(for arguments: [String], localization: Localization) async throws -> String {
         let options = CommandOptions(arguments)
-        try options.rejectUnknownOptions(allowedFlags: Self.connectionDetailFlags, allowedValueOptions: Self.formatOptions)
-        let format = try options.outputFormat(for: Command.connectionDetail.rawValue)
+        try options.rejectUnknownOptions(allowedFlags: Self.detailFlags, allowedValueOptions: Self.serviceValueOptions)
+        let format = try options.outputFormat(for: Command.detail.rawValue)
         let addToCalendar = options.contains("--add-to-calendar", short: "-c")
         if addToCalendar && format == .ics {
             throw CommandError.conflictingOptions("--add-to-calendar", "--format ics")
         }
         let positional = positionalValues(in: options)
         guard positional.count == 1, let input = positional.first, !input.isEmpty else {
-            throw CommandError.usage(.usageConnectionDetail)
+            throw CommandError.usage(.usageDetail)
         }
-        guard let provider = dataSource as? any TransitConnectionDetailProviding,
-              let baseURL = connectionDetailBaseURL
-        else {
-            throw CommandError.connectionDetailsUnavailable(dataSource.descriptor.displayName)
+        let baseURL = connectionDetailBaseURL
+        let reference = try baseURL.flatMap { try dataSource.connectionReference(input, baseURL: $0) }
+        let timetable: TransitTimetable
+        let serviceID: String?
+        if let reference {
+            // A link already identifies its timetable. Only a raw service ID needs a fallback.
+            if options.firstOption(named: Self.timetableOptions) != nil {
+                throw CommandError.timetableInReference
+            }
+            timetable = try dataSource.resolveTimetable(reference.timetable)
+            serviceID = reference.serviceID
+        } else {
+            if dataSource.descriptor.id == .idos {
+                guard IDOSConnectionReference.isServiceID(input) || options.firstOption(named: Self.timetableOptions) != nil else {
+                    throw CommandError.invalidDetailReference
+                }
+            } else if input.contains("://") || input.hasPrefix("\(dataSource.descriptor.id.rawValue):connection:") {
+                throw CommandError.connectionDetailsUnavailable(dataSource.descriptor.displayName)
+            }
+            timetable = try options.timetable(dataSource: dataSource)
+            serviceID = input
         }
-        guard let reference = try dataSource.connectionReference(input, baseURL: baseURL),
-              let permalink = reference.permalink(baseURL: baseURL)
-        else {
-            throw CommandError.invalidConnectionReference
-        }
-        let timetable = try dataSource.resolveTimetable(reference.timetable)
         let language = localization.language.idosLanguage
-        if addToCalendar || format == .ics {
+        let exporting = addToCalendar || format == .ics
+        func export(_ calendar: String, timetable: TransitTimetable) throws -> String {
+            if format == .ics { return calendar }
+            let url = try calendarImporter.add(calendar: calendar, fileName: "kastan.ics")
+            return try format.renderCalendarImport(
+                CalendarImportOutput(reference: reference?.compact ?? input, timetable: timetable, path: url.path),
+                localization: localization
+            )
+        }
+
+        if let serviceID {
+            try requireCapability(.serviceDetails)
+            if exporting { try requireCapability(.serviceCalendarExport) }
+            let service = try await dataSource.serviceDetail(id: serviceID, timetable: timetable, language: language)
+            if exporting {
+                let calendar = try await dataSource.serviceCalendar(for: service, language: language)
+                return try export(calendar, timetable: service.timetable)
+            }
+            return try format.renderServiceDetail(
+                ServiceDetailOutput(service: service, detailReference: reference?.compact), localization: localization
+            )
+        }
+
+        guard let provider = dataSource as? any TransitConnectionDetailProviding,
+              let baseURL, let reference, let permalink = reference.permalink(baseURL: baseURL)
+        else {
+            throw CommandError.invalidDetailReference
+        }
+        if exporting {
             try requireCapability(.connectionCalendarExport)
             guard let exporter = dataSource as? any IDOSPermanentCalendarProviding else {
                 throw IDOSError.calendarUnavailable
             }
             let calendar = try await exporter.connectionCalendar(at: permalink, timetable: timetable, language: language)
-            if format == .ics {
-                return calendar
-            }
-            let url = try calendarImporter.add(calendar: calendar, fileName: "kastan.ics")
-            return try format.renderCalendarImport(
-                CalendarImportOutput(reference: reference.compact, timetable: timetable, path: url.path),
-                localization: localization
-            )
+            return try export(calendar, timetable: timetable)
         }
 
         // The IDOS provider reloads the actual itinerary behind the permalink.
@@ -1281,9 +1307,12 @@ struct CommandRunner {
             id: reference.compact, departureTime: "", departureStation: "", arrivalTime: "", arrivalStation: "",
             duration: "", legs: [], shareURL: permalink.absoluteString
         )
-        let detail = try await provider.connectionDetail(
-            for: connection, timetable: timetable, language: language
-        )
+        let detail: TransitConnectionDetail
+        do {
+            detail = try await provider.connectionDetail(for: connection, timetable: timetable, language: language)
+        } catch IDOSError.invalidResponse {
+            throw CommandError.unresolvedConnectionReference
+        }
         let legs: [ConnectionDetailOutput.Leg] = if format == .json {
             []
         } else {
@@ -1307,7 +1336,7 @@ struct CommandRunner {
         guard let provider = dataSource as? any IDOSDelayHistoryProviding, let baseURL = connectionDetailBaseURL else {
             throw CommandError.delayHistoryUnavailable(dataSource.descriptor.displayName)
         }
-        guard let reference = try dataSource.connectionReference(input, baseURL: baseURL) else {
+        guard let reference = try dataSource.connectionReference(input, baseURL: baseURL), reference.serviceID == nil else {
             throw CommandError.invalidConnectionReference
         }
         let timetable = try dataSource.resolveTimetable(reference.timetable)
@@ -1346,41 +1375,29 @@ struct CommandRunner {
         return result
     }
 
-    private struct ServiceSummary {
-        let lineNumber: String?
-        let detailReference: String?
-    }
-
-    /// Fetch each listed service at most once, even when both the line number and the link are requested.
-    private func serviceSummaries(
+    private func fullBusLineNumbers(
         for services: [(id: String?, name: String, mode: TransitTransportMode?)],
         timetable: TransitTimetable,
-        language: TransitLanguage,
-        detailBaseURL: URL? = nil
-    ) async throws -> [String: ServiceSummary] {
+        language: TransitLanguage
+    ) async throws -> [String: String] {
         guard dataSource.descriptor.id == .idos, dataSource.descriptor.capabilities.contains(.serviceDetails) else {
             return [:]
         }
         var requested = Set<String>()
-        var summaries: [String: ServiceSummary] = [:]
+        var numbers: [String: String] = [:]
         for service in services {
-            let needsNumber = service.mode == .bus && BusLineName.number(in: service.name) == nil
-            guard service.mode != .walk, needsNumber || detailBaseURL != nil,
-                  let id = service.id, !id.isEmpty, requested.insert(id).inserted
+            guard service.mode == .bus, let id = service.id, !id.isEmpty,
+                  BusLineName.number(in: service.name) == nil, requested.insert(id).inserted
             else { continue }
             try Task.checkCancellation()
             do {
                 let detail = try await dataSource.serviceDetail(id: id, timetable: timetable, language: language)
-                let reference = detail.shareURL.flatMap { url in
-                    detailBaseURL.flatMap { IDOSConnectionReference(permalink: url, baseURL: $0)?.compact }
-                }
-                summaries[id] = ServiceSummary(lineNumber: BusLineName.number(in: detail.name), detailReference: reference)
+                numbers[id] = BusLineName.number(in: detail.name)
             } catch {
-                // A missing service detail must not hide the rest of the board.
                 try Task.checkCancellation()
             }
         }
-        return summaries
+        return numbers
     }
 
     /// Both station boards use the same search and output formats. The command sets the default direction.
@@ -1426,23 +1443,23 @@ struct CommandRunner {
         let departures = try await dataSource.findDepartures(request: request)
         let results = departures.prefix(limit)
         let verbose = options.contains("--verbose", short: "-v")
-        let showNumbers = verbose && format != .json
-        let detailBaseURL = options.contains("--detail") ? connectionDetailBaseURL : nil
-        var summaries: [String: ServiceSummary] = [:]
-        if showNumbers || detailBaseURL != nil {
+        let showDetail = options.contains("--detail") && connectionDetailBaseURL != nil
+            && dataSource.descriptor.capabilities.contains(.serviceDetails)
+        var numbers: [String: String] = [:]
+        if verbose, format != .json {
             let services = results.map { (Optional($0.id), $0.lineName, $0.transportMode) }
-            summaries = try await serviceSummaries(
-                for: services, timetable: timetable, language: localization.language.idosLanguage,
-                detailBaseURL: detailBaseURL
+            numbers = try await fullBusLineNumbers(
+                for: services, timetable: timetable, language: localization.language.idosLanguage
             )
         }
         let items = results.map { departure in
-            let summary = summaries[departure.id]
             var displayed = departure
-            if showNumbers, departure.transportMode == .bus, let number = summary?.lineNumber {
+            if departure.transportMode == .bus, let number = numbers[departure.id] {
                 displayed.lineName = BusLineName.withFullNumber(number, in: departure.lineName)
             }
-            return DeparturesOutput.Item(departure: displayed, detailReference: summary?.detailReference)
+            let reference = showDetail && departure.transportMode != .walk
+                ? IDOSConnectionReference(serviceID: departure.id)?.compact : nil
+            return DeparturesOutput.Item(departure: displayed, detailReference: reference)
         }
         return try format.renderDepartures(
             DeparturesOutput(request: request, departures: items, verbose: verbose),
@@ -1516,33 +1533,6 @@ struct CommandRunner {
         )
     }
 
-    private func serviceOutput(for arguments: [String], localization: Localization) async throws -> String {
-        try requireCapability(.serviceDetails)
-        let options = CommandOptions(arguments)
-        try options.rejectUnknownOptions(allowedValueOptions: Self.serviceValueOptions)
-        let format = try options.outputFormat(for: "service")
-        let positional = positionalValues(in: options)
-        guard positional.count == 1 else {
-            throw CommandError.usage(.usageService)
-        }
-
-        let timetable: TransitTimetable
-        if let timetableValue = options.value(for: "--timetable", short: "-T") {
-            timetable = try dataSource.resolveTimetableArgument(timetableValue)
-        } else {
-            timetable = dataSource.defaultTimetable
-        }
-        let service = try await dataSource.serviceDetail(
-            id: positional[0],
-            timetable: timetable,
-            language: localization.language.idosLanguage
-        )
-        return try format.renderServiceDetail(
-            ServiceDetailOutput(service: service),
-            localization: localization
-        )
-    }
-
     private func timetablesOutput(for arguments: [String], localization: Localization) throws -> String {
         try requireCapability(.timetables)
         let options = CommandOptions(arguments)
@@ -1564,7 +1554,7 @@ struct CommandRunner {
            input.contains(":"), try aliasFile.loadWithSelections().alias(named: input) == nil,
            let reference = try dataSource.connectionReference(input, baseURL: baseURL),
            input.contains("://") || dataSource.timetables.contains(where: { $0.identifier == reference.timetable }) {
-            return try await connectionDetailOutput(for: arguments, localization: localization)
+            return try await detailOutput(for: arguments, localization: localization)
         }
 
         if try await isConnectionShorthand(options) {
@@ -2072,6 +2062,9 @@ private enum CommandError: Error {
     case connectionDetailsUnavailable(String)
     case delayHistoryUnavailable(String)
     case invalidConnectionReference
+    case invalidDetailReference
+    case timetableInReference
+    case unresolvedConnectionReference
     case unknownCommand(String, usage: String)
     case unknownOption(String)
     case missingOptionValue(String)
@@ -2147,8 +2140,14 @@ private enum CommandError: Error {
             return localization.text(.connectionDetailsUnavailable, source)
         case .delayHistoryUnavailable(let source):
             return localization.text(.delayHistoryUnavailable, source)
+        case .invalidDetailReference:
+            return localization.text(.invalidDetailReference)
+        case .timetableInReference:
+            return localization.text(.timetableInReference)
         case .invalidConnectionReference:
             return localization.text(.invalidConnectionReference)
+        case .unresolvedConnectionReference:
+            return localization.text(.unresolvedConnectionReference)
         case .unknownCommand(let value, _):
             return localization.text(.unknownCommand, value, localization.text(.appHelpHint))
         case .unknownOption(let value):
@@ -2624,12 +2623,15 @@ private enum OutputFormat: String {
         case .json:
             return try JSON.write(detail)
         case .ics:
-            throw CommandError.unsupportedOutputFormat(format: "iCal", command: "connection-detail")
+            throw CommandError.unsupportedOutputFormat(format: "iCal", command: "detail")
         }
     }
 
     func renderServiceDetail(_ output: ServiceDetailOutput, localization: Localization) throws -> String {
         let service = output.service
+        let label = localization.text(output.detailReference == nil ? .serviceIdentifier : .connectionDetailReference)
+        let value = output.detailReference ?? service.id
+        let icon = output.detailReference == nil ? "🆔" : "🔗"
         let groups = TransitServiceInformation.groups(in: service.serviceInformation)
         switch self {
         case .text:
@@ -2684,7 +2686,7 @@ private enum OutputFormat: String {
 
             return """
             \(name) · \(localization.text(.service)) (\(localization.timetableName(service.timetable)))
-               🆔 \(localization.text(.serviceIdentifier)): \(service.id)\(date)
+               \(icon) \(label): \(value)\(date)
 
             🛤️ \(localization.text(.route)):
 
@@ -2715,7 +2717,7 @@ private enum OutputFormat: String {
             return """
             ## \(Markdown.serviceName(service, usesColor: localization.usesColor)) · \(localization.text(.service))
 
-            🆔 **\(localization.text(.serviceIdentifier)):** `\(Markdown.escape(service.id))`
+            \(icon) **\(label):** `\(Markdown.escape(value))`
             \(date)🗂️ **\(localization.text(.timetable)):** \(Markdown.escape(localization.timetableName(service.timetable)))
 
             ### 🛤️ \(localization.text(.route))
@@ -2726,7 +2728,7 @@ private enum OutputFormat: String {
             """
         case .html:
             var details = [
-                (label: localization.text(.serviceIdentifier), value: service.id),
+                (label: label, value: value),
             ]
             if let date = service.date {
                 details.append((label: localization.text(.date), value: localization.providerDateLabel(date)))
@@ -2786,7 +2788,7 @@ private enum OutputFormat: String {
         case .json:
             return try JSON.write(output)
         case .ics:
-            throw CommandError.unsupportedOutputFormat(format: "iCal", command: "service")
+            throw CommandError.unsupportedOutputFormat(format: "iCal", command: "detail")
         }
     }
 
@@ -3894,6 +3896,7 @@ private struct StationTimetableOutput: Codable {
 
 private struct ServiceDetailOutput: Codable {
     var service: TransitServiceDetail
+    var detailReference: String?
 }
 
 private struct CalendarImportOutput: Codable {
@@ -4769,7 +4772,7 @@ private struct CommandOptions {
 
     func outputFormat(for command: String) throws -> OutputFormat {
         let format = try OutputFormat.resolve(value(for: "--format", short: "-o"))
-        if format == .ics && command != "connection-detail" {
+        if format == .ics && command != "detail" {
             throw CommandError.unsupportedOutputFormat(format: "iCal", command: command)
         }
         return format
