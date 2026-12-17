@@ -1,4 +1,4 @@
-"app.description" = "Vyhledávání spojení, odjezdů, zastávkových jízdních řádů, stanic, tras spojů nebo navrhovaných míst v IDOSu.";
+"app.description" = "Vyhledávání spojení, odjezdů, příjezdů, zastávkových jízdních řádů, stanic, tras spojů nebo navrhovaných míst v IDOSu.";
 "app.helpHint" = "Nápovědu zobrazíte příkazem {command} --help.";
 "command.unknown" = "Neznámý příkaz: {0}. {1}";
 "delay.currentlyNoDelay" = "Aktuálně bez zpoždění";
@@ -46,6 +46,7 @@
 "usage.connections" = "{command} connections route|[id] from to|-f place -t place [-V place] [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-x] [-X count] [-M minutes] [volby-spojení] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
 "usage.connectionDetail" = "{command} connection-detail <reference> [-v] [-c] [-o text|markdown|html|json|ics]";
 "usage.departures" = "{command} departures [id] station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [-o text|markdown|html|json] [-l count]";
+"usage.arrivals" = "{command} arrivals [id] station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [-o text|markdown|html|json] [-l count]";
 "usage.stationTimetables" = "{command} station-timetables -L line -f stop -t direction [-T id] [-u municipality] [-d d.m.yyyy] [-w] [-o text|markdown|html|json]";
 "usage.service" = "{command} service <service-id> [-T id] [-o text|markdown|html|json]";
 "usage.aliases" = "{command} aliases list|add|remove|path [-o text|markdown|html|json]";
@@ -86,7 +87,7 @@
 "error.calendarUnavailable" = "IDOS pro toto spojení neposkytl data pro export do kalendáře.";
 "error.dateLimitsUnavailable" = "IDOS pro tento spoj neposkytl údaje o dnech provozu.";
 "error.pdfUnavailable" = "IDOS pro toto spojení neposkytl data pro export do PDF.";
-"error.invalidServiceIdentifier" = "Neplatné ID spoje: {0}. Zkopírujte celé ID z podrobného výstupu spojení nebo odjezdů.";
+"error.invalidServiceIdentifier" = "Neplatné ID spoje: {0}. Zkopírujte celé ID z podrobného výstupu spojení, odjezdů nebo příjezdů.";
 "error.serviceDetailUnavailable" = "IDOS nemohl načíst detail tohoto spoje.";
 "error.stationTimetableUnavailable" = "IDOS nemohl pro tuto linku, směr a datum vytvořit zastávkový jízdní řád.";
 "error.aliasNotFound" = "Alias zastávky nebyl nalezen: {0}.";
@@ -267,13 +268,14 @@
 "help.suggestSummary" = "Našeptá místa podle názvu";
 "help.connectionsSummary" = "Vyhledá spojení mezi místy";
 "help.connectionDetailSummary" = "Zobrazí trasu, jízdné, výluky a poznámky ke spojení podle odkazu";
-"help.departuresSummary" = "Zobrazí odjezdy nebo příjezdy ze zastávky";
+"help.departuresSummary" = "Zobrazí odjezdy ze zastávky";
+"help.arrivalsSummary" = "Zobrazí příjezdy na zastávku";
 "help.stationTimetablesSummary" = "Zobrazí zastávkový jízdní řád linky";
 "help.serviceSummary" = "Zobrazí trasu a podrobnosti konkrétního spoje";
 "help.aliasesSummary" = "Spravuje aliasy zastávek";
 "help.timetablesSummary" = "Vypíše jízdní řády, jejich ID a zkratky";
 "help.generalOptions" = "⚙️ Obecné volby\n-h, --help\tZobrazí nápovědu\n--version\tZobrazí verzi aplikace\n--language, --lang\tJazyk výstupu.\n--source\t{0}";
-"help.searchOptions" = "📍 Místo, datum a čas\n-f, --from\tVýchozí místo nebo stanice\n-t, --to\tCílové místo nebo směrová zastávka\n-s, --station\tStanice nebo zastávka\n--stations-only\tHledat pouze stanice a zastávky\n--place-type <only|exclude>:<type>\tPovolí nebo vyloučí typy míst při hledání podle názvu. Při opakování použijte stejnou operaci.\n-T, --timetable <id>\tIdentifikátor jízdního řádu vybraného zdroje dat\n-d, --date\tDatum hledání\n-m, --time\tČas hledání\n-a, --arrival\tHledá podle času příjezdu místo odjezdu\n-p, --departure\tHledá podle času odjezdu";
+"help.searchOptions" = "📍 Místo, datum a čas\n-f, --from\tVýchozí místo nebo stanice\n-t, --to\tCílové místo nebo směrová zastávka\n-s, --station\tStanice nebo zastávka\n--stations-only\tHledat pouze stanice a zastávky\n--place-type <only|exclude>:<type>\tPovolí nebo vyloučí typy míst při hledání podle názvu. Při opakování použijte stejnou operaci.\n-T, --timetable <id>\tIdentifikátor jízdního řádu vybraného zdroje dat\n-d, --date\tDatum hledání\n-m, --time\tČas hledání\n-a, --arrival\tHledá podle času příjezdu\n-p, --departure\tHledá podle času odjezdu";
 "help.connectionOptions" = "🎛️ Filtry spojení\n-V, --via <place>\tMísto na trase. Pro více míst volbu opakujte.\n-x, --direct, --only-direct\tJen přímá spojení\n--transport-mode <only|exclude>:<mode>\tZahrne nebo vyloučí vybrané dopravní prostředky. Při opakování použijte stejnou operaci.\n--carrier <only|exclude>:<name>\tHodnota only povolí jen uvedené dopravce, exclude je vyloučí. Volbu lze opakovat s jednou operací.\n--line <only|exclude>:<name>\tHodnota only povolí jen uvedené linky, exclude je vyloučí. Volbu lze opakovat s jednou operací.";
 "help.transferOptions" = "🚶 Přestupy a chůze\n-X, --max-transfers <count>\tNejvyšší povolený počet přestupů včetně 0.\n-M, --min-transfer-time <minutes>\tNejkratší doba na přestup v minutách. Hodnota -1 výslovně zvolí standard jízdního řádu. Při vynechání volby se použije výchozí hodnota formuláře IDOSu.\n--max-transfer-time <minutes>\tNejdelší doba na přestup v minutách.\n--max-walking-time <minutes>\tNejdelší pěší přesun mezi zastávkami v minutách.\n--max-city-walking-time <minutes>\tNejdelší pěší přesun při dostupné MHD v minutách.\n--walk-to-nearby-stops <true|false>\tPovolí pěší přesun na blízkou zastávku na začátku nebo konci.\n--same-name-walking-transfers-only <true|false>\tOmezí pěší přestupy na zastávky stejného jména.";
 "help.accessibilityOptions" = "♿ Přístupnost\n--wheelchair-accessible-connections-only <true|false>\tVrátí pouze bezbariérová spojení.\n--low-floor-connections-only <true|false>\tVrátí pouze nízkopodlažní spoje.\n--train-connections-for-wheelchair-passengers <true|false>\tOmezí vlaky na spojení pro cestující na vozíku.";

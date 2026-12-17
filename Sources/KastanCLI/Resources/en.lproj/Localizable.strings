@@ -1,4 +1,4 @@
-"app.description" = "Search IDOS connections, departures, station timetables, stations, service routes, or suggested places.";
+"app.description" = "Search IDOS connections, departures, arrivals, station timetables, stations, service routes, or suggested places.";
 "app.helpHint" = "Run {command} --help for usage.";
 "command.unknown" = "Unknown command: {0}. {1}";
 "delay.currentlyNoDelay" = "Currently no delay";
@@ -46,6 +46,7 @@
 "usage.connections" = "{command} connections route|[id] from to|-f place -t place [-V place] [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-x] [-X count] [-M minutes] [journey-options] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
 "usage.connectionDetail" = "{command} connection-detail <reference> [-v] [-c] [-o text|markdown|html|json|ics]";
 "usage.departures" = "{command} departures [id] station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [-o text|markdown|html|json] [-l count]";
+"usage.arrivals" = "{command} arrivals [id] station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [-o text|markdown|html|json] [-l count]";
 "usage.stationTimetables" = "{command} station-timetables -L line -f stop -t direction [-T id] [-u municipality] [-d d.m.yyyy] [-w] [-o text|markdown|html|json]";
 "usage.service" = "{command} service <service-id> [-T id] [-o text|markdown|html|json]";
 "usage.aliases" = "{command} aliases list|add|remove|path [-o text|markdown|html|json]";
@@ -86,7 +87,7 @@
 "error.calendarUnavailable" = "IDOS did not provide calendar export data for this connection.";
 "error.dateLimitsUnavailable" = "IDOS did not provide operating-day data for this service.";
 "error.pdfUnavailable" = "IDOS did not provide PDF export data for this connection.";
-"error.invalidServiceIdentifier" = "Invalid service ID: {0}. Copy the complete ID from verbose connection or departure output.";
+"error.invalidServiceIdentifier" = "Invalid service ID: {0}. Copy the complete ID from verbose connection, departure, or arrival output.";
 "error.serviceDetailUnavailable" = "IDOS could not load this service detail.";
 "error.stationTimetableUnavailable" = "IDOS could not generate a station timetable for this line, direction, and date.";
 "error.aliasNotFound" = "Stop alias not found: {0}.";
@@ -267,13 +268,14 @@
 "help.suggestSummary" = "Suggest places by name";
 "help.connectionsSummary" = "Find connections between places";
 "help.connectionDetailSummary" = "Show the itinerary, fares, disruptions, and notes for a connection link";
-"help.departuresSummary" = "Show departures or arrivals at a stop";
+"help.departuresSummary" = "Show departures at a stop";
+"help.arrivalsSummary" = "Show arrivals at a stop";
 "help.stationTimetablesSummary" = "Show a line’s timetable at a stop";
 "help.serviceSummary" = "Show the route and details of a service";
 "help.aliasesSummary" = "Manage stop aliases";
 "help.timetablesSummary" = "List timetables, their IDs and shortcuts";
 "help.generalOptions" = "⚙️ General options\n-h, --help\tShow help\n--version\tShow the app version\n--language, --lang\tOutput language.\n--source\t{0}";
-"help.searchOptions" = "📍 Places, date, and time\n-f, --from\tDeparture place or station\n-t, --to\tArrival place or direction stop\n-s, --station\tStation or stop\n--stations-only\tSearch only stations and stops\n--place-type <only|exclude>:<type>\tAllows or excludes place types when matching names. Repeat with the same operation.\n-T, --timetable <id>\tTimetable identifier supplied by the selected data source\n-d, --date\tSearch date\n-m, --time\tSearch time\n-a, --arrival\tSearch by arrival time instead of departure time\n-p, --departure\tSearch by departure time";
+"help.searchOptions" = "📍 Places, date, and time\n-f, --from\tDeparture place or station\n-t, --to\tArrival place or direction stop\n-s, --station\tStation or stop\n--stations-only\tSearch only stations and stops\n--place-type <only|exclude>:<type>\tAllows or excludes place types when matching names. Repeat with the same operation.\n-T, --timetable <id>\tTimetable identifier supplied by the selected data source\n-d, --date\tSearch date\n-m, --time\tSearch time\n-a, --arrival\tSearch by arrival time\n-p, --departure\tSearch by departure time";
 "help.connectionOptions" = "🎛️ Connection filters\n-V, --via <place>\tVia place. Repeat for multiple places.\n-x, --direct, --only-direct\tDirect connections only\n--transport-mode <only|exclude>:<mode>\tIncludes or excludes the listed transport modes. Repeat with the same operation.\n--carrier <only|exclude>:<name>\tUse only to keep the named carriers or exclude to omit them. Repeat with the same operation.\n--line <only|exclude>:<name>\tUse only to keep the named lines or exclude to omit them. Repeat with the same operation.";
 "help.transferOptions" = "🚶 Transfers and walking\n-X, --max-transfers <count>\tMaximum transfers permitted, including 0.\n-M, --min-transfer-time <minutes>\tMinimum transfer time in minutes. Use -1 to explicitly select the timetable standard. Omit the option to use the IDOS form default.\n--max-transfer-time <minutes>\tMaximum transfer time in minutes.\n--max-walking-time <minutes>\tMaximum walking-transfer duration in minutes.\n--max-city-walking-time <minutes>\tMaximum walking-transfer duration where Urban Public Transport is available.\n--walk-to-nearby-stops <true|false>\tAllow walking to a nearby stop at the beginning or end.\n--same-name-walking-transfers-only <true|false>\tLimit walking transfers to stops with the same name.";
 "help.accessibilityOptions" = "♿ Accessibility\n--wheelchair-accessible-connections-only <true|false>\tReturn wheelchair-accessible connections only.\n--low-floor-connections-only <true|false>\tReturn low-floor connections only.\n--train-connections-for-wheelchair-passengers <true|false>\tLimit trains to wheelchair-suitable connections.";

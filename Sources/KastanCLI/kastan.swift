@@ -189,7 +189,7 @@ struct CommandRunner {
         case suggest, connections
         case connectionDetail = "connection-detail"
         case delayHistory = "delay-history"
-        case departures
+        case departures, arrivals
         case stationTimetables = "station-timetables"
         case service, aliases, timetables
 
@@ -208,6 +208,7 @@ struct CommandRunner {
             case .connectionDetail: .helpConnectionDetailSummary
             case .delayHistory: .helpDelayHistorySummary
             case .departures: .helpDeparturesSummary
+            case .arrivals: .helpArrivalsSummary
             case .stationTimetables: .helpStationTimetablesSummary
             case .service: .helpServiceSummary
             case .aliases: .helpAliasesSummary
@@ -222,6 +223,7 @@ struct CommandRunner {
             case .connectionDetail: [.usageConnectionDetail]
             case .delayHistory: [.usageDelayHistory]
             case .departures: [.usageDepartures]
+            case .arrivals: [.usageArrivals]
             case .stationTimetables: [.usageStationTimetables]
             case .service: [.usageService]
             case .aliases: [.usageAliases, .usageAliasesAdd, .usageAliasesRemove]
@@ -233,7 +235,7 @@ struct CommandRunner {
             switch self {
             case .suggest: placeValueOptions.union([stationsOnlyOption])
             case .connections: connectionValueOptions.union(connectionFlags)
-            case .departures: departureValueOptions.union(departureFlags)
+            case .departures, .arrivals: departureValueOptions.union(departureFlags)
             case .stationTimetables: stationTimetableValueOptions.union(stationTimetableFlags)
             case .service: serviceValueOptions
             case .aliases: aliasAddValueOptions
@@ -246,7 +248,7 @@ struct CommandRunner {
             switch self {
             case .suggest: defaultPlaceLimit
             case .connections: defaultConnectionLimit
-            case .departures: defaultDepartureLimit
+            case .departures, .arrivals: defaultDepartureLimit
             default: nil
             }
         }
@@ -460,7 +462,9 @@ struct CommandRunner {
         case .delayHistory:
             return try await delayHistoryOutput(for: commandArguments, localization: localization)
         case .departures:
-            return try await departuresOutput(for: commandArguments, localization: localization)
+            return try await stationBoardOutput(for: commandArguments, command: .departures, localization: localization)
+        case .arrivals:
+            return try await stationBoardOutput(for: commandArguments, command: .arrivals, localization: localization)
         case .stationTimetables:
             return try await stationTimetablesOutput(for: commandArguments, localization: localization)
         case .service:
@@ -605,7 +609,9 @@ struct CommandRunner {
         if let limit = command?.defaultLimit {
             defaults["--limit"] = String(limit)
         }
-        if command == .connections || command == .departures {
+        if command == .arrivals {
+            defaults["--arrival"] = localization.text(.arrival).lowercased()
+        } else if command == .connections || command == .departures {
             defaults["--departure"] = localization.text(.departure).lowercased()
         }
         if command == .stationTimetables {
@@ -660,7 +666,7 @@ struct CommandRunner {
 
     private func commandList(localization: Localization, layout: HelpLayout) -> String {
         let groups: [[Command]] = [
-            [.connections, .departures, .stationTimetables],
+            [.connections, .departures, .arrivals, .stationTimetables],
             [.timetables, .suggest, .connectionDetail, .service, .delayHistory],
             [.aliases],
         ]
@@ -705,7 +711,7 @@ struct CommandRunner {
                     additions[Self.placeTypeOption] = placeTypeFilterHelp(localization: localization, layout: layout)
                 }
                 switch command {
-                case .connections, .departures, .stationTimetables, .aliases:
+                case .connections, .departures, .arrivals, .stationTimetables, .aliases:
                     additions.merge(placeTypeHelpExamples(
                         localization: localization, layout: layout, stationTimetable: command == .stationTimetables
                     )) { _, example in example }
@@ -735,7 +741,7 @@ struct CommandRunner {
                     }.joined(separator: "\n")
                 timetableHelp.append(layout.paragraph(localization.text(.helpTimetableFiltersReference), indent: 4))
             }
-            if command == .departures {
+            if command == .departures || command == .arrivals {
                 additions["--verbose"] = layout.paragraph(localization.text(.helpDepartureVerboseID), indent: 4)
             }
             if command == .stationTimetables {
@@ -1365,22 +1371,25 @@ struct CommandRunner {
         return numbers
     }
 
-    private func departuresOutput(for arguments: [String], localization: Localization) async throws -> String {
+    /// Both station boards use the same search and output formats. The command sets the default direction.
+    private func stationBoardOutput(
+        for arguments: [String], command: Command, localization: Localization
+    ) async throws -> String {
         try requireCapability(.departures)
         let options = CommandOptions(arguments)
         try options.rejectUnknownOptions(
             allowedFlags: Self.departureFlags,
             allowedValueOptions: Self.departureValueOptions
         )
-        let format = try options.outputFormat(for: "departures")
+        let format = try options.outputFormat(for: command.rawValue)
         let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? Self.defaultDepartureLimit
-        let isArrival = try options.isArrivalTimeMode()
+        let isArrival = try options.isArrivalTimeMode(defaultArrival: command == .arrivals)
         let typeFilter = try placeTypeFilter(in: options)
         let aliasDatabase = try aliasFile.loadWithSelections()
 
         let input = try journeyInput(in: options, placeCount: 1)
         guard let station = departureStation(in: options, positional: input.places), !station.isEmpty else {
-            throw CommandError.usage(.usageDepartures)
+            throw CommandError.usage(command == .arrivals ? .usageArrivals : .usageDepartures)
         }
 
         let stationPlace = resolvePlace(station, in: aliasDatabase)
@@ -1545,7 +1554,7 @@ struct CommandRunner {
         }
 
         if positional.count == 1 {
-            return try await departuresOutput(for: arguments, localization: localization)
+            return try await stationBoardOutput(for: arguments, command: .departures, localization: localization)
         }
 
         return nil
@@ -1884,7 +1893,7 @@ struct CommandRunner {
         return first
     }
 
-    /// A catalog timetable can precede one station for departures or two places for connections.
+    /// A catalog timetable can precede one station for a station board or two places for connections.
     /// Custom IDOS slugs require -T so that ordinary place names stay intact.
     private func journeyInput(in options: CommandOptions, placeCount: Int) throws -> (timetable: String?, places: [String]) {
         let positional = positionalValues(in: options)
@@ -4722,7 +4731,8 @@ private struct CommandOptions {
         }
     }
 
-    func isArrivalTimeMode() throws -> Bool {
+    /// Only explicit flags conflict. Either flag can override the command's default.
+    func isArrivalTimeMode(defaultArrival: Bool = false) throws -> Bool {
         let arrival = contains("--arrival", short: "-a")
         let departure = contains("--departure", short: "-p")
 
@@ -4730,7 +4740,7 @@ private struct CommandOptions {
             throw CommandError.conflictingOptions("--arrival", "--departure")
         }
 
-        return arrival
+        return arrival || (defaultArrival && !departure)
     }
 
     func outputFormat(for command: String) throws -> OutputFormat {

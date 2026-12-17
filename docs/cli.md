@@ -129,7 +129,7 @@ Run `make install-cli` again after updating the checkout or to restore a missing
 
 Run `kastan` without arguments to see the commands and their descriptions in three groups.
 
-- Search for journeys and departures with `connections`, `departures`, and `station-timetables`.
+- Search for journeys and station boards with `connections`, `departures`, `arrivals`, and `station-timetables`.
 - Look up timetables, places, and journey details with `timetables`, `suggest`, `connection-detail`, `service`, and `delay-history`.
 - Manage saved stop names with `aliases`.
 
@@ -181,7 +181,7 @@ swift run kastan-cli suggest Frýdek-Místek -T vlaky --place-type only:station
 swift run kastan-cli suggest Frýdek-Místek -T vlaky --place-type exclude:municipality --place-type exclude:borough
 ```
 
-The filter applies to names looked up by `suggest`, `connections`, `departures`,
+The filter applies to names looked up by `suggest`, `connections`, `departures`, `arrivals`,
 `station-timetables`, and `aliases add`. It combines with type qualifiers in parentheses. Saved aliases
 and exact selections copied from the list already identify their place.
 
@@ -380,13 +380,18 @@ The report supports text, Markdown, HTML, and JSON. JSON returns the compact `re
 `arrivalStop`, and `days`. Each day has a `date` as shown by IDOS, plus `departureDelay` and
 `arrivalDelay` in minutes where available.
 
-### Departures
+### Departures and Arrivals
 
-Search a station board by departures or arrivals:
+Use `departures` for services leaving a stop and `arrivals` for services reaching it.
+Both commands accept the same options. `arrivals --departure` (`-p`) shows the same board as
+`departures`. Likewise, `departures --arrival` (`-a`) shows the same board as `arrivals`.
+Use only one of the two flags per search.
 
 ```sh
 swift run kastan-cli departures frýdek-místek
 swift run kastan-cli departures fm "Frýdek,Na Veselé"
+swift run kastan-cli arrivals fm "Frýdek,Na Veselé"
+swift run kastan-cli arrivals fm "Frýdek,Na Veselé" --departure
 swift run kastan-cli frýdek-místek --arrival
 swift run kastan-cli departures --station 'Frýdek-Místek (stanice)' --timetable vlaky
 swift run kastan-cli 'Frýdek-Místek (stanice)' --timetable vlaky
@@ -395,11 +400,14 @@ swift run kastan-cli departures --station "Ostrava,Hrabůvka,Benzina" --timetabl
 swift run kastan-cli "Ostrava,Hrabůvka,Benzina" --timetable odis --time 16:00
 ```
 
-With `departures`, you can put a known timetable ID, name or shortcut before the station.
+With either command, you can put a known timetable ID, name or shortcut before the station.
 For example, `kastan departures fm "Frýdek,Na Veselé"` is equivalent to
 `kastan departures -T fm "Frýdek,Na Veselé"`. A single argument always names the station.
 Use `-T` for custom IDOS slugs or when specifying the station with `--station` or `--from`.
-Without `departures`, two positional arguments select a connection between two places.
+Without a command name, two positional arguments select a connection between two places.
+
+Both commands return the same JSON structure. The `departures` array contains the results.
+`request.isArrival` is `true` for arrivals and `false` for departures, including when a flag changes the mode.
 
 Kaštan sends plain station names directly to IDOS for both departures and arrivals. You can narrow the
 search with a place type qualifier or `--place-type`. If the board is empty, check the available names
@@ -408,7 +416,7 @@ argument shown under the intended stop.
 
 In the shorthand form, a hyphen can be part of a name or separate two places. Kaštan treats a saved
 alias or an exact station name such as `Frýdek-Místek` as a station board. It checks the IDOS station
-catalog to distinguish a name from a route such as `Praha-Brno`. Use `departures` or `connections` to
+catalog to distinguish a name from a route such as `Praha-Brno`. Use `departures`, `arrivals` or `connections` to
 choose the search explicitly and skip this check.
 
 ### Station Timetables
@@ -454,7 +462,7 @@ without that chooser is rejected before a network request.
 
 ### Service Details
 
-Load a complete route using a service ID from verbose departure output or from `legs[].id` in the
+Load a complete route using a service ID from verbose departure or arrival output or from `legs[].id` in the
 connections JSON. Replace `<service-id>` with the complete value shown for the service:
 
 ```sh
@@ -515,9 +523,9 @@ the first and last legs don't already show both endpoints. With `--verbose`, lab
 connections follow the time summary. The output also shows tariff zones, platforms, carriers, and delay
 information when IDOS supplies them. In
 verbose terminal output, each leg shows the departure and arrival stops on separate lines, with tariff zones
-and platform details indented below the stop they belong to. The verbose terminal output of `departures`
+and platform details indented below the stop they belong to. The verbose terminal output of `departures` and `arrivals`
 also puts the tariff zone and platform on separate indented lines below each result.
-With `--verbose`, the text, Markdown, and HTML results of `connections` and `departures` show the full bus line
+With `--verbose`, the text, Markdown, and HTML results of `connections`, `departures`, and `arrivals` show the full bus line
 number when IDOS supplies it, for example `Bus 980 (863980)`.
 Human-readable connection rows use semantic markers for their time summary, detail link, carrier, delay
 status, and transport mode; an unknown transport mode uses a generic route marker. Text output expands a compact
@@ -553,10 +561,10 @@ group, as in `-vxT odis`.
 Options that take a value accept both `--option value` and `--option=value`. Use the attached form for
 non-numeric values starting with a hyphen. Kaštan rejects unknown options and missing values.
 `--date` / `-d` accepts `d.m.yyyy` or `yyyy-mm-dd`. `--time` / `-m` accepts `h:mm`.
-In IDOS, the default search starts at the current date and time and looks for departures. The default output
-format is `text`.
+IDOS searches start at the current date and time by default. The `arrivals` command uses arrival time.
+Connections and departure boards use departure time by default. The default output format is `text`.
 `--limit` / `-l` accepts a positive integer. Its defaults are 8 for `suggest`, 5 for
-`connections`, and 10 for `departures`.
+`connections`, and 10 for both `departures` and `arrivals`.
 Help shows concrete defaults in parentheses where the options are listed. Use timetable-specific help to see the
 defaults IDOS publishes for that timetable.
 
@@ -588,7 +596,7 @@ swift run kastan-cli aliases remove home
 swift run kastan-cli aliases path
 ```
 
-Use aliases as endpoints and via places in `connections`, as the station in `departures`, or as the
+Use aliases as endpoints and via places in `connections`, as the station in `departures` or `arrivals`, or as the
 stop and direction in `station-timetables`:
 
 ```sh
@@ -597,7 +605,7 @@ swift run kastan-cli departures --station work --time 16:00
 ```
 
 When saving an alias, Kaštan still checks for ambiguous station names so you can choose the intended stop.
-When you qualify a place with its type, Kaštan saves the exact station selection for `connections` and `departures`.
+When you qualify a place with its type, Kaštan saves the exact station selection for `connections`, `departures`, and `arrivals`.
 When all aliases use the same timetable, Kaštan selects it automatically. A timetable specified before the
 places or with `--timetable` must match every used alias. Each saved alias stays bound to its data source and
 stable timetable identifier. Kaštan refreshes its display name from the active catalog and refuses to send
@@ -612,7 +620,7 @@ or a custom IDOS URL slug. Names work in either output language. Case and diacri
 
 Quote names containing spaces. For city timetables, `Žďár nad Sázavou`, `MHD Žďár nad Sázavou`
 and `Urban Public Transport Žďár nad Sázavou` all select the same timetable. You can also put
-a quoted catalog name before two places in a connection search or before the station in `departures`.
+a quoted catalog name before two places in a connection search or before the station in `departures` or `arrivals`.
 
 You can also type the first letters of each word in order. For example, `kastan 'vla aut' Praha Brno`
 selects **Vlaky + autobusy**. Use `-T 'ž n s'`, `-T 'z n s'` or `-T 'ž sá'` for **Žďár nad Sázavou**.
@@ -628,7 +636,7 @@ swift run kastan-cli timetables
 ```
 
 For IDOS, Kaštan accepts these case-insensitive shortcuts before two places in a connection search,
-before the station in `departures`, and anywhere you can use `-T` or `--timetable`.
+before the station in `departures` or `arrivals`, and anywhere you can use `-T` or `--timetable`.
 
 | Czech | English | Timetable ID | Example |
 | --- | --- | --- | --- |

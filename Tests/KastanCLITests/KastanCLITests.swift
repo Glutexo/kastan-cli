@@ -63,6 +63,7 @@ func commandRejectsMissingOptionValues(arguments: [String]) async {
     ["suggest", "--stations-only", "Praha"],
     ["connections", "Praha", "Brno"],
     ["departures", "Praha"],
+    ["arrivals", "Praha"],
 ], ["0", "-1", "many"])
 func queryCommandsRequirePositiveLimits(command: [String], value: String) async {
     let runner = englishCommandRunner(client: MockIDOSClient())
@@ -104,7 +105,7 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
         .filter { !$0.hasPrefix("    ") }
         .map { $0.split(separator: " ").first.map(String.init) ?? "" }
     #expect(commandRows == [
-        "connections", "departures", "station-timetables", "",
+        "connections", "departures", "arrivals", "station-timetables", "",
         "timetables", "suggest", "connection-detail", "service", "delay-history", "",
         "aliases", "",
     ])
@@ -231,7 +232,7 @@ func delayHistoryLocalizesTimeouts(language: String, wrapped: Bool) async {
     #expect(foreign.hasPrefix("❌ Error:"))
 }
 
-@Test(arguments: ["cs", "en"], ["connections", "departures", "timetables"])
+@Test(arguments: ["cs", "en"], ["connections", "departures", "arrivals", "timetables"])
 func idosHelpExplainsTimetableShortcuts(language: String, command: String) async {
     let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": "40"])
     let help = await runner.output(for: [command, "--help", "--language", language])
@@ -403,6 +404,7 @@ func calendarHelpShowsCopyableExamplesUnderTheirOptions(width: Int, language: St
 @Test(arguments: [
     ["suggest", "--stations-only", "--limit", "--timetable", "'Frýdek-Místek (station)'"],
     ["departures", "--station", "--arrival", "--verbose"],
+    ["arrivals", "--station", "-a, --arrival", "-p, --departure", "--verbose"],
     ["station-timetables", "-L, --line", "--municipality", "--whole-week",
      "--from 'Strašnická (stop)'", "--to 'Sídliště Libuš (stop)'"],
     ["service", "<service-id>", "--timetable"],
@@ -440,6 +442,7 @@ func connectionHelpShowsOnlyUsageAndOptionsForConnections(arguments: [String], l
 
     #expect(usage.contains("\n  kastan connections "))
     #expect(!usage.contains("  kastan departures "))
+    #expect(!usage.contains("  kastan arrivals "))
     #expect(!usage.contains("  kastan station-timetables "))
     #expect(help.contains(connectionGroup))
     #expect(!help.contains(stationGroup))
@@ -471,19 +474,27 @@ func connectionHelpShowsOnlyUsageAndOptionsForConnections(arguments: [String], l
 }
 
 @Test(arguments: ["cs", "en"], [40, 80])
-func departureHelpShowsTheStationTypeExample(language: String, width: Int) async throws {
+func boardHelpShowsTheDefaultModeAndStationTypeExamples(language: String, width: Int) async throws {
     let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
-    let help = await runner.output(for: ["departures", "--help", "--language", language])
-    #expect(help.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains("departures [id] station"))
-    #expect(help.contains(language == "cs" ? "Zobrazí také ID spoje." : "Also shows the service ID."))
     let station = language == "cs" ? "stanice" : "station"
     let example = "--station 'Frýdek-Místek (\(station))'"
+    let arrival = language == "cs" ? "(výchozí: příjezd)" : "(default: arrival)"
+    let departure = language == "cs" ? "(výchozí: odjezd)" : "(default: departure)"
 
-    let line = try #require(help.split(separator: "\n").first {
-        $0.trimmingCharacters(in: .whitespaces) == example
-    })
-    #expect(line.count <= width)
-    #expect(help.contains("--from 'Frýdek-Místek (\(station))'"))
+    for command in ["departures", "arrivals"] {
+        let help = await runner.output(for: [command, "--help", "--language", language])
+        let text = help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        #expect(text.contains("\(command) [id] station"))
+        #expect(text.contains(arrival) == (command == "arrivals"))
+        #expect(text.contains(departure) == (command == "departures"))
+        #expect(text.contains(language == "cs" ? "(výchozí: 10)" : "(default: 10)"))
+        #expect(help.contains(language == "cs" ? "Zobrazí také ID spoje." : "Also shows the service ID."))
+        let line = try #require(help.split(separator: "\n").first {
+            $0.trimmingCharacters(in: .whitespaces) == example
+        })
+        #expect(line.count <= width)
+        #expect(help.contains("--from 'Frýdek-Místek (\(station))'"))
+    }
 }
 
 @Test(arguments: ["cs", "en"])
@@ -1646,7 +1657,7 @@ func connectionDetailShowsTheFullBusLineOnlyInVerboseOutput(format: String, deta
     #expect(!verbose.contains("863980 57"))
 }
 
-@Test(arguments: ["connections", "departures"], ["text", "markdown", "html", "json"])
+@Test(arguments: ["connections", "departures", "arrivals"], ["text", "markdown", "html", "json"])
 func verboseResultsIncludeFullBusLineNumbersWhenAvailable(command: String, format: String) async {
     let serviceID = "odis:1-2041-08.12.2026 15:49:00"
     let unavailableID = "odis:1-2046-08.12.2026 16:11:00"
@@ -1658,7 +1669,8 @@ func verboseResultsIncludeFullBusLineNumbersWhenAvailable(command: String, forma
         TransitDeparture(id: $0, time: "15:49", lineName: "Bus 980", transportMode: .bus, destination: "Rožnov")
     }
     let runner = englishCommandRunner(client: MockIDOSClient(
-        expectedConnectionTimetable: "odis", connectionResults: [first, second], departureResults: departures,
+        expectedConnectionTimetable: "odis", connectionResults: [first, second],
+        expectedDepartureIsArrival: command == "arrivals", departureResults: departures,
         loadServiceDetail: { id, timetable, language in
             #expect(format != "json")
             #expect(language == .czech)
@@ -2055,13 +2067,17 @@ func knownTimetableCanPrecedeTwoPlaces(arguments: [String]) async {
 }
 
 @Test(arguments: [
-    ["departures", "fm", "Frýdek,Na,veselé"],
-    ["departures", "frydekmistek", "--arrival", "Frýdek,Na,veselé"],
-    ["departures", "MHD Frýdek-Místek", "Frýdek,Na,veselé", "-l", "1"],
-    ["departures", "frý mís", "Frýdek,Na,veselé"],
+    ["departures", "fm", "Frýdek,Na,veselé"]: false,
+    ["departures", "frydekmistek", "--arrival", "Frýdek,Na,veselé"]: true,
+    ["departures", "MHD Frýdek-Místek", "Frýdek,Na,veselé", "-l", "1"]: false,
+    ["departures", "frý mís", "Frýdek,Na,veselé"]: false,
+    ["arrivals", "fm", "Frýdek,Na,veselé"]: true,
+    ["arrivals", "fm", "Frýdek,Na,veselé", "--departure"]: false,
+    ["arrivals", "-p", "fm", "Frýdek,Na,veselé"]: false,
+    ["arrivals", "fm", "Frýdek,Na,veselé", "--arrival"]: true,
+    ["arrivals", "-a", "fm", "Frýdek,Na,veselé"]: true,
 ])
-func knownTimetableCanPrecedeADepartureStation(arguments: [String]) async {
-    let arrival = arguments.contains("--arrival")
+func knownTimetableCanPrecedeABoardStation(arguments: [String], arrival: Bool) async {
     let client = MockIDOSClient(
         expectedDepartureTimetable: "frydekmistek", expectedStation: "Frýdek,Na,veselé",
         expectedDepartureIsArrival: arrival, rejectsSuggestions: true
@@ -3415,18 +3431,23 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(output.contains("\u{001B}[1m16:03\u{001B}[0m"))
 }
 
-@Test func departuresCommandPrintsJSON() async throws {
-    let output = await englishCommandRunner(client: MockIDOSClient(expectedDepartureIsArrival: true)).output(
-        for: [
-            "departures", "--station", "Ostrava,Hrabůvka,Benzina", "--timetable", "odis",
-            "--time", "16:00", "--arrival", "--format", "json", "--limit", "1",
+@Test(arguments: [
+    ["departures", "--arrival"]: true,
+    ["arrivals"]: true,
+    ["arrivals", "--departure"]: false,
+])
+func boardJSONPreservesTheDeparturesArrayAndSelectedMode(arguments: [String], arrival: Bool) async throws {
+    let output = await englishCommandRunner(client: MockIDOSClient(expectedDepartureIsArrival: arrival)).output(
+        for: arguments + [
+            "--station", "Ostrava,Hrabůvka,Benzina", "--timetable", "odis",
+            "--time", "16:00", "--format", "json", "--limit", "1",
         ]
     )
     let json = try jsonDictionary(output)
     let request = json["request"] as? [String: Any]
 
     #expect(request?["station"] as? String == "Ostrava,Hrabůvka,Benzina")
-    #expect(request?["isArrival"] as? Bool == true)
+    #expect(request?["isArrival"] as? Bool == arrival)
     #expect((json["departures"] as? [[String: Any]])?.first?["lineName"] as? String == "Bus 980")
 }
 
@@ -3459,12 +3480,16 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(output.contains("| 1 | **16:03** | 🚌 <span style=\"color: #0000FF\">Bus 980</span> | Rožnov p.Radh.,,aut.st. | 70 | 1 | Frýdek-Místek,Místek,Anenská | Transdev Slezsko a.s. | Currently no delay | `odis:1-4286-18.06.2026 16:03:00` |"))
 }
 
-@Test func departuresCommandRejectsUnknownOptions() async {
-    let output = await englishCommandRunner(client: MockIDOSClient()).output(
-        for: ["departures", "--station", "Ostrava,Hrabůvka,Benzina", "--unknown"]
-    )
+@Test(arguments: ["departures", "arrivals"])
+func boardCommandsReportErrorsForTheInvokedCommand(command: String) async {
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let output = await runner.output(for: [command, "--station", "Ostrava,Hrabůvka,Benzina", "--unknown"])
+    let missing = await runner.output(for: [command])
+    let unsupported = await runner.output(for: [command, "Praha", "--format", "ics"])
 
     #expect(output.contains("❌ Error: Unknown option: --unknown."))
+    #expect(missing.contains("Usage: kastan \(command) [id] station"))
+    #expect(unsupported.contains("iCal output is not available for \(command)."))
 }
 
 @Test(arguments: [
@@ -3849,12 +3874,13 @@ private let connectionInvocations = [
     ["-f", "Praha", "-t", "Brno", "-T", "vlaky"],
 ]
 
-private let connectionAndDepartureInvocations = connectionInvocations + [
+private let journeyInvocations = connectionInvocations + [
     ["departures", "Praha", "-T", "pid"],
+    ["arrivals", "Praha", "-T", "pid"],
     ["Praha", "-T", "pid"],
 ]
 
-@Test(arguments: connectionAndDepartureInvocations, [
+@Test(arguments: journeyInvocations, [
     ["--arrival", "--departure"], ["--departure", "--arrival"],
     ["--arrival", "-p"], ["-p", "--arrival"],
     ["-a", "--departure"], ["--departure", "-a"],
