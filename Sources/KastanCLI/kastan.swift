@@ -2719,6 +2719,7 @@ private enum OutputFormat: String {
         let value = output.detailReference ?? service.id
         let icon = output.detailReference == nil ? "🆔" : "🔗"
         let groups = TransitServiceInformation.groups(in: service.serviceInformation)
+        let zoneHeader = "🗺️ \(localization.text(.tariffZone))"
         switch self {
         case .text:
             // The pin occupies two terminal columns, in addition to the space before it.
@@ -2731,7 +2732,7 @@ private enum OutputFormat: String {
             let stops = service.stops.enumerated().map { index, stop in
                 var details: [String] = []
                 if let tariffZone = stop.tariffZone {
-                    details.append(localization.text(.tariffZoneInline, tariffZone))
+                    details.append("🗺️ " + localization.text(.tariffZoneInline, tariffZone))
                 }
                 if let platformTrack = stop.platformTrack {
                     details.append(localization.platformTrack(platformTrack))
@@ -2811,7 +2812,7 @@ private enum OutputFormat: String {
 
             ### 🛤️ \(localization.text(.route))
 
-            | # | \(localization.text(.station)) | \(localization.text(.arrival)) | \(localization.text(.departure)) | \(localization.text(.tariffZone)) | \(localization.text(.platform)) | \(localization.text(.track)) | \(localization.text(.platformTrack)) | \(localization.text(.distance)) | \(localization.text(.notes)) |
+            | # | \(localization.text(.station)) | \(localization.text(.arrival)) | \(localization.text(.departure)) | \(zoneHeader) | \(localization.text(.platform)) | \(localization.text(.track)) | \(localization.text(.platformTrack)) | \(localization.text(.distance)) | \(localization.text(.notes)) |
             | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
             \(rows)\(information)
             """
@@ -2864,7 +2865,7 @@ private enum OutputFormat: String {
                 \(HTML.table(
                     headers: [
                         "#", localization.text(.station), localization.text(.arrival),
-                        localization.text(.departure), localization.text(.tariffZone),
+                        localization.text(.departure), zoneHeader,
                         localization.text(.platform), localization.text(.track),
                         localization.text(.platformTrack), localization.text(.distance),
                         localization.text(.notes),
@@ -3519,6 +3520,9 @@ private enum ServiceStopNote {
         }
         if normalized.contains("rail station") ||
             normalized.contains("railway station") ||
+            normalized.contains("transfer to train") ||
+            normalized.contains("transfer to the train") ||
+            normalized.contains("prestup na vlak") ||
             normalized.contains("zeleznicni stanice") ||
             normalized.contains("zeleznicni dopravu")
         {

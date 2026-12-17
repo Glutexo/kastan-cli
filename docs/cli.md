@@ -543,6 +543,9 @@ tracks, distance, stop notes, and service information. In terminal output, times
 In `11:53 → 12:04 Praha hl.n.`, the train arrives at 11:53 and departs at 12:04.
 If both times are the same, Kaštan shows the time once. The distance appears below the stop number,
 beside the first available detail. Other details and notes line up under the time, one per line.
+A 🗺️ marks the stop’s tariff zone and 🚉 marks a train transfer. Markdown and HTML show the map
+in the column heading. JSON stores the zone value (for example, `1-2`) in `tariffZone` and keeps the
+transfer text in `notes`.
 
 Text, Markdown, and HTML round distances to the nearest kilometre by default, with half kilometres
 rounded up. Use `--verbose` (`-v`) to keep the published decimal places. For example, `6 km` becomes

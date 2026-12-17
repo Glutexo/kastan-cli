@@ -3652,7 +3652,7 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
            🚧 Traffic restrictions
 
     2. 📍  \u{001B}[1m11:53\u{001B}[0m → \u{001B}[1m12:04\u{001B}[0m Praha hl.n.
-    7 km   tariff zone P
+    7 km   🗺️ tariff zone P
            🚇 transfer to the undeground
 
     3. 📍  \u{001B}[1m15:44\u{001B}[0m Brno hl.n.
@@ -3683,7 +3683,7 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     2. 📍 Místek,poliklinika
 
     3. 📍 \u{001B}[1m12:51\u{001B}[0m Baška,Hodoňovice,Kamenec
-    22 km tarifní zóna 49,511
+    22 km 🗺️ tarifní zóna 49,511
           nástupiště 2
     """))
 }
@@ -3714,8 +3714,8 @@ func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
     #expect(english.contains("6.019 km"))
     #expect(english.contains("6.500 km"))
     if format == "text" {
-        #expect(rounded.contains("1. 📍 Anděl\n6 km  tarifní zóna P"))
-        #expect(verbose.contains("1. 📍    Anděl\n6,019 km tarifní zóna P"))
+        #expect(rounded.contains("1. 📍 Anděl\n6 km  🗺️ tarifní zóna P"))
+        #expect(verbose.contains("1. 📍    Anděl\n6,019 km 🗺️ tarifní zóna P"))
     }
 }
 
@@ -3735,7 +3735,7 @@ func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
     9 km
 
     10. 📍 Tenth
-    10 km  tariff zone A
+    10 km  🗺️ tariff zone A
            platform 2
 
     11. 📍 Last
@@ -3746,6 +3746,37 @@ func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
     10 km tariff zone A
           platform 2
     """))
+}
+
+@Test func serviceStopShowsODISZoneAndRailTransfer() async throws {
+    let runner = englishCommandRunner(client: MockIDOSClient(loadServiceDetail: { id, timetable, _ in
+        TransitServiceDetail(id: id, timetable: timetable, name: "Bus", stops: [
+            .init(name: "Svinov,nádraží", tariffZone: "1-2", platform: "N1", notes: ["přestup na vlak"]),
+        ])
+    }))
+    let args = ["detail", "odis:2-6919-17.12.2026@14:53:00", "--language", "cs"]
+    let text = await runner.output(for: args)
+    let plain = await runner.output(for: args + ["--no-emoji"])
+    let markdown = await runner.output(for: args + ["-o", "markdown"])
+    let html = await runner.output(for: args + ["-o", "html"])
+    let json = await runner.output(for: args + ["-o", "json"])
+
+    #expect(text.contains("🗺️ tarifní zóna 1-2"))
+    #expect(text.contains("nástupiště N1"))
+    #expect(text.contains("🚉 přestup na vlak"))
+    #expect(plain.contains("tarifní zóna 1-2"))
+    #expect(plain.contains("přestup na vlak"))
+    #expect(!plain.contains("🗺️") && !plain.contains("🚉"))
+    #expect(markdown.contains("| 🗺️ Tarifní zóna |"))
+    #expect(markdown.contains("| 1-2 | N1 |"))
+    #expect(markdown.contains("| 🚉 přestup na vlak |"))
+    #expect(html.contains("<th scope=\"col\">🗺️ Tarifní zóna</th>"))
+    #expect(html.contains("<td>1-2</td><td>N1</td>"))
+    #expect(html.contains("<td>🚉 přestup na vlak</td>"))
+    let service = try #require(try jsonDictionary(json)["service"] as? [String: Any])
+    let stop = try #require((service["stops"] as? [[String: Any]])?.first)
+    #expect(stop["tariffZone"] as? String == "1-2")
+    #expect(stop["notes"] as? [String] == ["přestup na vlak"])
 }
 
 @Test func detailWithServiceIDNestsOnlyTariffZoneDescriptions() async throws {
@@ -3782,7 +3813,7 @@ func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
     #expect(output.contains("🆔 **Service ID:** `vlaky:0-74552-18.06.2026 12:04:00`"))
     #expect(output.contains("📅 **Date:** Thursday, June 18, 2026"))
     #expect(output.contains("🗂️ **Timetable:** Trains"))
-    #expect(output.contains("| # | Station | Arrival | Departure | Tariff Zone | Platform | Track | Platform/Track | Distance | Notes |"))
+    #expect(output.contains("| # | Station | Arrival | Departure | 🗺️ Tariff Zone | Platform | Track | Platform/Track | Distance | Notes |"))
     #expect(output.contains("| 2 | Praha hl.n. | **11:53** | **12:04** | P |  |  |  | 7 km | 🚇 transfer to the undeground |"))
     #expect(output.contains("| 3 | Brno hl.n. | **15:44** |  |  |  |  | 3/1 | 262 km | ♿ wheelchair accessible station<br>🚉 rail station |"))
     #expect(output.contains("- 🚧 Planned traffic restriction"))
