@@ -1340,7 +1340,8 @@ struct CommandRunner {
                 let run = reference ?? IDOSConnectionReference(serviceID: serviceID)
                     ?? IDOSConnectionReference(serviceID: "\(timetable.identifier):\(serviceID)")
                 if let run {
-                    calendarCommand = "\(localization.executableName) calendar \(run.compact)"
+                    let command = "\(localization.executableName) calendar \(run.compact)"
+                    calendarCommand = localization.usesColor ? Terminal.cyan(command) : command + " --no-color"
                 }
             }
             return try format.renderServiceDetail(
@@ -2565,7 +2566,10 @@ private enum OutputFormat: String {
         var body: String { calendar.display(localization: localization) }
         switch self {
         case .text:
-            return "\(title)\n\n\(body)"
+            let text = localization.usesColor
+                ? calendar.display(localization: localization, style: Terminal.calendarStatus)
+                : body
+            return "\(title)\n\n\(text)"
         case .markdown:
             return "## \(Markdown.detailText(title))\n\n```text\n\(body)\n```"
         case .html:
@@ -2760,24 +2764,21 @@ private enum OutputFormat: String {
                 }
                 let distance = distances[index]
                 let number = "\(index + 1)."
-                let padding = verbose ? String(repeating: " ", count: columnWidth - number.count - pinWidth) : ""
-                let heading = stop.heading(marker: number + pin + padding, emphasizeTime: Terminal.bold, escape: { $0 })
-                if !verbose {
-                    var title = [heading, stop.tariffZone ?? ""]
-                    var notes: [String] = []
+                let padding = String(repeating: " ", count: columnWidth - number.count - pinWidth)
+                var heading = stop.heading(marker: number + pin + padding, emphasizeTime: Terminal.bold, escape: { $0 })
+                if verbose {
+                    details += stop.notes.map(ServiceStopNote.render)
+                } else {
+                    if let zone = stop.tariffZone, !zone.isEmpty { heading += " " + zone }
                     for note in stop.notes {
                         if localization.usesEmoji, let symbol = ServiceStopNote.emoji(for: note) {
-                            title.append(symbol)
-                        } else {
-                            notes.append(note)
+                            heading += " " + symbol
+                        } else if !note.isEmpty {
+                            details.append(note)
                         }
                     }
-                    let first = title.filter { !$0.isEmpty }.joined(separator: " ")
-                    let second = ([distance] + details).filter { !$0.isEmpty }.joined(separator: " ")
-                    return ([first, second] + notes).filter { !$0.isEmpty }.joined(separator: "\n")
                 }
 
-                details += stop.notes.map(ServiceStopNote.render)
                 guard !details.isEmpty else { return distance.isEmpty ? heading : "\(heading)\n\(distance)" }
                 let prefix = distance.padding(toLength: columnWidth + 1, withPad: " ", startingAt: 0)
                 return heading + "\n" + prefix + details.joined(separator: "\n" + indent)
@@ -4375,6 +4376,19 @@ private enum Terminal {
 
     static func gray(_ text: String) -> String {
         "\(grayCode)\(text)\(resetCode)"
+    }
+
+    static func cyan(_ text: String) -> String {
+        "\u{001B}[36m\(text)\(resetCode)"
+    }
+
+    /// Keep the same status colors on the legend, calendar cells and single-day results.
+    static func calendarStatus(_ status: ServiceCalendar.Status, _ text: String) -> String {
+        switch status {
+        case .runs: "\u{001B}[32m\(text)\(resetCode)"
+        case .doesNotRun: "\u{001B}[31m\(text)\(resetCode)"
+        case .informationUnavailable: gray(text)
+        }
     }
 
     static func lineName(_ name: String, mode: TransitTransportMode?) -> String {

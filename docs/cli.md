@@ -385,6 +385,8 @@ Replace the example link or ID with one from your search. Keep the date in the l
 Use `-d` or `--date` to check a single operating day in the provider's time zone. Without it,
 text, Markdown, and HTML show all available months, with weeks starting on Monday.
 `+` means the service runs, `−` means it does not run, and `?` means the information is unavailable.
+The terminal shows these states in green, red and gray respectively, including in the legend and
+single-day results. Use `--no-color` to keep the same layout and markers without colors.
 Dates outside the returned calendar also give an unavailable result. Kaštan uses the published
 operating days and makes no guesses from service notes. If IDOS cannot supply the calendar,
 the command reports an error. For an iCalendar event, use `detail --format ics`.
@@ -543,18 +545,20 @@ tracks, distance, stop notes, and service information. In terminal output, each 
 number and a 📍 marker. Times appear before the stop name.
 In `11:53 → 12:04 Praha hl.n.`, the train arrives at 11:53 and departs at 12:04.
 If both times are the same, Kaštan shows the time once. By default, the tariff zone and symbols for
-common stop notes follow the name. The next line shows the distance and platform or track when available.
+common stop notes follow the name. The distance appears under the stop number. The platform or track
+lines up with the time across the entire route.
 
 ```text
 25. 📍 14:57 Náměstí Republiky 1-2 🚉
-14 km nástupiště D
+14 km  nástupiště D
 ```
 
 In this example, `1-2` is the tariff zone and 🚉 marks a train transfer. Notes without a specific symbol
 keep their full text. Use `--no-emoji` to hide the pins and read all notes as text. Stop numbers remain visible.
 With `--verbose` (`-v`), the distance appears below the stop number alongside labelled details and full notes.
 When IDOS lists operating days, the verbose terminal output includes a command to open the service calendar
-immediately below the last operating rule.
+immediately below the last operating rule. The command appears in cyan. With `--no-color`, it appears
+in plain text and includes `--no-color` so the calendar also opens without colors.
 
 ```text
 📅 jede v X
@@ -605,7 +609,7 @@ swift run kastan-cli timetables --format json
 ```
 
 Text retains IDOS line colors as ANSI colors. Markdown and HTML retain them as portable inline styles. Use
-`--no-color` to omit line and detail link colors and use the browser's default colors in HTML. Use `--no-emoji` to omit emoji
+`--no-color` to omit line, link and calendar colors and use the browser's default colors in HTML. Use `--no-emoji` to omit emoji
 from the results, help, and error messages. Both flags apply to all commands and can be used together. Times
 retain their emphasis and JSON and iCalendar exports retain their data. Terminal lists have a blank line after
 their heading and between numbered results.

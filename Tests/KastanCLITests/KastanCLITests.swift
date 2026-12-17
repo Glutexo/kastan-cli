@@ -159,10 +159,13 @@ func verboseServiceDetailPrintsUsableCalendarCommand(input: [String]) async thro
     let compact = await runner.output(for: args)
     let verbose = await runner.output(for: args + ["--verbose"])
     #expect(!compact.contains("kastan calendar"))
-    #expect(verbose.contains("   📅 jede v X\n      kastan calendar vlaky:0-74552-18.06.2026@12:04:00"))
-    let line = try #require(verbose.split(separator: "\n").first { $0.contains("kastan calendar") })
+    #expect(verbose.contains("   📅 jede v X\n      \u{001B}[36mkastan calendar vlaky:0-74552-18.06.2026@12:04:00\u{001B}[0m"))
+    let plain = await runner.output(for: args + ["-v", "--no-color"])
+    let line = try #require(plain.split(separator: "\n").first { $0.contains("kastan calendar") })
+    #expect(line == "      kastan calendar vlaky:0-74552-18.06.2026@12:04:00 --no-color")
     let calendar = await runner.output(for: line.split(separator: " ").dropFirst().map(String.init))
     #expect(calendar.contains("Operating calendar · Train"))
+    #expect(!calendar.contains("\u{001B}"))
 }
 
 @Test(arguments: ["odis:2-6919-17.12.2026@14:53:00", "odis:2-6919-17.12.2026 14:53:00"])
@@ -179,7 +182,7 @@ func verboseServiceDetailPrintsCalendarOnlyOnceBelowLastRule(input: String) asyn
     #expect(output.contains("""
        jede v X
        nejede v sobotu
-          kaštan calendar odis:2-6919-17.12.2026@14:53:00
+          \u{001B}[36mkaštan calendar odis:2-6919-17.12.2026@14:53:00\u{001B}[0m
        Další informace
     """))
     #expect(output.components(separatedBy: "kaštan calendar").count == 2)
@@ -187,7 +190,9 @@ func verboseServiceDetailPrintsCalendarOnlyOnceBelowLastRule(input: String) asyn
 
 @Test(arguments: ["text", "markdown", "html"])
 func operatingCalendarShowsProviderMonthsAndWeekdays(format: String) async {
-    let output = await serviceCalendarRunner().output(for: ["calendar", calendarReference, "-o", format, "--no-emoji"])
+    let args = ["calendar", calendarReference, "-o", format, "--no-emoji"]
+    let output = await serviceCalendarRunner().output(for: format == "text" ? args + ["--no-color"] : args)
+    #expect(!output.contains("\u{001B}"))
     #expect(output.contains("Operating calendar · Train"))
     #expect(!output.contains("📅"))
     #expect(output.contains("June 2026"))
@@ -195,6 +200,29 @@ func operatingCalendarShowsProviderMonthsAndWeekdays(format: String) async {
     #expect(output.contains("29+ 30−"))
     #expect(output.contains("Mo  Tu  We  Th  Fr  Sa  Su\n         1?"))
     #expect(output.contains("? information unavailable"))
+}
+
+@Test func operatingCalendarColorsMatchMarkersWithoutChangingLayout() async {
+    let runner = serviceCalendarRunner()
+    let args = ["calendar", calendarReference]
+    let colored = await runner.output(for: args)
+    let plain = await runner.output(for: ["--no-color"] + args)
+    #expect(colored.contains("\u{001B}[32m+ runs\u{001B}[0m"))
+    #expect(colored.contains("\u{001B}[31m− does not run\u{001B}[0m"))
+    #expect(colored.contains("\u{001B}[90m? information unavailable\u{001B}[0m"))
+    #expect(colored.contains("\u{001B}[32m29+\u{001B}[0m \u{001B}[31m30−\u{001B}[0m"))
+    #expect(colored.contains("\u{001B}[90m 1?\u{001B}[0m"))
+    #expect(colored.replacingOccurrences(of: "\u{001B}\\[[0-9]+m", with: "", options: .regularExpression) == plain)
+}
+
+@Test(arguments: [
+    "connections", "arrivals", "departures", "timetables", "suggest", "station-timetables",
+    "detail", "calendar", "delay-history", "aliases",
+])
+func allCommandsOfferNoColor(command: String) async {
+    let help = await englishCommandRunner(client: MockIDOSClient()).output(for: [command, "--no-color", "--help"])
+    #expect(help.contains("--no-color"))
+    #expect(!help.contains("Unknown option"))
 }
 
 @Test(arguments: [
@@ -215,7 +243,9 @@ func operatingCalendarChecksOneCivilDay(date: String, status: String) async thro
     let args = ["calendar", "0-74552-18.06.2026 12:04:00", "-T", "v", "--language", "cs"]
     let output = await runner.output(for: args + ["--date=30.6.2026"])
     #expect(output.contains("Kalendář provozu · Vlak"))
-    #expect(output.contains("30. června 2026 · nejede"))
+    #expect(output.contains("30. června 2026 · \u{001B}[31mnejede\u{001B}[0m"))
+    let plain = await runner.output(for: args + ["--date=30.6.2026", "--no-color"])
+    #expect(plain.contains("30. června 2026 · nejede"))
     let json = try jsonDictionary(await runner.output(for: args + ["-o", "json"]))
     let days = try #require(json["days"] as? [[String: Any]])
     #expect(days.compactMap { $0["status"] as? String } == ["runs", "doesNotRun", "informationUnavailable"])
@@ -3679,13 +3709,13 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     #expect(compact.contains("""
     🛤️ Route:
 
-    1. 📍 \u{001B}[1m11:45\u{001B}[0m Praha-Zahradní Město 🚧
-    0 km track 3
+    1. 📍  \u{001B}[1m11:45\u{001B}[0m Praha-Zahradní Město 🚧
+    0 km   track 3
 
-    2. 📍 \u{001B}[1m11:53\u{001B}[0m → \u{001B}[1m12:04\u{001B}[0m Praha hl.n. P 🚇
+    2. 📍  \u{001B}[1m11:53\u{001B}[0m → \u{001B}[1m12:04\u{001B}[0m Praha hl.n. P 🚇
     7 km
 
-    3. 📍 \u{001B}[1m15:44\u{001B}[0m Brno hl.n. ♿ 🚉
+    3. 📍  \u{001B}[1m15:44\u{001B}[0m Brno hl.n. ♿ 🚉
     262 km platform 3 track 1
     """))
 
@@ -3766,7 +3796,7 @@ func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
     }
 }
 
-@Test func verboseServiceDistancesAlignWithDoubleDigitStopNumbers() async {
+@Test func serviceDistancesAlignWithDoubleDigitStopNumbers() async {
     let runner = englishCommandRunner(client: MockIDOSClient(loadServiceDetail: { id, timetable, _ in
         var stops = Array(repeating: TransitServiceStop(name: "Stop"), count: 8)
         stops.append(.init(name: "Ninth", distance: "9 km"))
@@ -3774,9 +3804,20 @@ func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
         stops.append(.init(name: "Last", platform: "3"))
         return TransitServiceDetail(id: id, timetable: timetable, name: "Bus", stops: stops)
     }))
-    let args = ["detail", "frydekmistek:0-410-17.12.2026@12:51:00", "-v"]
-    let output = await runner.output(for: args)
-    let plain = await runner.output(for: args + ["--no-emoji"])
+    let args = ["detail", "frydekmistek:0-410-17.12.2026@12:51:00"]
+    let compact = await runner.output(for: args)
+    let output = await runner.output(for: args + ["-v"])
+    let plain = await runner.output(for: args + ["-v", "--no-emoji"])
+    #expect(compact.contains("""
+    9. 📍  Ninth
+    9 km
+
+    10. 📍 Tenth A
+    10 km  platform 2
+
+    11. 📍 Last
+           platform 3
+    """))
     #expect(output.contains("""
     9. 📍  Ninth
     9 km
@@ -3818,14 +3859,14 @@ func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
     14 km nástupiště D
 
     2. 📍 Další 🔔
-    nástupiště 1
-    Dočasně přemístěna
+          nástupiště 1
+          Dočasně přemístěna
     """))
     #expect(verbose.contains("14,000 km 🗺️ tarifní zóna 1-2"))
     #expect(verbose.contains("nástupiště D"))
     #expect(verbose.contains("🚉 přestup na vlak"))
     #expect(!verbose.contains("kastan calendar"))
-    #expect(plain.contains("1. \u{001B}[1m14:57\u{001B}[0m Náměstí Republiky 1-2\n14 km nástupiště D\npřestup na vlak"))
+    #expect(plain.contains("1.    \u{001B}[1m14:57\u{001B}[0m Náměstí Republiky 1-2\n14 km nástupiště D\n      přestup na vlak"))
     #expect(!plain.contains("🗺️") && !plain.contains("🚉"))
     #expect(markdown.contains("| 🗺️ Tarifní zóna |"))
     #expect(markdown.contains("| 1-2 | D |"))

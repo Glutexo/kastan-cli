@@ -57,12 +57,14 @@ struct ServiceCalendar: Encodable {
     }
 
     /// Keep a fixed Monday-first layout in all human-readable formats, including without emoji.
-    func display(localization: Localization) -> String {
+    func display(
+        localization: Localization, style: (Status, String) -> String = { _, text in text }
+    ) -> String {
         if days.count == 1, let day = days.first, let date = localization.date(day.date) {
-            return "\(date) · \(localization.text(day.status.label))"
+            return "\(date) · " + style(day.status, localization.text(day.status.label))
         }
         let legend = [Status.runs, .doesNotRun, .informationUnavailable].map {
-            "\($0.marker) \(localization.text($0.label))"
+            style($0, "\($0.marker) \(localization.text($0.label))")
         }.joined(separator: "   ")
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale(identifier: localization.language == .czech ? "cs_CZ" : "en_US")
@@ -81,7 +83,8 @@ struct ServiceCalendar: Encodable {
             var cells = Array(repeating: "   ", count: offset)
             for day in month {
                 while cells.count < offset + day.date.day - 1 { cells.append("   ") }
-                cells.append(String(format: "%2d", day.date.day) + day.status.marker)
+                let cell = String(format: "%2d", day.date.day) + day.status.marker
+                cells.append(style(day.status, cell))
             }
             for start in stride(from: 0, to: cells.count, by: 7) {
                 lines.append(cells[start...].prefix(7).joined(separator: " "))
