@@ -1,0 +1,80 @@
+name: Verify live IDOS departure link
+
+on:
+  push:
+    branches:
+      - verify/cli-departures-detail-7893958
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Open a printed departure link with the installed Kaštan CLI
+    runs-on: macos-26
+    timeout-minutes: 12
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      TZ: Europe/Prague
+      LANG: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Install both CLI names from the tested code
+        run: |
+          set -eu
+          git diff --exit-code 789395810b28ce0a282230c292aad46f6da2b643 HEAD -- Sources Scripts Package.swift Package.resolved Makefile
+          make install-cli PREFIX="$RUNNER_TEMP/kastan"
+          echo "$RUNNER_TEMP/kastan/bin" >> "$GITHUB_PATH"
+
+      - name: Pass the actual text reference to a new detail process
+        run: |
+          set -eu
+          command -v kaštan
+          command -v kastan
+          cmp "$(command -v kaštan)" "$(command -v kastan)"
+          python3 - <<'PY'
+          import os, re, subprocess, sys, unicodedata
+
+          def run(*args):
+              command = ["kaštan", *args, "--language", "cs", "--no-color"]
+              print("$", " ".join(command), flush=True)
+              proc = subprocess.run(command, capture_output=True, encoding="utf-8", timeout=90)
+              print(proc.stdout, flush=True)
+              if proc.stderr:
+                  print(proc.stderr, file=sys.stderr, flush=True)
+              proc.check_returncode()
+              return unicodedata.normalize("NFC", re.sub(r"\x1b\[[0-9;]*m", "", proc.stdout))
+
+          def check(date_args):
+              board = run("departures", "fm", "Frýdek,Na,veselé", *date_args, "--detail", "-l", "1")
+              references = re.findall(r"Detail:\s+(\S+)", board)
+              assert len(references) == 1, "Expected exactly one printed reference"
+              ref = references[0]
+              detail = run("detail", ref)
+              assert ref in detail, "The detail did not return the same reference"
+              stops = re.findall(r"^\d+\. 📍 .*$", detail, re.M)
+              assert len(stops) >= 2, "No service route"
+              board_row = re.search(r"^1\. (\d{1,2}:\d\d) (.+?) → (.+)$", board, re.M)
+              assert board_row, "Could not read departure row"
+              time, line, destination = board_row.groups()
+              assert any("Na Veselé" in stop and time in stop for stop in stops), "Stop or time mismatch"
+              if date_args:
+                  assert time == "11:07" and "314" in line and "314" in detail.splitlines()[0]
+                  assert "Frýdek,žel.st." in destination
+                  assert "Frýdek,žel.st." in stops[-1] and "11:09" in stops[-1]
+              report = [board_row.group(), ref, detail.splitlines()[0], f"{len(stops)} stops", stops[0], stops[-2], stops[-1]]
+              print("LIVE CHECK PASSED", *report, sep="\n")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  summary.write("### Live departure and detail\n\n" + "\n\n".join(report) + "\n")
+
+          try:
+              check(["-d", "17.12.2026", "-m", "11:07"])
+          except (AssertionError, subprocess.SubprocessError) as error:
+              print("Scheduled example failed. Also checking the next available departure.", error, flush=True)
+              check([])
+              raise
+          PY
