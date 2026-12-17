@@ -2563,19 +2563,23 @@ private enum OutputFormat: String {
 
     func renderCalendar(_ calendar: ServiceCalendar, localization: Localization) throws -> String {
         let title = "📅 \(localization.text(.operatingCalendar)) · \(calendar.name)"
-        var body: String { calendar.display(localization: localization) }
+        // A preformatted block keeps weekday columns aligned while allowing bold dates in Markdown.
+        var preformatted: String {
+            let body = calendar.display(localization: localization, emphasize: HTML.strong)
+            return "<pre>\(body)</pre>"
+        }
         switch self {
         case .text:
-            let text = localization.usesColor
-                ? calendar.display(localization: localization, style: Terminal.calendarStatus)
-                : body
+            let text = calendar.display(localization: localization, emphasize: Terminal.bold) { status, value in
+                localization.usesColor ? Terminal.calendarStatus(status, value) : value
+            }
             return "\(title)\n\n\(text)"
         case .markdown:
-            return "## \(Markdown.detailText(title))\n\n```text\n\(body)\n```"
+            return "## \(Markdown.detailText(title))\n\n\(preformatted)"
         case .html:
             return HTML.document(
                 title: title, localization: localization,
-                body: "<h1>\(HTML.escape(title))</h1>\n<pre>\(HTML.escape(body))</pre>"
+                body: "<h1>\(HTML.escape(title))</h1>\n\(preformatted)"
             )
         case .json:
             return try JSON.write(calendar)

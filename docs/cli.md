@@ -384,6 +384,8 @@ kastan calendar '1-252877-18.12.2026 08:01:00' -T vlaky --date 2026-12-24 -o jso
 Replace the example link or ID with one from your search. Keep the date in the link unchanged.
 Use `-d` or `--date` to check a single operating day in the provider's time zone. Without it,
 text, Markdown, and HTML show all available months, with weeks starting on Monday.
+The date from the service link or ID appears in bold in the monthly grid. With `-d`, the requested
+date appears in bold instead. The emphasis remains visible with `--no-color`.
 `+` means the service runs, `−` means it does not run, and `?` means the information is unavailable.
 The terminal shows these states in green, red and gray respectively, including in the legend and
 single-day results. Use `--no-color` to keep the same layout and markers without colors.

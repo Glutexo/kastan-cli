@@ -40,16 +40,24 @@ struct ServiceCalendar: Encodable {
     let name: String
     let timetable: TransitTimetable
     let days: [Day]
+    private let selectedDate: TransitDate
+
+    private enum CodingKeys: String, CodingKey {
+        case serviceID, name, timetable, days
+    }
 
     init(service: TransitServiceDetail, limits: TransitServiceDateLimits, date: TransitDate?) {
         serviceID = service.id
         name = service.name
         timetable = service.timetable
         if let date {
+            selectedDate = date
             days = [Day(date: date, status: Status(limits.status(on: date)))]
         } else {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = limits.timeZone ?? .current
+            selectedDate = IDOSConnectionReference.serviceDate(from: service.id)
+                ?? TransitDate(limits.referenceDate, calendar: calendar)
             days = limits.days.map {
                 Day(date: TransitDate($0.date, calendar: calendar), status: Status($0.status))
             }
@@ -58,10 +66,12 @@ struct ServiceCalendar: Encodable {
 
     /// Keep a fixed Monday-first layout in all human-readable formats, including without emoji.
     func display(
-        localization: Localization, style: (Status, String) -> String = { _, text in text }
+        localization: Localization, emphasize: (String) -> String,
+        style: (Status, String) -> String = { _, text in text }
     ) -> String {
         if days.count == 1, let day = days.first, let date = localization.date(day.date) {
-            return "\(date) · " + style(day.status, localization.text(day.status.label))
+            let label = day.date == selectedDate ? emphasize(date) : date
+            return "\(label) · " + style(day.status, localization.text(day.status.label))
         }
         let legend = [Status.runs, .doesNotRun, .informationUnavailable].map {
             style($0, "\($0.marker) \(localization.text($0.label))")
@@ -84,7 +94,7 @@ struct ServiceCalendar: Encodable {
             for day in month {
                 while cells.count < offset + day.date.day - 1 { cells.append("   ") }
                 let cell = String(format: "%2d", day.date.day) + day.status.marker
-                cells.append(style(day.status, cell))
+                cells.append(style(day.status, day.date == selectedDate ? emphasize(cell) : cell))
             }
             for start in stride(from: 0, to: cells.count, by: 7) {
                 lines.append(cells[start...].prefix(7).joined(separator: " "))

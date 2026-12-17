@@ -202,6 +202,41 @@ func operatingCalendarShowsProviderMonthsAndWeekdays(format: String) async {
     #expect(output.contains("? information unavailable"))
 }
 
+@Test func operatingCalendarEmphasizesOnlyTheDatedRunAcrossMonths() async throws {
+    let runner = englishCommandRunner(client: MockIDOSClient(
+        loadDateLimits: { _, _ in
+            var calendar = Calendar(identifier: .gregorian)
+            let zone = try #require(TimeZone(identifier: "Europe/Prague"))
+            calendar.timeZone = zone
+            let dates = try [6, 7].map { month in
+                try #require(TransitDate(year: 2026, month: month, day: 17).date(in: calendar))
+            }
+            return TransitServiceDateLimits(
+                referenceDate: dates[0], days: dates.map { .init(date: $0, status: .runs) }, timeZone: zone
+            )
+        },
+        loadServiceDetail: { id, timetable, _ in
+            TransitServiceDetail(id: id, timetable: timetable, name: "Bus 37", stops: [])
+        }
+    ))
+    let args = ["calendar", "odis:2-6919-17.07.2026@14:53:00"]
+    let colored = await runner.output(for: args)
+    let plain = await runner.output(for: args + ["--no-color"])
+    let bold = "\u{001B}[1m17+\u{001B}[0m"
+    #expect(colored.contains("\u{001B}[32m" + bold))
+    #expect(plain.components(separatedBy: bold).count == 2)
+    #expect(plain.range(of: "June 2026") != nil)
+    #expect(plain.components(separatedBy: "July 2026").last?.contains(bold) == true)
+    #expect(!plain.contains("\u{001B}[32m"))
+    for format in ["markdown", "html"] {
+        let output = await runner.output(for: args + ["-o", format])
+        #expect(output.components(separatedBy: "<strong>17+</strong>").count == 2)
+        #expect(!output.contains("\u{001B}"))
+    }
+    let json = try jsonDictionary(await runner.output(for: args + ["-o", "json"]))
+    #expect(Set(json.keys) == ["serviceID", "name", "timetable", "days"])
+}
+
 @Test func operatingCalendarColorsMatchMarkersWithoutChangingLayout() async {
     let runner = serviceCalendarRunner()
     let args = ["calendar", calendarReference]
@@ -243,9 +278,9 @@ func operatingCalendarChecksOneCivilDay(date: String, status: String) async thro
     let args = ["calendar", "0-74552-18.06.2026 12:04:00", "-T", "v", "--language", "cs"]
     let output = await runner.output(for: args + ["--date=30.6.2026"])
     #expect(output.contains("Kalendář provozu · Vlak"))
-    #expect(output.contains("30. června 2026 · \u{001B}[31mnejede\u{001B}[0m"))
+    #expect(output.contains("30. června 2026\u{001B}[0m · \u{001B}[31mnejede\u{001B}[0m"))
     let plain = await runner.output(for: args + ["--date=30.6.2026", "--no-color"])
-    #expect(plain.contains("30. června 2026 · nejede"))
+    #expect(plain.contains("\u{001B}[1múterý 30. června 2026\u{001B}[0m · nejede"))
     let json = try jsonDictionary(await runner.output(for: args + ["-o", "json"]))
     let days = try #require(json["days"] as? [[String: Any]])
     #expect(days.compactMap { $0["status"] as? String } == ["runs", "doesNotRun", "informationUnavailable"])

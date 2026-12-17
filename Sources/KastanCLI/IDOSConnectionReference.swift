@@ -12,10 +12,15 @@ struct IDOSConnectionReference {
 
     /// The ID from JSON can also be supplied without its timetable via -T.
     static func isServiceID(_ input: String) -> Bool {
+        serviceDate(from: input) != nil
+    }
+
+    /// The dated run can fall on a different day than the start of the published calendar.
+    static func serviceDate(from input: String) -> TransitDate? {
         let pattern = #"^(?:[A-Za-z0-9-]+:)?[0-9]+-[0-9]+-[0-9]{2}\.[0-9]{2}\.[0-9]{4} (?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\z"#
         guard input.range(of: pattern, options: .regularExpression) != nil,
-              let date = input.split(separator: " ").first?.split(separator: "-").last else { return false }
-        return CLITransitRequestFormatting.serviceDate(from: String(date)) != nil
+              let date = input.split(separator: " ").first?.split(separator: "-").last else { return nil }
+        return CLITransitRequestFormatting.serviceDate(from: String(date))
     }
 
     init?(serviceID: String) {
