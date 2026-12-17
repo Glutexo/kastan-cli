@@ -1,0 +1,69 @@
+name: Verify live ODIS stop details
+
+on:
+  push:
+    branches:
+      - verify/cli-departures-detail-7893958
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Check ODIS stop zones and train transfers with the installed Kaštan CLI
+    runs-on: ubuntu-24.04
+    container: swift:6.3.3-noble
+    timeout-minutes: 12
+    env:
+      TZ: Europe/Prague
+      LANG: C.UTF-8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 10
+
+      - name: Install both CLI names from the tested code
+        run: |
+          set -eu
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global http.version HTTP/1.1
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends make python3 tzdata ca-certificates libcurl4t64 libxml2
+          python3 --version
+          git diff --exit-code 1e89102d0efb6362cd168204748adad9725efda9 HEAD -- Sources Scripts Package.swift Package.resolved Makefile
+          make install-cli PREFIX="$RUNNER_TEMP/kastan"
+          test "$(git -C .build/checkouts/kastan rev-parse HEAD)" = "cca22da6a7663f0809e85c52eae1a41a8f28a549"
+          python3 -c 'import json; assert json.load(open("Package.resolved"))["pins"][0]["state"]["version"] == "0.11.1"'
+          echo "$RUNNER_TEMP/kastan/bin" >> "$GITHUB_PATH"
+
+      - name: Open the dated ODIS service and verify passenger information
+        run: |
+          set -eu
+          command -v kaštan
+          command -v kastan
+          cmp "$(command -v kaštan)" "$(command -v kastan)"
+          python3 - <<'PY'
+          import json, re, subprocess, unicodedata
+
+          def run(*options):
+              args = ["kaštan", "detail", "odis:2-6919-17.12.2026@14:53:00", "--language", "cs", *options]
+              print("$", " ".join(args), flush=True)
+              raw = subprocess.check_output(args, encoding="utf-8", timeout=60)
+              return unicodedata.normalize("NFC", re.sub(r"\x1b\[[0-9;]*m", "", raw))
+
+          output = run()
+          print(output)
+          assert "ℹ️ zóna" not in output and "ℹ️ přestup na vlak" not in output
+          assert output.count("🗺️ tarifní zóna 1-2") == 25
+          assert output.count("🚉 přestup na vlak") == 3
+          station = next(block for block in output.split("\n\n") if "Svinov,nádraží" in block)
+          for fragment in ("🗺️ tarifní zóna 1-2", "nástupiště N1", "🚉 přestup na vlak"):
+              assert fragment in station, station
+          stops = json.loads(run("--format","json"))["service"]["stops"]
+          assert len(stops) == 25
+          assert all(s.get("tariffZone") == "1-2" and "zóna" not in s["notes"] for s in stops)
+          svinov = next(s for s in stops if s["name"] == "Svinov,nádraží")
+          assert svinov["notes"] == ["přestup na vlak"] and svinov["platform"] == "N1", svinov
+          print("LIVE ODIS OK", len(stops), "zones, 3 rail transfers", svinov)
+          PY
