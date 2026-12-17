@@ -130,7 +130,7 @@ Run `make install-cli` again after updating the checkout or to restore a missing
 Run `kastan` without arguments to see the commands and their descriptions in three groups.
 
 - Search for journeys and station boards with `connections`, `departures`, `arrivals`, and `station-timetables`.
-- Look up timetables, places, and journey details with `timetables`, `suggest`, [`detail`](#journey-and-service-details), and `delay-history`.
+- Look up timetables, places, and journey details with `timetables`, `suggest`, [`detail`](#journey-and-service-details), [`calendar`](#service-operating-calendar), and `delay-history`.
 - Manage saved stop names with `aliases`.
 
 The Help section below the list shows both ways to get more information.
@@ -366,6 +366,32 @@ one service link is available. Read each link from `legs[].detailReference`. Far
 `section` and `tariffs`. Notes contain
 `text` and a `links` array with `label` and `url` fields. Empty arrays mean IDOS supplied no entries.
 The calendar-import confirmation in JSON contains `reference`, `timetable`, and `path`.
+
+#### Service Operating Calendar
+
+Use `calendar` to see when one service runs. Copy the dated link containing `@` from
+`departures --detail`, `arrivals --detail`, or an individual leg of `connections --detail`.
+A whole journey can include several services with different operating days, so its link is
+not accepted. You can also quote the service ID from JSON and supply `-T` if it lacks a timetable.
+
+```sh
+kastan departures -T vlaky 'Praha hl.n.' --detail
+kastan calendar 'vlaky:1-252877-18.12.2026@08:01:00'
+kastan calendar 'vlaky:1-252877-18.12.2026@08:01:00' -d 24.12.2026
+kastan calendar '1-252877-18.12.2026 08:01:00' -T vlaky --date 2026-12-24 -o json
+```
+
+Replace the example link or ID with one from your search. Keep the date in the link unchanged.
+Use `-d` or `--date` to check a single operating day in the provider's time zone. Without it,
+text, Markdown, and HTML show all available months, with weeks starting on Monday.
+`+` means the service runs, `−` means it does not run, and `?` means the information is unavailable.
+Dates outside the returned calendar also give an unavailable result. Kaštan uses the published
+operating days and makes no guesses from service notes. If IDOS cannot supply the calendar,
+the command reports an error. For an iCalendar event, use `detail --format ics`.
+
+JSON returns `serviceID`, `name`, `timetable`, and a chronological `days` array with one entry
+when `-d` is used. Each entry contains a `date` object with `year`, `month`, and `day`, plus
+a `status` of `runs`, `doesNotRun`, or `informationUnavailable`. All three are successful lookups.
 
 #### Delay History
 

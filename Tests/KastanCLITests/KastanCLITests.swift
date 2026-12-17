@@ -106,7 +106,7 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
         .map { $0.split(separator: " ").first.map(String.init) ?? "" }
     #expect(commandRows == [
         "connections", "departures", "arrivals", "station-timetables", "",
-        "timetables", "suggest", "detail", "delay-history", "",
+        "timetables", "suggest", "detail", "calendar", "delay-history", "",
         "aliases", "",
     ])
     let lines = help.split(separator: "\n")
@@ -120,6 +120,91 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
     #expect(lines.allSatisfy { $0.count <= width })
 }
 
+
+private let calendarReference = "v:0-74552-18.06.2026@12:04:00"
+
+private func serviceCalendarRunner() -> CommandRunner {
+    englishCommandRunner(client: MockIDOSClient(
+        loadDateLimits: { service, language in
+            #expect(service.timetable.slug == "vlaky")
+            #expect(service.name == (language == .czech ? "Vlak" : "Train"))
+            var calendar = Calendar(identifier: .gregorian)
+            let zone = try #require(TimeZone(identifier: "Pacific/Auckland"))
+            calendar.timeZone = zone
+            let start = try #require(TransitDate(year: 2026, month: 6, day: 29).date(in: calendar))
+            let states: [TransitServiceDateLimits.DayStatus] = [.runs, .doesNotRun, .informationUnavailable]
+            let days = try states.enumerated().map { index, status in
+                let date = try #require(calendar.date(byAdding: .day, value: index, to: start))
+                return TransitServiceDateLimits.Day(date: date, status: status)
+            }
+            return TransitServiceDateLimits(referenceDate: start, days: days, timeZone: zone)
+        },
+        loadServiceDetail: { id, timetable, language in
+            #expect(id == "vlaky:0-74552-18.06.2026 12:04:00" || id == "0-74552-18.06.2026 12:04:00")
+            #expect(timetable.slug == "vlaky")
+            return TransitServiceDetail(
+                id: id, timetable: timetable, name: language == .czech ? "Vlak" : "Train",
+                stops: [], information: ["jede v X"]
+            )
+        }
+    ))
+}
+
+@Test(arguments: ["text", "markdown", "html"])
+func operatingCalendarShowsProviderMonthsAndWeekdays(format: String) async {
+    let output = await serviceCalendarRunner().output(for: ["calendar", calendarReference, "-o", format, "--no-emoji"])
+    #expect(output.contains("Operating calendar · Train"))
+    #expect(!output.contains("📅"))
+    #expect(output.contains("June 2026"))
+    #expect(output.contains("July 2026"))
+    #expect(output.contains("29+ 30−"))
+    #expect(output.contains("Mo  Tu  We  Th  Fr  Sa  Su\n         1?"))
+    #expect(output.contains("? information unavailable"))
+}
+
+@Test(arguments: [
+    ("29.6.2026", "runs"), ("2026-06-30", "doesNotRun"),
+    ("1.7.2026", "informationUnavailable"), ("2027-01-01", "informationUnavailable"),
+])
+func operatingCalendarChecksOneCivilDay(date: String, status: String) async throws {
+    let output = await serviceCalendarRunner().output(for: ["calendar", calendarReference, "-d", date, "-o", "json"])
+    let json = try jsonDictionary(output)
+    #expect(json["serviceID"] as? String == "vlaky:0-74552-18.06.2026 12:04:00")
+    let days = try #require(json["days"] as? [[String: Any]])
+    #expect(days.count == 1)
+    #expect(days.first?["status"] as? String == status)
+}
+
+@Test func operatingCalendarSupportsRawIDsAndCzechSingleDayResults() async throws {
+    let runner = serviceCalendarRunner()
+    let args = ["calendar", "0-74552-18.06.2026 12:04:00", "-T", "v", "--language", "cs"]
+    let output = await runner.output(for: args + ["--date=30.6.2026"])
+    #expect(output.contains("Kalendář provozu · Vlak"))
+    #expect(output.contains("30. června 2026 · nejede"))
+    let json = try jsonDictionary(await runner.output(for: args + ["-o", "json"]))
+    let days = try #require(json["days"] as? [[String: Any]])
+    #expect(days.compactMap { $0["status"] as? String } == ["runs", "doesNotRun", "informationUnavailable"])
+    #expect((days.first?["date"] as? [String: Int]) == ["year": 2026, "month": 6, "day": 29])
+}
+
+@Test(arguments: [
+    [], ["v:abc.123"], [calendarReference, "-T", "v"], [calendarReference, "-d"],
+    [calendarReference, "-d", "29.2.2026"], [calendarReference, "-d", "2026-13-01"],
+    [calendarReference, "-o", "ics"], [calendarReference, "--whole-week"],
+])
+func operatingCalendarRejectsInvalidRequests(arguments: [String]) async {
+    let runner = serviceCalendarRunner()
+    guard case .failure = await runner.run(["calendar"] + arguments, executableName: "kastan") else {
+        Issue.record("Expected an invalid calendar request to fail")
+        return
+    }
+}
+
+@Test func operatingCalendarReportsMissingProviderCalendar() async {
+    let runner = englishCommandRunner(client: MockIDOSClient(expectedServiceTimetable: "vlaky"))
+    let output = await runner.output(for: ["calendar", calendarReference, "-d", "30.6.2026"])
+    #expect(output.contains("IDOS did not provide operating-day data"))
+}
 
 @Test(arguments: ["text", "markdown", "html", "json"])
 func delayHistoryCommandRendersEachLegAndShowsMissingValues(format: String) async throws {
@@ -409,6 +494,7 @@ func calendarHelpShowsCopyableExamplesUnderTheirOptions(width: Int, language: St
     ["arrivals", "--station", "-a, --arrival", "-p, --departure", "--verbose"],
     ["station-timetables", "-L, --line", "--municipality", "--whole-week",
      "--from 'Strašnická (stop)'", "--to 'Sídliště Libuš (stop)'"],
+    ["calendar", "<reference|service-id>", "--date", "all available days", "departures --detail"],
     ["detail", "<reference>", "<service-id>", "--timetable"],
     ["aliases", "aliases add", "aliases remove", "KASTAN_ALIAS_DATABASE"],
     ["timetables", "--format", "json —"],
@@ -4376,6 +4462,7 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, 
     var loadConnectionSearchOptions: (@Sendable (TransitTimetable, TransitLanguage) throws -> TransitConnectionSearchOptions)?
     var loadDelayHistory: (@Sendable (IDOSConnectionReference, TransitLanguage) throws -> [IDOSDelayHistoryLeg])?
     var loadConnectionDetail: (@Sendable (TransitConnection, TransitTimetable, TransitLanguage) throws -> TransitConnectionDetail)?
+    var loadDateLimits: (@Sendable (TransitServiceDetail, TransitLanguage) throws -> TransitServiceDateLimits)?
     var loadServiceDetail: (@Sendable (String, TransitTimetable, TransitLanguage) throws -> TransitServiceDetail)?
     var loadServiceCalendar: (@Sendable (TransitServiceDetail, TransitLanguage) throws -> String)?
     var loadPermanentCalendar: (@Sendable (URL, TransitTimetable, TransitLanguage) throws -> String)?
@@ -4644,6 +4731,13 @@ private struct MockIDOSClient: IDOSClienting, TransitConnectionDetailProviding, 
             isLockout: true,
             shareURL: "https://idos.cz/en/pid/zjr/?l=154"
         )
+    }
+
+    func serviceDateLimits(
+        for service: TransitServiceDetail, language: TransitLanguage
+    ) async throws -> TransitServiceDateLimits {
+        guard let loadDateLimits else { throw IDOSError.dateLimitsUnavailable }
+        return try loadDateLimits(service, language)
     }
 
     func serviceDetail(id: String, timetable: IDOSTimetable) async throws -> IDOSServiceDetail {

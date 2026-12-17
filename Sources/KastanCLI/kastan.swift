@@ -186,7 +186,7 @@ struct CommandRunner {
     private static let detailExampleReference = "vlaky:abc.123"
 
     private enum Command: String {
-        case suggest, connections, detail
+        case suggest, connections, detail, calendar
         case delayHistory = "delay-history"
         case departures, arrivals
         case stationTimetables = "station-timetables"
@@ -205,6 +205,7 @@ struct CommandRunner {
             case .suggest: .helpSuggestSummary
             case .connections: .helpConnectionsSummary
             case .detail: .helpDetailSummary
+            case .calendar: .helpCalendarSummary
             case .delayHistory: .helpDelayHistorySummary
             case .departures: .helpDeparturesSummary
             case .arrivals: .helpArrivalsSummary
@@ -219,6 +220,7 @@ struct CommandRunner {
             case .suggest: [.usageSuggest]
             case .connections: [.usageConnections]
             case .detail: [.usageDetail, .usageServiceDetail]
+            case .calendar: [.usageCalendar]
             case .delayHistory: [.usageDelayHistory]
             case .departures: [.usageDepartures]
             case .arrivals: [.usageArrivals]
@@ -236,6 +238,7 @@ struct CommandRunner {
             case .stationTimetables: stationTimetableValueOptions.union(stationTimetableFlags)
             case .aliases: aliasAddValueOptions
             case .detail: serviceValueOptions.union(detailFlags)
+            case .calendar: serviceValueOptions.union(["--date", "-d"])
             case .delayHistory, .timetables: formatOptions
             }
         }
@@ -455,6 +458,8 @@ struct CommandRunner {
             return try await connectionsOutput(for: commandArguments, localization: localization)
         case .detail:
             return try await detailOutput(for: commandArguments, localization: localization)
+        case .calendar:
+            return try await calendarOutput(for: commandArguments, localization: localization)
         case .delayHistory:
             return try await delayHistoryOutput(for: commandArguments, localization: localization)
         case .departures:
@@ -618,7 +623,9 @@ struct CommandRunner {
             if command != .aliases, command.optionNames.contains("--timetable") {
                 defaults["--timetable"] = dataSource.defaultTimetable.identifier
             }
-            if dataSource.descriptor.id == .idos, command.optionNames.contains("--date") {
+            if command == .calendar {
+                defaults["--date"] = localization.text(.helpAllServiceDays)
+            } else if dataSource.descriptor.id == .idos, command.optionNames.contains("--date") {
                 defaults["--date"] = localization.text(.helpDefaultToday)
             }
             if dataSource.descriptor.id == .idos, command.optionNames.contains("--time") {
@@ -661,7 +668,7 @@ struct CommandRunner {
     private func commandList(localization: Localization, layout: HelpLayout) -> String {
         let groups: [[Command]] = [
             [.connections, .departures, .arrivals, .stationTimetables],
-            [.timetables, .suggest, .detail, .delayHistory],
+            [.timetables, .suggest, .detail, .calendar, .delayHistory],
             [.aliases],
         ]
         let rows = groups.map { group in
@@ -714,7 +721,7 @@ struct CommandRunner {
                     content.append(placeTypeHelpExample(example, localization: localization, layout: layout))
                 case .timetables:
                     content.append(layout.paragraph(localization.text(.helpTimetableShortcuts)))
-                case .detail, .delayHistory:
+                case .detail, .calendar, .delayHistory:
                     break
                 }
             }
@@ -754,7 +761,11 @@ struct CommandRunner {
             if command == .delayHistory {
                 content.append(layout.paragraph(localization.text(.helpDelayHistoryLookup)))
             }
-            if command != .detail, command.optionNames.contains("--timetable") {
+            if command == .calendar {
+                content.append(layout.paragraph(localization.text(.helpCalendarLookup)))
+                content.append(layout.shellExample(localization.text(.helpCalendarExample), indent: 2))
+            }
+            if command != .detail, command != .calendar, command.optionNames.contains("--timetable") {
                 if includesSelectedDataSource {
                     let entries = dataSource.timetables.map { timetable in
                         (timetable.listedSpellings, localization.timetableName(timetable))
@@ -1236,6 +1247,58 @@ struct CommandRunner {
         connectionDetailBaseURL != nil && dataSource.descriptor.capabilities.contains(.serviceDetails)
     }
 
+    /// Detail and operating calendars resolve the same dated service links and raw IDs.
+    private func resolveDetail(
+        _ input: String, options: CommandOptions
+    ) throws -> (IDOSConnectionReference?, TransitTimetable, String?) {
+        let reference = try connectionDetailBaseURL.flatMap { try dataSource.connectionReference(input, baseURL: $0) }
+        if let reference {
+            // A link already identifies its timetable. Only a raw service ID needs a fallback.
+            if options.firstOption(named: Self.timetableOptions) != nil {
+                throw CommandError.timetableInReference
+            }
+            return (reference, try dataSource.resolveTimetable(reference.timetable), reference.serviceID)
+        }
+        if dataSource.descriptor.id == .idos {
+            guard IDOSConnectionReference.isServiceID(input) || options.firstOption(named: Self.timetableOptions) != nil else {
+                throw CommandError.invalidDetailReference
+            }
+        } else if input.contains("://") || input.hasPrefix("\(dataSource.descriptor.id.rawValue):connection:") {
+            throw CommandError.connectionDetailsUnavailable(dataSource.descriptor.displayName)
+        }
+        return (nil, try options.timetable(dataSource: dataSource), input)
+    }
+
+    private func calendarOutput(for arguments: [String], localization: Localization) async throws -> String {
+        let options = CommandOptions(arguments)
+        try options.rejectUnknownOptions(allowedValueOptions: Command.calendar.optionNames)
+        let format = try options.outputFormat(for: Command.calendar.rawValue)
+        let positional = positionalValues(in: options)
+        guard positional.count == 1, let input = positional.first else {
+            throw CommandError.usage(.usageCalendar)
+        }
+        let date = try options.value(for: "--date", short: "-d").map { value in
+            let pattern = #"^(?:[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2})\z"#
+            guard value.range(of: pattern, options: .regularExpression) != nil,
+                  let date = CLITransitRequestFormatting.serviceDate(from: value), date.year > 0
+            else { throw CommandError.invalidCalendarDate(value) }
+            return date
+        }
+        try requireCapability(.serviceDetails)
+        try requireCapability(.serviceDateLimits)
+        let (_, timetable, serviceID) = try resolveDetail(input, options: options)
+        guard let serviceID, dataSource.descriptor.id != .idos || IDOSConnectionReference.isServiceID(serviceID) else {
+            throw CommandError.serviceReferenceRequired
+        }
+        let language = localization.language.idosLanguage
+        let service = try await dataSource.serviceDetail(id: serviceID, timetable: timetable, language: language)
+        let limits = try await dataSource.serviceDateLimits(for: service, language: language)
+        guard !limits.days.isEmpty || date != nil else { throw IDOSError.dateLimitsUnavailable }
+        return try format.renderCalendar(
+            ServiceCalendar(service: service, limits: limits, date: date), localization: localization
+        )
+    }
+
     private func detailOutput(for arguments: [String], localization: Localization) async throws -> String {
         let options = CommandOptions(arguments)
         try options.rejectUnknownOptions(allowedFlags: Self.detailFlags, allowedValueOptions: Self.serviceValueOptions)
@@ -1249,27 +1312,7 @@ struct CommandRunner {
             throw CommandError.usage(.usageDetail)
         }
         let baseURL = connectionDetailBaseURL
-        let reference = try baseURL.flatMap { try dataSource.connectionReference(input, baseURL: $0) }
-        let timetable: TransitTimetable
-        let serviceID: String?
-        if let reference {
-            // A link already identifies its timetable. Only a raw service ID needs a fallback.
-            if options.firstOption(named: Self.timetableOptions) != nil {
-                throw CommandError.timetableInReference
-            }
-            timetable = try dataSource.resolveTimetable(reference.timetable)
-            serviceID = reference.serviceID
-        } else {
-            if dataSource.descriptor.id == .idos {
-                guard IDOSConnectionReference.isServiceID(input) || options.firstOption(named: Self.timetableOptions) != nil else {
-                    throw CommandError.invalidDetailReference
-                }
-            } else if input.contains("://") || input.hasPrefix("\(dataSource.descriptor.id.rawValue):connection:") {
-                throw CommandError.connectionDetailsUnavailable(dataSource.descriptor.displayName)
-            }
-            timetable = try options.timetable(dataSource: dataSource)
-            serviceID = input
-        }
+        let (reference, timetable, serviceID) = try resolveDetail(input, options: options)
         let language = localization.language.idosLanguage
         let exporting = addToCalendar || format == .ics
         func export(_ calendar: String, timetable: TransitTimetable) throws -> String {
@@ -2067,6 +2110,8 @@ private enum CommandError: Error {
     case delayHistoryUnavailable(String)
     case invalidConnectionReference
     case invalidDetailReference
+    case serviceReferenceRequired
+    case invalidCalendarDate(String)
     case timetableInReference
     case unresolvedConnectionReference
     case unknownCommand(String, usage: String)
@@ -2144,6 +2189,10 @@ private enum CommandError: Error {
             return localization.text(.connectionDetailsUnavailable, source)
         case .delayHistoryUnavailable(let source):
             return localization.text(.delayHistoryUnavailable, source)
+        case .serviceReferenceRequired:
+            return localization.text(.serviceReferenceRequired)
+        case .invalidCalendarDate(let value):
+            return localization.text(.invalidCalendarDate, value)
         case .invalidDetailReference:
             return localization.text(.invalidDetailReference)
         case .timetableInReference:
@@ -2496,6 +2545,26 @@ private enum OutputFormat: String {
             return "<\(tag)\(attributes)>🔗 \(HTML.escape(label)): \(HTML.code(reference))</\(tag)>"
         case .json, .ics:
             return ""
+        }
+    }
+
+    func renderCalendar(_ calendar: ServiceCalendar, localization: Localization) throws -> String {
+        let title = "📅 \(localization.text(.operatingCalendar)) · \(calendar.name)"
+        var body: String { calendar.display(localization: localization) }
+        switch self {
+        case .text:
+            return "\(title)\n\n\(body)"
+        case .markdown:
+            return "## \(Markdown.detailText(title))\n\n```text\n\(body)\n```"
+        case .html:
+            return HTML.document(
+                title: title, localization: localization,
+                body: "<h1>\(HTML.escape(title))</h1>\n<pre>\(HTML.escape(body))</pre>"
+            )
+        case .json:
+            return try JSON.write(calendar)
+        case .ics:
+            throw CommandError.unsupportedOutputFormat(format: rawValue, command: "calendar")
         }
     }
 
