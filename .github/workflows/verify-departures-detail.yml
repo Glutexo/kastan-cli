@@ -1,91 +1,36 @@
-name: Verify live IDOS service links
-
+name: Check ODIS service stop labels
 on:
   push:
     branches:
       - verify/cli-departures-detail-7893958
-
 permissions:
   contents: read
-
 jobs:
   verify:
-    name: Open printed journey and service links with the installed Kaštan CLI
     runs-on: ubuntu-24.04
-    container: swift:6.3.3-noble
-    timeout-minutes: 12
-    env:
-      TZ: Europe/Prague
-      LANG: C.UTF-8
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          fetch-depth: 10
-
-      - name: Install both CLI names from the tested code
+      - name: Compare fare zone fields and transfer labels in both languages
         run: |
-          set -eu
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git config --global http.version HTTP/1.1
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends make python3 tzdata ca-certificates libcurl4t64 libxml2
-          python3 --version
-          git diff --exit-code 3bd97d2e9d88d85d3a92494645c2c1dc49b07676 HEAD -- Sources Scripts Package.swift Package.resolved Makefile
-          make install-cli PREFIX="$RUNNER_TEMP/kastan"
-          echo "$RUNNER_TEMP/kastan/bin" >> "$GITHUB_PATH"
-
-      - name: Pass the actual text reference to a new detail process
-        run: |
-          set -eu
-          command -v kaštan
-          command -v kastan
-          cmp "$(command -v kaštan)" "$(command -v kastan)"
           python3 - <<'PY'
-          import os, re, subprocess, sys, unicodedata
-
-          def run(*args):
-              command = ["kaštan", *args, "--language", "cs", "--no-color"]
-              print("$", " ".join(command), flush=True)
-              proc = subprocess.run(command, capture_output=True, encoding="utf-8", timeout=90)
-              print(proc.stdout, flush=True)
-              if proc.stderr:
-                  print(proc.stderr, file=sys.stderr, flush=True)
-              proc.check_returncode()
-              return unicodedata.normalize("NFC", re.sub(r"\x1b\[[0-9;]*m", "", proc.stdout))
-
-          def link(output, label):
-              references = re.findall("🔗 " + re.escape(label) + r":\s+(\S+)", output)
-              assert len(references) == 1, (label, references)
-              return references[0]
-
-          def verify_service(reference):
-              result = run("detail", reference)
-              assert link(result, "Detail spoje") == reference
-              assert "314" in result.splitlines()[0]
-              stops = re.split(r"(?m)^\d+\. 📍 ", result)[1:]
-              assert len(stops) == 18, len(stops)
-              assert "Janovice" in stops[0] and "10:40" in stops[0]
-              assert "Frýdek,Na Veselé" in stops[-2] and "11:07" in stops[-2]
-              assert "Frýdek,žel.st." in stops[-1] and "11:09" in stops[-1]
-              print("LIVE SERVICE OK", reference, len(stops), "stops", flush=True)
-
-          args = ["-d", "17.12.2026", "-m", "11:07", "--detail", "-l", "1"]
-          board = run("departures", "fm", "Frýdek,Na,veselé", *args)
-          from_board = link(board, "Detail spoje")
-          verify_service(from_board)
-
-          arrivals = run("arrivals", "fm", "Frýdek,žel.st.", "-d", "17.12.2026", "-m", "11:09", "--detail", "-l", "1")
-          assert "@" in link(arrivals, "Detail spoje")
-
-          search = run("connections", "fm", "Frýdek,Na Veselé", "Frýdek,žel.st.", *args)
-          from_search = link(search, "Detail spoje")
-          verify_service(from_search)
-
-          journey = run("detail", link(search, "Detail spojení"))
-          from_journey = link(journey, "Detail spoje")
-          verify_service(from_journey)
-          assert from_search == from_journey == from_board, (from_search, from_journey, from_board)
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-              summary.write("### Bus 314\n\nDepartures, connection results and journey details all opened the same 18-stop route.\n\n" + from_search + "\n")
+          import html, re, json, time, urllib.parse, urllib.request
+          for prefix in ("", "/en"):
+              query = urllib.parse.urlencode(dict(ttIndex=2,train=6919,dateFrom="17.12.",dateFromValue="2026-12-17T00:00:00",timeFrom="14:53",isDep="true"))
+              url = "https://idos.cz"+prefix+"/odis/Ajax/TrainDetail?callback=idosCallback&_="+str(int(time.time()*1000))
+              request = urllib.request.Request(url, data=query.encode(), headers={
+                  "User-Agent":"kastan/0.1 (+local personal use)", "X-Requested-With":"XMLHttpRequest",
+                  "Accept":"text/javascript, application/javascript, application/ecmascript, application/x-ecmascript, */*; q=0.01",
+                  "Content-Type":"application/x-www-form-urlencoded; charset=UTF-8"})
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  data = response.read().decode("utf-8-sig")
+              page = json.loads(data[data.index("{"):data.rindex("}")+1])["content"]
+              rows = re.findall(r'<li class="item[^"]*"[^>]*>(.*?)</li>',page,re.S)
+              print("Language", prefix or "cs", "rows",len(rows))
+              assert rows
+              for row in rows:
+                  name = re.search(r'<strong class="name">(.*?)</strong>', row, re.S)
+                  if not name: continue
+                  spans = re.findall(r'<span\b[^>]*\btitle="([^"]*)"[^>]*>(.*?)</span>',row,re.S)
+                  titles = re.findall(r'\btitle="([^"]+)"',row)
+                  print(html.unescape(name[1]), [(k,html.unescape(re.sub(r"<[^>]*>","",v)).strip()) for k,v in spans],titles)
           PY
