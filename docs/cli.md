@@ -544,6 +544,10 @@ In `11:53 → 12:04 Praha hl.n.`, the train arrives at 11:53 and departs at 12:0
 If both times are the same, Kaštan shows the time once. The distance appears below the stop number,
 beside the first available detail. Other details and notes line up under the time, one per line.
 
+Text, Markdown, and HTML round distances to the nearest kilometre by default, with half kilometres
+rounded up. Use `--verbose` (`-v`) to keep the published decimal places. For example, `6 km` becomes
+`6,019 km` in Czech or `6.019 km` in English when IDOS supplies that precision. JSON keeps the original value.
+
 Human-readable details mark service metadata and every
 information line with a semantic emoji for details such as replacement buses, sleeping and couchette cars,
 through coaches, train-designation changes, first-class availability and second-class-only restrictions,

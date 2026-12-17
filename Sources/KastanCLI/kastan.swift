@@ -1334,7 +1334,8 @@ struct CommandRunner {
                 return try export(calendar, timetable: service.timetable)
             }
             return try format.renderServiceDetail(
-                ServiceDetailOutput(service: service, detailReference: reference?.compact), localization: localization
+                ServiceDetailOutput(service: service, detailReference: reference?.compact),
+                verbose: options.contains("--verbose", short: "-v"), localization: localization
             )
         }
 
@@ -2711,8 +2712,9 @@ private enum OutputFormat: String {
         }
     }
 
-    func renderServiceDetail(_ output: ServiceDetailOutput, localization: Localization) throws -> String {
+    func renderServiceDetail(_ output: ServiceDetailOutput, verbose: Bool, localization: Localization) throws -> String {
         let service = output.service
+        let distances = service.stops.map { localization.serviceDistance($0.distance, verbose: verbose) }
         let label = localization.text(output.detailReference == nil ? .serviceIdentifier : .serviceDetailReference)
         let value = output.detailReference ?? service.id
         let icon = output.detailReference == nil ? "🆔" : "🔗"
@@ -2723,7 +2725,7 @@ private enum OutputFormat: String {
             let pin = localization.usesEmoji ? " 📍" : ""
             let pinWidth = localization.usesEmoji ? 3 : 0
             let markerWidth = String(service.stops.count).count + 1 + pinWidth
-            let distanceWidth = service.stops.compactMap { $0.distance?.count }.max() ?? 0
+            let distanceWidth = distances.map(\.count).max() ?? 0
             let columnWidth = max(markerWidth, distanceWidth)
             let indent = String(repeating: " ", count: columnWidth + 1)
             let stops = service.stops.enumerated().map { index, stop in
@@ -2748,7 +2750,7 @@ private enum OutputFormat: String {
                 let number = "\(index + 1)."
                 let marker = number + pin + String(repeating: " ", count: columnWidth - number.count - pinWidth)
                 let heading = stop.heading(marker: marker, emphasizeTime: Terminal.bold, escape: { $0 })
-                let distance = stop.distance ?? ""
+                let distance = distances[index]
                 guard !details.isEmpty else { return distance.isEmpty ? heading : "\(heading)\n\(distance)" }
                 let prefix = distance.padding(toLength: columnWidth + 1, withPad: " ", startingAt: 0)
                 return heading + "\n" + prefix + details.joined(separator: "\n" + indent)
@@ -2784,7 +2786,7 @@ private enum OutputFormat: String {
                 let notes = stop.notes
                     .map { Markdown.escape(ServiceStopNote.render($0)) }
                     .joined(separator: "<br>")
-                return "| \(index + 1) | \(Markdown.escape(stop.name)) | \(Markdown.bold(stop.arrivalTime ?? "")) | \(Markdown.bold(stop.departureTime ?? "")) | \(Markdown.escape(stop.tariffZone ?? "")) | \(Markdown.escape(stop.platform ?? "")) | \(Markdown.escape(stop.track ?? "")) | \(Markdown.escape(stop.platformTrack ?? "")) | \(Markdown.escape(stop.distance ?? "")) | \(notes) |"
+                return "| \(index + 1) | \(Markdown.escape(stop.name)) | \(Markdown.bold(stop.arrivalTime ?? "")) | \(Markdown.bold(stop.departureTime ?? "")) | \(Markdown.escape(stop.tariffZone ?? "")) | \(Markdown.escape(stop.platform ?? "")) | \(Markdown.escape(stop.track ?? "")) | \(Markdown.escape(stop.platformTrack ?? "")) | \(Markdown.escape(distances[index])) | \(notes) |"
             }.joined(separator: "\n")
             let date = service.date.map { "📅 **\(localization.text(.date)):** \(Markdown.escape(localization.providerDateLabel($0)))\n" } ?? ""
             let notes = groups.flatMap { group in
@@ -2834,7 +2836,7 @@ private enum OutputFormat: String {
                     HTML.escape(stop.platform ?? ""),
                     HTML.escape(stop.track ?? ""),
                     HTML.escape(stop.platformTrack ?? ""),
-                    HTML.escape(stop.distance ?? ""),
+                    HTML.escape(distances[index]),
                     stop.notes.map { HTML.escape(ServiceStopNote.render($0)) }.joined(separator: "<br>"),
                 ]
             }

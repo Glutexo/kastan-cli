@@ -503,6 +503,21 @@ struct Localization {
         return value
     }
 
+    /// Rounds stop distances to whole kilometres unless the reader requests the published precision.
+    func serviceDistance(_ value: String?, verbose: Bool) -> String {
+        guard let value else { return "" }
+        guard value.hasSuffix("km") else { return value }
+        let number = value.dropLast(2).trimmingCharacters(in: .whitespaces)
+        guard number.range(of: #"^[0-9]+[.,][0-9]+$"#, options: .regularExpression) != nil else { return value }
+        let decimal = number.replacingOccurrences(of: ",", with: ".")
+        if verbose {
+            let localized = language == .czech ? decimal.replacingOccurrences(of: ".", with: ",") : decimal
+            return "\(localized) km"
+        }
+        guard let km = Double(decimal), let rounded = Int(exactly: km.rounded()) else { return value }
+        return "\(rounded) km"
+    }
+
     /// Expands the compact platform/track notation used by railway results while leaving ordinary
     /// platform or stand identifiers unchanged for other transport modes.
     func connectionPlatform(_ value: String, transportMode: TransitTransportMode?) -> String {

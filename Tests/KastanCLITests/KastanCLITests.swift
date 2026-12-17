@@ -1904,7 +1904,7 @@ func detailRejectsInvalidReferencesBeforeFetching(input: String) async {
     let empty = await runner.output(for: ["detail"])
     let wrongFormat = await runner.output(for: ["detail", "vlaky:abc", "-o", "pdf"])
     #expect(help.contains("\n  kastan detail <reference> [-v] [-c]"))
-    #expect(help.contains("\n  kastan detail <service-id> [-T id]"))
+    #expect(help.contains("\n  kastan detail <service-id> [-T id] [-v]"))
     #expect(help.contains("-c, --add-to-calendar"))
     #expect(help.contains("-v, --verbose"))
     let unwrappedHelp = help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -3686,6 +3686,37 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     22 km tarifní zóna 49,511
           nástupiště 2
     """))
+}
+
+@Test(arguments: ["text", "markdown", "html", "json"])
+func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
+    let runner = englishCommandRunner(client: MockIDOSClient(loadServiceDetail: { id, timetable, _ in
+        TransitServiceDetail(id: id, timetable: timetable, name: "Tram 10", stops: [
+            .init(name: "Anděl", tariffZone: "P", distance: "6.019 km"),
+            .init(name: "Zborovská", distance: "6,500 km"),
+        ])
+    }))
+    let args = ["detail", "pid:0-12391-17.12.2026@12:00:00", "-o", format]
+    let czech = args + ["--language", "cs"]
+    let rounded = await runner.output(for: czech)
+    let verbose = await runner.output(for: czech + ["--verbose"])
+    if format == "json" {
+        #expect(rounded.contains("6.019 km"))
+        #expect(rounded.contains("6,500 km"))
+        #expect(verbose == rounded)
+        return
+    }
+    let english = await runner.output(for: args + ["-v"])
+    #expect(rounded.contains("6 km"))
+    #expect(rounded.contains("7 km"))
+    #expect(verbose.contains("6,019 km"))
+    #expect(verbose.contains("6,500 km"))
+    #expect(english.contains("6.019 km"))
+    #expect(english.contains("6.500 km"))
+    if format == "text" {
+        #expect(rounded.contains("1. 📍 Anděl\n6 km  tarifní zóna P"))
+        #expect(verbose.contains("1. 📍    Anděl\n6,019 km tarifní zóna P"))
+    }
 }
 
 @Test func serviceDistancesAlignWithDoubleDigitStopNumbers() async {

@@ -51,7 +51,7 @@
 "usage.departures" = "{command} departures [id] station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
 "usage.arrivals" = "{command} arrivals [id] station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
 "usage.stationTimetables" = "{command} station-timetables -L line -f stop -t direction [-T id] [-u municipality] [-d d.m.yyyy] [-w] [-o text|markdown|html|json]";
-"usage.serviceDetail" = "{command} detail <service-id> [-T id] [-c] [-o text|markdown|html|json|ics]";
+"usage.serviceDetail" = "{command} detail <service-id> [-T id] [-v] [-c] [-o text|markdown|html|json|ics]";
 "usage.aliases" = "{command} aliases list|add|remove|path [-o text|markdown|html|json]";
 "usage.aliasesAdd" = "{command} aliases add name [place|--station place] --timetable id [--format text|markdown|html|json]";
 "usage.aliasesRemove" = "{command} aliases remove name [--format text|markdown|html|json]";
@@ -284,7 +284,7 @@
 "help.stationTimetableOptions" = "🚏 Station Timetables\n-L, --line\tMHD line for Station Timetables\n-u, --municipality\tIntegrated-system municipality for Station Timetables\n-w, --whole-week\tShow Station Timetables for the whole week";
 "help.outputOptions" = "📋 Output\n-o, --format\tFormat of the results\n--no-color\tDisable output colors\n--no-emoji\tOmit emoji from the output\n-l, --limit\tMaximum number of printed results (positive integer)\n-v, --verbose\t{0}\n--detail\tShow a compact detail link\n-c, --add-to-calendar\tOpen the linked connection or service as an iCalendar import";
 "help.verbose" = "Show tariff zones, platforms, carriers, delays, and full bus line numbers when available";
-"help.connectionDetailVerbose" = "Show each full service route, mark boarding and alighting, and include full bus line numbers when available. Report unavailable details.";
+"help.connectionDetailVerbose" = "Show each full service route, mark boarding and alighting, and include full bus line numbers when available. Report unavailable details. Keep decimal places in service distances.";
 "help.connectionVerboseLabels" = "Also marks direct and shortest connections.";
 "help.boardDetail" = "Open the “Service detail” link with {command} detail '<reference>' or {command} '<reference>'. Works with or without --verbose.";
 "help.serviceLinks" = "“Connection detail” opens the whole journey including transfers. “Service detail” opens the full route of one service.";
