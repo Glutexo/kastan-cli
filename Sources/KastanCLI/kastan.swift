@@ -1099,7 +1099,7 @@ struct CommandRunner {
 
         let aliasDatabase = try aliasFile.loadWithSelections()
 
-        let input = try connectionInput(in: options)
+        let input = try journeyInput(in: options, placeCount: 2)
         let endpoints = try connectionEndpoints(
             from: options.value(for: "--from", short: "-f"),
             to: options.value(for: "--to", short: "-t"),
@@ -1378,13 +1378,14 @@ struct CommandRunner {
         let typeFilter = try placeTypeFilter(in: options)
         let aliasDatabase = try aliasFile.loadWithSelections()
 
-        guard let station = departureStation(in: options), !station.isEmpty else {
+        let input = try journeyInput(in: options, placeCount: 1)
+        guard let station = departureStation(in: options, positional: input.places), !station.isEmpty else {
             throw CommandError.usage(.usageDepartures)
         }
 
         let stationPlace = resolvePlace(station, in: aliasDatabase)
         let timetable = try resolveTimetable(
-            explicitValue: options.value(for: "--timetable", short: "-T"),
+            explicitValue: input.timetable,
             aliases: [stationPlace.alias].compactMap(\.self)
         )
         let selection = try await placeSelection(for: stationPlace, argument: .station, timetable: timetable, typeFilter: typeFilter)
@@ -1883,13 +1884,13 @@ struct CommandRunner {
         return first
     }
 
-    /// Recognize a catalog timetable only before two separate places. IDOS also accepts arbitrary
-    /// custom slugs with -T, which would otherwise turn unknown commands into connection searches.
-    private func connectionInput(in options: CommandOptions) throws -> (timetable: String?, places: [String]) {
+    /// A catalog timetable can precede one station for departures or two places for connections.
+    /// Custom IDOS slugs require -T so that ordinary place names stay intact.
+    private func journeyInput(in options: CommandOptions, placeCount: Int) throws -> (timetable: String?, places: [String]) {
         let positional = positionalValues(in: options)
         let explicit = options.value(for: "--timetable", short: "-T")
-        guard positional.count == 3, explicit == nil,
-              options.firstOption(named: ["--from", "-f", "--to", "-t"]) == nil,
+        guard positional.count == placeCount + 1, explicit == nil,
+              options.firstOption(named: ["--from", "-f", "--to", "-t", "--station", "-s"]) == nil,
               !positional.contains(where: { $0.contains("→") || $0.contains("->") })
         else { return (explicit, positional) }
 
@@ -1932,7 +1933,7 @@ struct CommandRunner {
         return endpoints
     }
 
-    private func departureStation(in options: CommandOptions) -> String? {
+    private func departureStation(in options: CommandOptions, positional: [String]) -> String? {
         if let station = options.value(for: "--station", short: "-s")?.trimmingCharacters(in: .whitespacesAndNewlines),
            !station.isEmpty
         {
@@ -1945,7 +1946,6 @@ struct CommandRunner {
             return station
         }
 
-        let positional = positionalValues(in: options)
         return positional.count == 1 ? positional[0] : nil
     }
 
@@ -1957,7 +1957,7 @@ struct CommandRunner {
             return true
         }
 
-        let positional = try connectionInput(in: options).places
+        let positional = try journeyInput(in: options, placeCount: 2).places
         if positional.count == 2 {
             return true
         }

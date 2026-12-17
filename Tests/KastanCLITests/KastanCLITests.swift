@@ -474,6 +474,7 @@ func connectionHelpShowsOnlyUsageAndOptionsForConnections(arguments: [String], l
 func departureHelpShowsTheStationTypeExample(language: String, width: Int) async throws {
     let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
     let help = await runner.output(for: ["departures", "--help", "--language", language])
+    #expect(help.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains("departures [id] station"))
     #expect(help.contains(language == "cs" ? "Zobrazí také ID spoje." : "Also shows the service ID."))
     let station = language == "cs" ? "stanice" : "station"
     let example = "--station 'Frýdek-Místek (\(station))'"
@@ -2054,6 +2055,37 @@ func knownTimetableCanPrecedeTwoPlaces(arguments: [String]) async {
 }
 
 @Test(arguments: [
+    ["departures", "fm", "Frýdek,Na,veselé"],
+    ["departures", "frydekmistek", "--arrival", "Frýdek,Na,veselé"],
+    ["departures", "MHD Frýdek-Místek", "Frýdek,Na,veselé", "-l", "1"],
+    ["departures", "frý mís", "Frýdek,Na,veselé"],
+])
+func knownTimetableCanPrecedeADepartureStation(arguments: [String]) async {
+    let arrival = arguments.contains("--arrival")
+    let client = MockIDOSClient(
+        expectedDepartureTimetable: "frydekmistek", expectedStation: "Frýdek,Na,veselé",
+        expectedDepartureIsArrival: arrival, rejectsSuggestions: true
+    )
+    let output = await englishCommandRunner(client: client).output(for: arguments)
+    #expect(output.contains(arrival ? "🚏 Arrivals Frýdek,Na,veselé" : "🚏 Departures Frýdek,Na,veselé"))
+}
+
+@Test func loneTimetableShortcutRemainsADepartureStation() async {
+    let client = MockIDOSClient(expectedDepartureTimetable: "vlakyautobusymhdvse", expectedStation: "fm")
+    let output = await englishCommandRunner(client: client).output(for: ["departures", "fm"])
+    #expect(output.contains("🚏 Departures fm (All timetables)"))
+}
+
+@Test(arguments: [
+    ["departures", "custom-id", "Praha"],
+    ["departures", "fm", "Praha", "-T", "odis"],
+])
+func departuresRejectUnknownOrDuplicatePositionalTimetables(arguments: [String]) async {
+    let output = await englishCommandRunner(client: MockIDOSClient()).output(for: arguments)
+    #expect(output.contains("Usage: kastan departures"))
+}
+
+@Test(arguments: [
     "Žďár nad Sázavou": "zdarnadsazavou", "Zdar nad Sazavou": "zdarnadsazavou",
     "mhd  ZDAR nad sazavou": "zdarnadsazavou", "Vlaky + autobusy": "vlakyautobusy",
     "Vsechny jizdni rady": "vlakyautobusymhdvse", "MHD Jablonec nad Nisou": "jablonec",
@@ -2168,6 +2200,7 @@ func idosTimetableShortcutsResolveToCatalogIDs(shortcut: String, identifier: Str
 
 @Test(arguments: [
     ["VM", "Praha", "Brno"], ["connections", "vm", "Praha", "Brno"],
+    ["departures", "vm", "Nádraží"],
     ["v mez", "Praha", "Brno"], ["connections", "v m", "Praha", "Brno"], ["Praha", "Brno", "-T", "v mez"],
     ["Praha", "Brno", "-T", "vm"], ["suggest", "Praha", "--timetable=vm"],
     ["vm:abc.123"], ["connection-detail", "VM:abc.123"], ["delay-history", "vm:abc.123"],
@@ -2214,6 +2247,8 @@ func placeMatchingATimetableAliasRemainsAnOrigin(arguments: [String]) async {
     let runner = englishCommandRunner(client: MockIDOSClient(), aliasFile: file)
     let output = await runner.output(for: ["vlaky", "home", "Praha"])
     #expect(output.contains("Stop alias home belongs to ODIS, but requested timetable is Trains."))
+    let departures = await runner.output(for: ["departures", "vlaky", "home"])
+    #expect(departures.contains("Stop alias home belongs to ODIS, but requested timetable is Trains."))
 }
 
 @Test func connectionCommandAcceptsAsciiArrowRouteExpression() async {

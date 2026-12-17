@@ -386,6 +386,7 @@ Search a station board by departures or arrivals:
 
 ```sh
 swift run kastan-cli departures frýdek-místek
+swift run kastan-cli departures fm "Frýdek,Na Veselé"
 swift run kastan-cli frýdek-místek --arrival
 swift run kastan-cli departures --station 'Frýdek-Místek (stanice)' --timetable vlaky
 swift run kastan-cli 'Frýdek-Místek (stanice)' --timetable vlaky
@@ -393,6 +394,12 @@ swift run kastan-cli departures --station "Ostrava,Hrabůvka,Benzina" --timetabl
 swift run kastan-cli departures --station "Ostrava,Hrabůvka,Benzina" --timetable odis --arrival
 swift run kastan-cli "Ostrava,Hrabůvka,Benzina" --timetable odis --time 16:00
 ```
+
+With `departures`, you can put a known timetable ID, name or shortcut before the station.
+For example, `kastan departures fm "Frýdek,Na Veselé"` is equivalent to
+`kastan departures -T fm "Frýdek,Na Veselé"`. A single argument always names the station.
+Use `-T` for custom IDOS slugs or when specifying the station with `--station` or `--from`.
+Without `departures`, two positional arguments select a connection between two places.
 
 Kaštan sends plain station names directly to IDOS for both departures and arrivals. You can narrow the
 search with a place type qualifier or `--place-type`. If the board is empty, check the available names
@@ -605,7 +612,7 @@ or a custom IDOS URL slug. Names work in either output language. Case and diacri
 
 Quote names containing spaces. For city timetables, `Žďár nad Sázavou`, `MHD Žďár nad Sázavou`
 and `Urban Public Transport Žďár nad Sázavou` all select the same timetable. You can also put
-a quoted catalog name before two places.
+a quoted catalog name before two places in a connection search or before the station in `departures`.
 
 You can also type the first letters of each word in order. For example, `kastan 'vla aut' Praha Brno`
 selects **Vlaky + autobusy**. Use `-T 'ž n s'`, `-T 'z n s'` or `-T 'ž sá'` for **Žďár nad Sázavou**.
@@ -620,8 +627,8 @@ swift run kastan-cli connections Ostrava "Frýdek-Místek" --timetable odis
 swift run kastan-cli timetables
 ```
 
-For IDOS, Kaštan accepts these case-insensitive shortcuts before two places and anywhere you can use `-T`
-or `--timetable`.
+For IDOS, Kaštan accepts these case-insensitive shortcuts before two places in a connection search,
+before the station in `departures`, and anywhere you can use `-T` or `--timetable`.
 
 | Czech | English | Timetable ID | Example |
 | --- | --- | --- | --- |
@@ -643,9 +650,8 @@ Like `--help`, `kastan timetables` lists the ID and shortcuts before the name, f
 `idsjmk, jmk, brno, bm – IDS JMK / Brno`. In Markdown and HTML tables the ID and shortcuts share
 the first column. JSON keeps the original IDs and names.
 
-You can use shortcuts before two places, with or without `connections`, or with `-T` and
-`--timetable`. A shortcut selects a timetable
-only in these positions. For example, `kastan Praha Brno` still searches between two cities.
+City shortcuts follow the same rules. For example, `kastan departures Praha Muzeum` searches
+the Praha + PID timetable, while `kastan Praha Brno` searches between two cities.
 
 All 104 urban transport timetables have a short spelling. Many use a two-letter district code.
 Kaštan shows Czech diacritics in the list. You can type either `žr` or `zr` for Žďár nad Sázavou,
