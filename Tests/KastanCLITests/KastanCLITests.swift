@@ -3637,9 +3637,22 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
 }
 
 @Test func detailWithServiceIDPrintsCompleteRoute() async {
-    let output = await englishCommandRunner(client: MockIDOSClient()).output(
-        for: ["detail", "vlaky:0-74552-18.06.2026 12:04:00"]
-    )
+    let runner = englishCommandRunner(client: MockIDOSClient())
+    let args = ["detail", "vlaky:0-74552-18.06.2026 12:04:00"]
+    let compact = await runner.output(for: args)
+    let output = await runner.output(for: args + ["--verbose"])
+    #expect(compact.contains("""
+    🛤️ Route:
+
+    \u{001B}[1m11:45\u{001B}[0m Praha-Zahradní Město 🚧
+    0 km track 3
+
+    \u{001B}[1m11:53\u{001B}[0m → \u{001B}[1m12:04\u{001B}[0m Praha hl.n. P 🚇
+    7 km
+
+    \u{001B}[1m15:44\u{001B}[0m Brno hl.n. ♿ 🚉
+    262 km platform 3 track 1
+    """))
 
     #expect(output.contains("🚆 \u{001B}[38;2;0;128;0mRJ 1051 RegioJet\u{001B}[0m · Service (Trains)"))
     #expect(output.contains("   🆔 Service ID: vlaky:0-74552-18.06.2026 12:04:00"))
@@ -3678,13 +3691,12 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
     }))
     let output = await runner.output(for: ["detail", "frydekmistek:0-410-17.12.2026@12:51:00", "--language", "cs"])
     #expect(output.contains("""
-    1. 📍 \u{001B}[1m12:04\u{001B}[0m Frýdek,žel.st.
+    \u{001B}[1m12:04\u{001B}[0m Frýdek,žel.st.
 
-    2. 📍 Místek,poliklinika
+    Místek,poliklinika
 
-    3. 📍 \u{001B}[1m12:51\u{001B}[0m Baška,Hodoňovice,Kamenec
-    22 km 🗺️ tarifní zóna 49,511
-          nástupiště 2
+    \u{001B}[1m12:51\u{001B}[0m Baška,Hodoňovice,Kamenec 49,511
+    22 km nástupiště 2
     """))
 }
 
@@ -3714,12 +3726,12 @@ func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
     #expect(english.contains("6.019 km"))
     #expect(english.contains("6.500 km"))
     if format == "text" {
-        #expect(rounded.contains("1. 📍 Anděl\n6 km  🗺️ tarifní zóna P"))
+        #expect(rounded.contains("Anděl P\n6 km\n\nZborovská\n7 km"))
         #expect(verbose.contains("1. 📍    Anděl\n6,019 km 🗺️ tarifní zóna P"))
     }
 }
 
-@Test func serviceDistancesAlignWithDoubleDigitStopNumbers() async {
+@Test func verboseServiceDistancesAlignWithDoubleDigitStopNumbers() async {
     let runner = englishCommandRunner(client: MockIDOSClient(loadServiceDetail: { id, timetable, _ in
         var stops = Array(repeating: TransitServiceStop(name: "Stop"), count: 8)
         stops.append(.init(name: "Ninth", distance: "9 km"))
@@ -3727,7 +3739,7 @@ func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
         stops.append(.init(name: "Last", platform: "3"))
         return TransitServiceDetail(id: id, timetable: timetable, name: "Bus", stops: stops)
     }))
-    let args = ["detail", "frydekmistek:0-410-17.12.2026@12:51:00"]
+    let args = ["detail", "frydekmistek:0-410-17.12.2026@12:51:00", "-v"]
     let output = await runner.output(for: args)
     let plain = await runner.output(for: args + ["--no-emoji"])
     #expect(output.contains("""
@@ -3751,27 +3763,39 @@ func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
 @Test func serviceStopShowsODISZoneAndRailTransfer() async throws {
     let runner = englishCommandRunner(client: MockIDOSClient(loadServiceDetail: { id, timetable, _ in
         TransitServiceDetail(id: id, timetable: timetable, name: "Bus", stops: [
-            .init(name: "Svinov,nádraží", tariffZone: "1-2", platform: "N1", notes: ["přestup na vlak"]),
+            .init(name: "Náměstí Republiky", arrivalTime: "14:57", tariffZone: "1-2", platform: "D",
+                  distance: "14.000 km", notes: ["přestup na vlak"]),
+            .init(name: "Další", platform: "1", notes: ["zastávka na znamení", "Dočasně přemístěna"]),
         ])
     }))
     let args = ["detail", "odis:2-6919-17.12.2026@14:53:00", "--language", "cs"]
     let text = await runner.output(for: args)
+    let verbose = await runner.output(for: args + ["--verbose"])
     let plain = await runner.output(for: args + ["--no-emoji"])
     let markdown = await runner.output(for: args + ["-o", "markdown"])
     let html = await runner.output(for: args + ["-o", "html"])
     let json = await runner.output(for: args + ["-o", "json"])
 
-    #expect(text.contains("🗺️ tarifní zóna 1-2"))
-    #expect(text.contains("nástupiště N1"))
-    #expect(text.contains("🚉 přestup na vlak"))
-    #expect(plain.contains("tarifní zóna 1-2"))
-    #expect(plain.contains("přestup na vlak"))
+    #expect(text.contains("""
+    🛤️ Trasa:
+
+    \u{001B}[1m14:57\u{001B}[0m Náměstí Republiky 1-2 🚉
+    14 km nástupiště D
+
+    Další 🔔
+    nástupiště 1
+    Dočasně přemístěna
+    """))
+    #expect(verbose.contains("14,000 km 🗺️ tarifní zóna 1-2"))
+    #expect(verbose.contains("nástupiště D"))
+    #expect(verbose.contains("🚉 přestup na vlak"))
+    #expect(plain.contains("Náměstí Republiky 1-2\n14 km nástupiště D\npřestup na vlak"))
     #expect(!plain.contains("🗺️") && !plain.contains("🚉"))
     #expect(markdown.contains("| 🗺️ Tarifní zóna |"))
-    #expect(markdown.contains("| 1-2 | N1 |"))
+    #expect(markdown.contains("| 1-2 | D |"))
     #expect(markdown.contains("| 🚉 přestup na vlak |"))
     #expect(html.contains("<th scope=\"col\">🗺️ Tarifní zóna</th>"))
-    #expect(html.contains("<td>1-2</td><td>N1</td>"))
+    #expect(html.contains("<td>1-2</td><td>D</td>"))
     #expect(html.contains("<td>🚉 přestup na vlak</td>"))
     let service = try #require(try jsonDictionary(json)["service"] as? [String: Any])
     let stop = try #require((service["stops"] as? [[String: Any]])?.first)
@@ -3838,7 +3862,7 @@ func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
     let output = await englishCommandRunner(
         client: MockIDOSClient(expectedServiceLanguage: .czech)
     ).output(
-        for: ["detail", "vlaky:0-74552-18.06.2026 12:04:00", "--language", "cs"]
+        for: ["detail", "vlaky:0-74552-18.06.2026 12:04:00", "--language", "cs", "-v"]
     )
 
     #expect(output.contains("· Spoj (Vlaky)"))

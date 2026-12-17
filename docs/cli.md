@@ -541,9 +541,18 @@ Scripts should treat connection, service, and departure IDs as opaque values.
 Service details include all stops supplied by IDOS, arrival and departure times, tariff zones, platforms or
 tracks, distance, stop notes, and service information. In terminal output, times appear before the stop name.
 In `11:53 → 12:04 Praha hl.n.`, the train arrives at 11:53 and departs at 12:04.
-If both times are the same, Kaštan shows the time once. The distance appears below the stop number,
-beside the first available detail. Other details and notes line up under the time, one per line.
-A 🗺️ marks the stop’s tariff zone and 🚉 marks a train transfer. Markdown and HTML show the map
+If both times are the same, Kaštan shows the time once. By default, the tariff zone and symbols for
+common stop notes follow the name. The next line shows the distance and platform or track when available.
+
+```text
+14:57 Náměstí Republiky 1-2 🚉
+14 km nástupiště D
+```
+
+In this example, `1-2` is the tariff zone and 🚉 marks a train transfer. Notes without a specific symbol
+keep their full text. Use `--no-emoji` to read all notes as text or `--verbose` (`-v`) for numbered stops,
+labelled zones and full notes. In verbose output, the distance appears below the stop number.
+Markdown and HTML show the map
 in the column heading. JSON stores the zone value (for example, `1-2`) in `tariffZone` and keeps the
 transfer text in `notes`.
 

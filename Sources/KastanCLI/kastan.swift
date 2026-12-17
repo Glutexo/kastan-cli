@@ -2731,7 +2731,7 @@ private enum OutputFormat: String {
             let indent = String(repeating: " ", count: columnWidth + 1)
             let stops = service.stops.enumerated().map { index, stop in
                 var details: [String] = []
-                if let tariffZone = stop.tariffZone {
+                if verbose, let tariffZone = stop.tariffZone {
                     details.append("🗺️ " + localization.text(.tariffZoneInline, tariffZone))
                 }
                 if let platformTrack = stop.platformTrack {
@@ -2746,12 +2746,27 @@ private enum OutputFormat: String {
                         details.append(localization.text(.trackInline, track))
                     }
                 }
-                details += stop.notes.map(ServiceStopNote.render)
+                let distance = distances[index]
+                if !verbose {
+                    let heading = stop.heading(marker: "", emphasizeTime: Terminal.bold, escape: { $0 })
+                    var title = [heading, stop.tariffZone ?? ""]
+                    var notes: [String] = []
+                    for note in stop.notes {
+                        if localization.usesEmoji, let symbol = ServiceStopNote.emoji(for: note) {
+                            title.append(symbol)
+                        } else {
+                            notes.append(note)
+                        }
+                    }
+                    let first = title.filter { !$0.isEmpty }.joined(separator: " ")
+                    let second = ([distance] + details).filter { !$0.isEmpty }.joined(separator: " ")
+                    return ([first, second] + notes).filter { !$0.isEmpty }.joined(separator: "\n")
+                }
 
+                details += stop.notes.map(ServiceStopNote.render)
                 let number = "\(index + 1)."
                 let marker = number + pin + String(repeating: " ", count: columnWidth - number.count - pinWidth)
                 let heading = stop.heading(marker: marker, emphasizeTime: Terminal.bold, escape: { $0 })
-                let distance = distances[index]
                 guard !details.isEmpty else { return distance.isEmpty ? heading : "\(heading)\n\(distance)" }
                 let prefix = distance.padding(toLength: columnWidth + 1, withPad: " ", startingAt: 0)
                 return heading + "\n" + prefix + details.joined(separator: "\n" + indent)
@@ -3501,13 +3516,13 @@ private enum OutputFormat: String {
     }
 }
 
-/// Adds a quick visual category to common IDOS stop notes without replacing their original text.
+/// Recognized stop notes have short symbols for the compact route and full labels in detailed output.
 private enum ServiceStopNote {
     static func render(_ note: String) -> String {
-        "\(emoji(for: note)) \(note)"
+        "\(emoji(for: note) ?? "ℹ️") \(note)"
     }
 
-    private static func emoji(for note: String) -> String {
+    static func emoji(for note: String) -> String? {
         let normalized = note
             .folding(
                 options: [.diacriticInsensitive, .caseInsensitive],
@@ -3541,7 +3556,7 @@ private enum ServiceStopNote {
             return "🔔"
         }
 
-        return "ℹ️"
+        return nil
     }
 }
 
