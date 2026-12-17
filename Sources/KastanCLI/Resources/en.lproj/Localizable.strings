@@ -45,8 +45,8 @@
 "usage.suggest" = "{command} suggest <text> [--stations-only] [--timetable id] [--format text|markdown|html|json] [--limit count]";
 "usage.connections" = "{command} connections route|[id] from to|-f place -t place [-V place] [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-x] [-X count] [-M minutes] [journey-options] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
 "usage.connectionDetail" = "{command} connection-detail <reference> [-v] [-c] [-o text|markdown|html|json|ics]";
-"usage.departures" = "{command} departures [id] station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [-o text|markdown|html|json] [-l count]";
-"usage.arrivals" = "{command} arrivals [id] station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [-o text|markdown|html|json] [-l count]";
+"usage.departures" = "{command} departures [id] station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
+"usage.arrivals" = "{command} arrivals [id] station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
 "usage.stationTimetables" = "{command} station-timetables -L line -f stop -t direction [-T id] [-u municipality] [-d d.m.yyyy] [-w] [-o text|markdown|html|json]";
 "usage.service" = "{command} service <service-id> [-T id] [-o text|markdown|html|json]";
 "usage.aliases" = "{command} aliases list|add|remove|path [-o text|markdown|html|json]";
@@ -87,7 +87,7 @@
 "error.calendarUnavailable" = "IDOS did not provide calendar export data for this connection.";
 "error.dateLimitsUnavailable" = "IDOS did not provide operating-day data for this service.";
 "error.pdfUnavailable" = "IDOS did not provide PDF export data for this connection.";
-"error.invalidServiceIdentifier" = "Invalid service ID: {0}. Copy the complete ID from verbose connection, departure, or arrival output.";
+"error.invalidServiceIdentifier" = "Invalid service ID: {0}. Copy departures[].id from the JSON output of {command} departures or arrivals.";
 "error.serviceDetailUnavailable" = "IDOS could not load this service detail.";
 "error.stationTimetableUnavailable" = "IDOS could not generate a station timetable for this line, direction, and date.";
 "error.aliasNotFound" = "Stop alias not found: {0}.";
@@ -141,7 +141,6 @@
 "label.municipality" = "Municipality";
 "label.place" = "Place";
 "label.details" = "Details";
-"label.identifier" = "ID";
 "label.serviceIdentifier" = "Service ID";
 "label.from" = "From";
 "label.to" = "To";
@@ -285,7 +284,7 @@
 "help.verbose" = "Show tariff zones, platforms, carriers, delays, and full bus line numbers when available";
 "help.connectionDetailVerbose" = "Show each full service route, mark boarding and alighting, and include full bus line numbers when available. Report unavailable details.";
 "help.connectionVerboseLabels" = "Also marks direct and shortest connections.";
-"help.departureVerboseID" = "Also shows the service ID.";
+"help.boardDetail" = "Open an available link with {command} '<reference>'. Works with or without --verbose.";
 "help.connectionDetailHint" = "Copy the whole value after “{0}:”, including the timetable prefix.";
 "help.connectionDetailWorkflow" = "From search to connection detail";
 "help.connectionDetailSearchCommand" = "{command} connections Praha Brno -T vlaky -l 1 --detail";

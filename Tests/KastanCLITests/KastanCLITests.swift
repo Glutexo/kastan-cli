@@ -488,7 +488,9 @@ func boardHelpShowsTheDefaultModeAndStationTypeExamples(language: String, width:
         #expect(text.contains(arrival) == (command == "arrivals"))
         #expect(text.contains(departure) == (command == "departures"))
         #expect(text.contains(language == "cs" ? "(výchozí: 10)" : "(default: 10)"))
-        #expect(help.contains(language == "cs" ? "Zobrazí také ID spoje." : "Also shows the service ID."))
+        #expect(text.contains("[--detail]"))
+        #expect(help.contains("\n  --detail"))
+        #expect(!text.contains(language == "cs" ? "ID spoje" : "service ID"))
         let line = try #require(help.split(separator: "\n").first {
             $0.trimmingCharacters(in: .whitespaces) == example
         })
@@ -993,8 +995,8 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     let error = await runner.output(for: ["stations", "Praha", "--unknown", "--language", "cs"])
 
     #expect(markdown.contains("## 🚏 Odjezdy"))
-    #expect(markdown.contains("| # | Čas | Linka | Cíl | Tarifní zóna | Nástupiště | Přes | Dopravce | Zpoždění | ID |"))
-    #expect(markdown.contains("`odis:1-4286-18.06.2026 16:03:00`"))
+    #expect(markdown.contains("| # | Čas | Linka | Cíl | Tarifní zóna | Nástupiště | Přes | Dopravce | Zpoždění |\n"))
+    #expect(!markdown.contains("odis:1-4286-18.06.2026 16:03:00"))
     #expect(error.contains("❌ Chyba: Neznámá volba: --unknown."))
 }
 
@@ -2006,10 +2008,20 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
     let station = TransitSuggestion(timetableIdentifier: "vlaky", text: "Frýdek-Místek", description: "station")
     let client = MockIDOSClient(
         expectedDepartureTimetable: "vlaky", expectedStation: name,
-        stationResultsByPrefix: [name: [station]]
+        stationResultsByPrefix: [name: [station]],
+        loadServiceDetail: { id, timetable, _ in
+            TransitServiceDetail(id: id, timetable: timetable, name: "R 1", stops: [],
+                                 shareURL: "https://idos.cz/vlaky/spojeni/prehled/?p=abc")
+        }
     )
-    let output = await englishCommandRunner(client: client).output(for: [name, "-T", "vlaky"])
+    let runner = englishCommandRunner(client: client)
+    let output = await runner.output(for: [name, "-T", "vlaky"])
     #expect(output.contains("🚏 Departures \(name) (Trains)"))
+    let linked = await runner.output(for: [name, "-T", "vlaky", "--detail", "--lang", "cs", "--no-color", "--no-emoji"])
+    #expect(linked.contains("Odjezdy \(name) (Vlaky)"))
+    #expect(linked.contains("\n   Detail: vlaky:abc"))
+    #expect(!linked.contains("🔗"))
+    #expect(!linked.contains("\u{001B}[90m"))
 }
 
 @Test func connectionOptionsDistinguishAHyphenRouteWithoutAStationLookup() async {
@@ -3054,9 +3066,86 @@ func departuresCommandPrintsVerboseDepartures(language: String) async {
     let platform = language == "cs" ? "nástupiště 1" : "platform 1"
     let delay = language == "cs" ? "Aktuálně bez zpoždění" : "Currently no delay"
 
-    #expect(output.contains("Rožnov p.Radh.,,aut.st.\n   \(tariffZone)\n   \(platform)\n   ID: odis:1-4286-18.06.2026 16:03:00"))
+    #expect(output.contains("Rožnov p.Radh.,,aut.st.\n   \(tariffZone)\n   \(platform)\n"))
+    #expect(!output.contains("odis:1-4286-18.06.2026 16:03:00"))
     #expect(output.contains("Transdev Slezsko a.s."))
     #expect(output.contains(delay))
+}
+
+@Test(arguments: ["departures", "arrivals"], ["text", "markdown", "html", "json"])
+func boardDetailLinksAreIndependentOfVerbosity(command: String, format: String) async throws {
+    let serviceID = "odis:1-4286-18.06.2026 16:03:00"
+    let runner = englishCommandRunner(client: MockIDOSClient(
+        expectedDepartureIsArrival: command == "arrivals",
+        loadServiceDetail: { id, timetable, language in
+            #expect(id == serviceID)
+            #expect(timetable.slug == "odis")
+            #expect(language == .english)
+            return TransitServiceDetail(
+                id: id, timetable: timetable, name: "Bus 980 (863980 57)", stops: [],
+                shareURL: "https://idos.cz/en/odis/spojeni/prehled/?p=abc.123"
+            )
+        }
+    ))
+    let args = [command, "odis", "Ostrava,Hrabůvka,Benzina", "-o", format]
+    for flags in [[], ["--verbose"], ["--detail"], ["--verbose", "--detail"]] {
+        let output = await runner.output(for: args + flags)
+        let linked = flags.contains("--detail")
+        #expect(output.contains("Bus 980"))
+        if format == "json" {
+            let rows = try #require(try jsonDictionary(output)["departures"] as? [[String: Any]])
+            #expect(rows.first?["id"] as? String == serviceID)
+            #expect(rows.first?["lineName"] as? String == "Bus 980")
+            #expect(rows.first?["detailReference"] as? String == (linked ? "odis:abc.123" : nil))
+        } else {
+            #expect(!output.contains(serviceID))
+            #expect(!output.contains("https://idos.cz"))
+            #expect(output.contains("863980") == flags.contains("--verbose"))
+            #expect(output.contains("🔗") == linked)
+            #expect(output.contains("Detail link") == linked)
+            #expect(output.contains("odis:abc.123") == linked)
+            switch format {
+            case "text": #expect(output.contains("\u{001B}[90mDetail link: odis:abc.123\u{001B}[0m") == linked)
+            case "markdown": #expect(output.contains("style=\"color: #6e7781\"") == linked)
+            default: #expect(output.contains("class=\"detail-reference\"") == linked)
+            }
+        }
+    }
+}
+
+@Test func boardDetailUsesOneLookupPerVisibleServiceEvenWithVerboseOutput() async {
+    let rows = ["first", "first", "hidden"].map {
+        TransitDeparture(id: $0, time: "16:00", lineName: "Bus 980", transportMode: .bus, destination: "Ostrava")
+    }
+    await confirmation("Fetch the shared service once") { fetched in
+        let runner = englishCommandRunner(client: MockIDOSClient(departureResults: rows, loadServiceDetail: { id, timetable, _ in
+            #expect(id == "first")
+            fetched()
+            return TransitServiceDetail(
+                id: id, timetable: timetable, name: "Bus 980 (863980 57)", stops: [],
+                shareURL: "https://idos.cz/odis/spojeni/prehled/?p=abc"
+            )
+        }))
+        let result = await runner.output(for: ["departures", "odis", "Ostrava,Hrabůvka,Benzina", "-l", "2", "-v", "--detail"])
+        #expect(result.components(separatedBy: "odis:abc").count == 3)
+        #expect(result.components(separatedBy: "863980").count == 3)
+    }
+}
+
+@Test func boardDetailKeepsRowsWithMissingInvalidOrUnavailableLinks() async throws {
+    let rows = ["missing", "foreign", "failed", "valid"].map {
+        TransitDeparture(id: $0, time: "16:00", lineName: "S1", transportMode: .train, destination: "Ostrava")
+    }
+    let runner = englishCommandRunner(client: MockIDOSClient(departureResults: rows, loadServiceDetail: { id, timetable, _ in
+        if id == "failed" { throw IDOSError.invalidResponse }
+        let host = id == "foreign" ? "example.org" : "idos.cz"
+        let url = id == "missing" ? nil : "https://\(host)/odis/spojeni/prehled/?p=\(id)"
+        return TransitServiceDetail(id: id, timetable: timetable, name: "S1", stops: [], shareURL: url)
+    }))
+    let result = await runner.output(for: ["departures", "odis", "Ostrava,Hrabůvka,Benzina", "--detail", "-o", "json"])
+    let output = try #require(try jsonDictionary(result)["departures"] as? [[String: Any]])
+    #expect(output.compactMap { $0["id"] as? String } == rows.map(\.id))
+    #expect(output.compactMap { $0["detailReference"] as? String } == ["odis:valid"])
 }
 
 @Test func stationTimetablesCommandPrintsCompleteMHDStationTimetable() async throws {
@@ -3476,8 +3565,9 @@ func boardJSONPreservesTheDeparturesArrayAndSelectedMode(arguments: [String], ar
         ]
     )
 
-    #expect(output.contains("| # | Time | Line | Destination | Tariff Zone | Platform | Via | Carrier | Delay | ID |"))
-    #expect(output.contains("| 1 | **16:03** | 🚌 <span style=\"color: #0000FF\">Bus 980</span> | Rožnov p.Radh.,,aut.st. | 70 | 1 | Frýdek-Místek,Místek,Anenská | Transdev Slezsko a.s. | Currently no delay | `odis:1-4286-18.06.2026 16:03:00` |"))
+    #expect(output.contains("| # | Time | Line | Destination | Tariff Zone | Platform | Via | Carrier | Delay |\n"))
+    #expect(output.contains("| 1 | **16:03** | 🚌 <span style=\"color: #0000FF\">Bus 980</span> | Rožnov p.Radh.,,aut.st. | 70 | 1 | Frýdek-Místek,Místek,Anenská | Transdev Slezsko a.s. | Currently no delay |"))
+    #expect(!output.contains("odis:1-4286-18.06.2026 16:03:00"))
 }
 
 @Test(arguments: ["departures", "arrivals"])

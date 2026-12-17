@@ -263,7 +263,7 @@ struct CommandRunner {
     private static let serviceValueOptions = timetableOptions.union(formatOptions)
     private static let placeValueOptions = serviceValueOptions.union(limitOptions).union([placeTypeOption])
     private static let aliasAddValueOptions = serviceValueOptions.union(["--station", "-s", placeTypeOption])
-    private static let departureFlags: Set<String> = ["--arrival", "-a", "--departure", "-p", "--verbose", "-v"]
+    private static let departureFlags: Set<String> = ["--arrival", "-a", "--departure", "-p", "--verbose", "-v", "--detail"]
     private static let departureValueOptions = placeValueOptions.union([
         "--station", "-s", "--from", "-f", "--date", "-d", "--time", "-m",
     ])
@@ -742,7 +742,7 @@ struct CommandRunner {
                 timetableHelp.append(layout.paragraph(localization.text(.helpTimetableFiltersReference), indent: 4))
             }
             if command == .departures || command == .arrivals {
-                additions["--verbose"] = layout.paragraph(localization.text(.helpDepartureVerboseID), indent: 4)
+                additions["--detail"] = layout.paragraph(localization.text(.helpBoardDetail), indent: 4)
             }
             if command == .stationTimetables {
                 sections.append(localization.text(.helpStationTimetableOptions))
@@ -1209,12 +1209,12 @@ struct CommandRunner {
         let verbose = options.contains("--verbose", short: "-v")
         if verbose, format != .json {
             let services = results.flatMap(\.legs).map { ($0.id, $0.name, $0.transportMode) }
-            let numbers = try await fullBusLineNumbers(
+            let summaries = try await serviceSummaries(
                 for: services, timetable: timetable, language: localization.language.idosLanguage
             )
             for index in results.indices {
                 results[index].legs = results[index].legs.map { leg in
-                    guard leg.transportMode == .bus, let id = leg.id, let number = numbers[id] else { return leg }
+                    guard leg.transportMode == .bus, let id = leg.id, let number = summaries[id]?.lineNumber else { return leg }
                     var displayed = leg
                     displayed.name = BusLineName.withFullNumber(number, in: leg.name)
                     return displayed
@@ -1346,29 +1346,41 @@ struct CommandRunner {
         return result
     }
 
-    private func fullBusLineNumbers(
+    private struct ServiceSummary {
+        let lineNumber: String?
+        let detailReference: String?
+    }
+
+    /// Fetch each listed service at most once, even when both the line number and the link are requested.
+    private func serviceSummaries(
         for services: [(id: String?, name: String, mode: TransitTransportMode?)],
         timetable: TransitTimetable,
-        language: TransitLanguage
-    ) async throws -> [String: String] {
+        language: TransitLanguage,
+        detailBaseURL: URL? = nil
+    ) async throws -> [String: ServiceSummary] {
         guard dataSource.descriptor.id == .idos, dataSource.descriptor.capabilities.contains(.serviceDetails) else {
             return [:]
         }
         var requested = Set<String>()
-        var numbers: [String: String] = [:]
+        var summaries: [String: ServiceSummary] = [:]
         for service in services {
-            guard service.mode == .bus, let id = service.id, !id.isEmpty,
-                  BusLineName.number(in: service.name) == nil, requested.insert(id).inserted
+            let needsNumber = service.mode == .bus && BusLineName.number(in: service.name) == nil
+            guard service.mode != .walk, needsNumber || detailBaseURL != nil,
+                  let id = service.id, !id.isEmpty, requested.insert(id).inserted
             else { continue }
             try Task.checkCancellation()
             do {
                 let detail = try await dataSource.serviceDetail(id: id, timetable: timetable, language: language)
-                numbers[id] = BusLineName.number(in: detail.name)
+                let reference = detail.shareURL.flatMap { url in
+                    detailBaseURL.flatMap { IDOSConnectionReference(permalink: url, baseURL: $0)?.compact }
+                }
+                summaries[id] = ServiceSummary(lineNumber: BusLineName.number(in: detail.name), detailReference: reference)
             } catch {
+                // A missing service detail must not hide the rest of the board.
                 try Task.checkCancellation()
             }
         }
-        return numbers
+        return summaries
     }
 
     /// Both station boards use the same search and output formats. The command sets the default direction.
@@ -1412,22 +1424,28 @@ struct CommandRunner {
             isArrival: isArrival
         )
         let departures = try await dataSource.findDepartures(request: request)
-        var results = Array(departures.prefix(limit))
+        let results = departures.prefix(limit)
         let verbose = options.contains("--verbose", short: "-v")
-        if verbose, format != .json {
+        let showNumbers = verbose && format != .json
+        let detailBaseURL = options.contains("--detail") ? connectionDetailBaseURL : nil
+        var summaries: [String: ServiceSummary] = [:]
+        if showNumbers || detailBaseURL != nil {
             let services = results.map { (Optional($0.id), $0.lineName, $0.transportMode) }
-            let numbers = try await fullBusLineNumbers(
-                for: services, timetable: timetable, language: localization.language.idosLanguage
+            summaries = try await serviceSummaries(
+                for: services, timetable: timetable, language: localization.language.idosLanguage,
+                detailBaseURL: detailBaseURL
             )
-            results = results.map { departure in
-                guard departure.transportMode == .bus, let number = numbers[departure.id] else { return departure }
-                var displayed = departure
+        }
+        let items = results.map { departure in
+            let summary = summaries[departure.id]
+            var displayed = departure
+            if showNumbers, departure.transportMode == .bus, let number = summary?.lineNumber {
                 displayed.lineName = BusLineName.withFullNumber(number, in: departure.lineName)
-                return displayed
             }
+            return DeparturesOutput.Item(departure: displayed, detailReference: summary?.detailReference)
         }
         return try format.renderDepartures(
-            DeparturesOutput(request: request, departures: results, verbose: verbose),
+            DeparturesOutput(request: request, departures: items, verbose: verbose),
             localization: localization
         )
     }
@@ -2802,7 +2820,7 @@ private enum OutputFormat: String {
 
     func renderDepartures(_ output: DeparturesOutput, localization: Localization) throws -> String {
         let title = localization.text(output.request.isArrival ? .arrivals : .departures)
-        let stationName = output.departures.first?.stationName ?? output.request.station
+        let stationName = output.departures.first?.departure.stationName ?? output.request.station
 
         switch self {
         case .text:
@@ -2810,9 +2828,9 @@ private enum OutputFormat: String {
                 return "🔎 \(localization.text(output.request.isArrival ? .idosNoArrivals : .idosNoDepartures))"
             }
 
-            let rows = output.departures.enumerated().map { index, departure in
+            let rows = output.departures.enumerated().map { index, item in
                 departureSummaryLine(
-                    departure,
+                    item,
                     number: index + 1,
                     includeDetails: output.verbose,
                     localization: localization
@@ -2836,73 +2854,20 @@ private enum OutputFormat: String {
                 """
             }
 
-            let rows = output.departures.enumerated().map { index, departure in
-                let lineName = Markdown.departureLineName(departure, usesColor: localization.usesColor)
-                if output.verbose {
-                    return "| \(index + 1) | \(Markdown.bold(departure.time)) | \(lineName) | \(Markdown.escape(departure.destination)) | \(Markdown.escape(departure.tariffZone ?? "")) | \(Markdown.escape(departure.platform ?? "")) | \(Markdown.escape(departure.via ?? "")) | \(Markdown.escape(departure.carrier ?? "")) | \(Markdown.escape(localization.delayStatus(departure.delay) ?? "")) | `\(Markdown.escape(departure.id))` |"
-                }
-
-                return "| \(index + 1) | \(Markdown.bold(departure.time)) | \(lineName) | \(Markdown.escape(departure.destination)) | \(Markdown.escape(departure.via ?? "")) |"
-            }.joined(separator: "\n")
-            let tableHeader = output.verbose ? """
-            | # | \(localization.text(.time)) | \(localization.text(.line)) | \(localization.text(.destination)) | \(localization.text(.tariffZone)) | \(localization.text(.platform)) | \(localization.text(.via)) | \(localization.text(.carrier)) | \(localization.text(.delay)) | \(localization.text(.identifier)) |
-            | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-            """ : """
-            | # | \(localization.text(.time)) | \(localization.text(.line)) | \(localization.text(.destination)) | \(localization.text(.via)) |
-            | ---: | --- | --- | --- | --- |
-            """
-
             return """
             ## 🚏 \(title)
 
             **\(localization.text(.station)):** \(Markdown.escape(stationName))
             **\(localization.text(.timetable)):** \(Markdown.escape(localization.timetableName(output.request.timetable)))
 
-            \(tableHeader)
-            \(rows)
+            \(stationBoardTable(output, localization: localization))
             """
         case .html:
             let content: String
             if output.departures.isEmpty {
                 content = "<p>\(HTML.escape(localization.text(output.request.isArrival ? .noArrivals : .noDepartures)))</p>"
             } else {
-                let rows = output.departures.enumerated().map { index, departure in
-                    if output.verbose {
-                        return [
-                            HTML.escape(String(index + 1)),
-                            HTML.strong(departure.time),
-                            HTML.departureLineName(departure, usesColor: localization.usesColor),
-                            HTML.escape(departure.destination),
-                            HTML.escape(departure.tariffZone ?? ""),
-                            HTML.escape(departure.platform ?? ""),
-                            HTML.escape(departure.via ?? ""),
-                            HTML.escape(departure.carrier ?? ""),
-                            HTML.escape(localization.delayStatus(departure.delay) ?? ""),
-                            HTML.code(departure.id),
-                        ]
-                    }
-
-                    return [
-                        HTML.escape(String(index + 1)),
-                        HTML.strong(departure.time),
-                        HTML.departureLineName(departure, usesColor: localization.usesColor),
-                        HTML.escape(departure.destination),
-                        HTML.escape(departure.via ?? ""),
-                    ]
-                }
-                let headers = output.verbose
-                    ? [
-                        "#", localization.text(.time), localization.text(.line),
-                        localization.text(.destination), localization.text(.tariffZone),
-                        localization.text(.platform), localization.text(.via),
-                        localization.text(.carrier), localization.text(.delay),
-                        localization.text(.identifier),
-                    ]
-                    : [
-                        "#", localization.text(.time), localization.text(.line),
-                        localization.text(.destination), localization.text(.via),
-                    ]
-                content = HTML.table(headers: headers, rows: rows)
+                content = stationBoardTable(output, localization: localization)
             }
             return HTML.document(
                 title: title,
@@ -3360,19 +3325,65 @@ private enum OutputFormat: String {
         }
     }
 
+    /// Markdown and HTML boards share their columns. A missing link leaves the row in place.
+    private func stationBoardTable(_ output: DeparturesOutput, localization: Localization) -> String {
+        let html = self == .html
+        let escape = html ? HTML.escape : Markdown.escape
+        let emphasis = html ? HTML.strong : Markdown.bold
+        let showLinks = output.departures.contains { $0.detailReference != nil }
+        var headers = ["#", localization.text(.time), localization.text(.line), localization.text(.destination)]
+        if output.verbose { headers += [localization.text(.tariffZone), localization.text(.platform)] }
+        headers.append(localization.text(.via))
+        if output.verbose { headers += [localization.text(.carrier), localization.text(.delay)] }
+        if showLinks { headers.append("🔗 \(localization.text(.connectionDetailReference))") }
+
+        let rows = output.departures.enumerated().map { index, item in
+            let departure = item.departure
+            let line = html
+                ? HTML.departureLineName(departure, usesColor: localization.usesColor)
+                : Markdown.departureLineName(departure, usesColor: localization.usesColor)
+            var cells = [String(index + 1), emphasis(departure.time), line, escape(departure.destination)]
+            if output.verbose {
+                cells += [escape(departure.tariffZone ?? ""), escape(departure.platform ?? "")]
+            }
+            cells.append(escape(departure.via ?? ""))
+            if output.verbose {
+                cells += [escape(departure.carrier ?? ""), escape(localization.delayStatus(departure.delay) ?? "")]
+            }
+            if showLinks {
+                let link = item.detailReference.map { reference in
+                    let code = html ? HTML.code(reference) : "`\(Markdown.escape(reference))`"
+                    guard localization.usesColor else { return code }
+                    let style = html ? "class=\"detail-reference\"" : "style=\"color: #6e7781\""
+                    return "<span \(style)>\(code)</span>"
+                }
+                cells.append(link ?? "")
+            }
+            return cells
+        }
+        if html { return HTML.table(headers: headers, rows: rows) }
+
+        let separator = ["---:"] + Array(repeating: "---", count: headers.count - 1)
+        return ([headers, separator] + rows).map { "| " + $0.joined(separator: " | ") + " |" }.joined(separator: "\n")
+    }
+
     /// Builds one localized departure row while retaining names and status details supplied by IDOS.
     private func departureSummaryLine(
-        _ departure: TransitDeparture,
+        _ item: DeparturesOutput.Item,
         number: Int,
         includeDetails: Bool,
         localization: Localization
     ) -> String {
+        let departure = item.departure
         let name = localization.usesColor
             ? departure.displayLineName
             : Terminal.lineName(departure.lineName, mode: departure.transportMode)
         var result = "\(number). \(Terminal.bold(departure.time)) \(name) → \(departure.destination)"
 
         var details: [String] = []
+        if let reference = item.detailReference {
+            details.append(detailReferenceLine(reference, localization: localization))
+        }
         if includeDetails {
             if let tariffZone = departure.tariffZone, !tariffZone.isEmpty {
                 details.append(localization.text(.tariffZoneInline, tariffZone))
@@ -3380,7 +3391,6 @@ private enum OutputFormat: String {
             if let platform = departure.platform, !platform.isEmpty {
                 details.append(localization.text(.platformInline, platform))
             }
-            details.append("\(localization.text(.identifier)): \(departure.id)")
         }
         if let via = departure.via, !via.isEmpty {
             details.append(localization.text(.viaInline, via))
@@ -3851,9 +3861,23 @@ private extension TransitConnection {
     }
 }
 
-private struct DeparturesOutput: Codable {
+private struct DeparturesOutput: Encodable {
+    /// Keep the provider's JSON fields, including its opaque ID, and add only available detail links.
+    struct Item: Encodable {
+        let departure: TransitDeparture
+        let detailReference: String?
+
+        private enum CodingKeys: String, CodingKey { case detailReference }
+
+        func encode(to encoder: Encoder) throws {
+            try departure.encode(to: encoder)
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encodeIfPresent(detailReference, forKey: .detailReference)
+        }
+    }
+
     var request: TransitDeparturesRequest
-    var departures: [TransitDeparture]
+    var departures: [Item]
     var verbose = false
 
     enum CodingKeys: String, CodingKey {

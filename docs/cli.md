@@ -409,6 +409,24 @@ Without a command name, two positional arguments select a connection between two
 Both commands return the same JSON structure. The `departures` array contains the results.
 `request.isArrival` is `true` for arrivals and `false` for departures, including when a flag changes the mode.
 
+Use `--detail` to print a compact [connection detail link](#connection-details) for each service
+that has one. This also works with a single station in the shorthand form.
+
+```sh
+kastan departures fm "Frýdek,Na Veselé" --detail -l 3
+kastan arrivals fm "Frýdek,Na Veselé" --detail --verbose
+kastan "Frýdek,Na Veselé" -T fm --detail
+```
+
+Copy the value after `Detail link:` or from the last column in Markdown or HTML. Open it with
+`kastan '<reference>'` or `kastan connection-detail '<reference>'`. The `--verbose` flag controls
+additional service information independently. Neither flag prints raw service IDs in these formats.
+JSON retains `departures[].id` and adds `departures[].detailReference` for available links with `--detail`.
+
+Kaštan requests service details from IDOS only for results within `--limit`. It reuses the same
+lookup for the link and the full bus line number. If a link is missing or the lookup fails,
+the service stays on the board without a link.
+
 Kaštan sends plain station names directly to IDOS for both departures and arrivals. You can narrow the
 search with a place type qualifier or `--place-type`. If the board is empty, check the available names
 with `suggest --stations-only`. If several stops match an explicit filter, use the `--station`
@@ -462,11 +480,12 @@ without that chooser is rejected before a network request.
 
 ### Service Details
 
-Load a complete route using a service ID from verbose departure or arrival output or from `legs[].id` in the
-connections JSON. Replace `<service-id>` with the complete value shown for the service:
+To load an individual service's complete route, copy `departures[].id` from the JSON output of
+`departures` or `arrivals`, or `connections[].legs[].id` from a connection search. Pass that value to
+`service`. Use `connection-detail` for a compact link from `--detail`.
 
 ```sh
-swift run kastan-cli departures --station Praha --verbose
+swift run kastan-cli departures --station Praha --format json
 swift run kastan-cli service '<service-id>'
 swift run kastan-cli service '<service-id>' --format json
 ```
