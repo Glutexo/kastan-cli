@@ -725,6 +725,7 @@ struct CommandRunner {
                 let examples = connectionCalendarHelpExamples(localization: localization, layout: layout)
                 additions["--detail"] = [
                     connectionDetailHelpExample(localization: localization, layout: layout, indent: 4),
+                    layout.paragraph(localization.text(.helpServiceLinks), indent: 4),
                     examples.export,
                     examples.calendarImport,
                 ].joined(separator: "\n")
@@ -748,6 +749,7 @@ struct CommandRunner {
                 additions["--add-to-calendar"] = examples.calendarImport
                 content.append(connectionDetailHelpExample(localization: localization, layout: layout, indent: 0))
                 content.append(layout.paragraph(localization.text(.helpConnectionDetailLookup)))
+                content.append(layout.paragraph(localization.text(.helpServiceLinks)))
             }
             if command == .delayHistory {
                 content.append(layout.paragraph(localization.text(.helpDelayHistoryLookup)))
@@ -1218,7 +1220,8 @@ struct CommandRunner {
         return try format.renderConnections(
             ConnectionsOutput(
                 request: request, connections: results, verbose: verbose,
-                detailBaseURL: showDetail ? connectionDetailBaseURL : nil
+                detailBaseURL: showDetail ? connectionDetailBaseURL : nil,
+                showServiceLinks: showDetail && supportsServiceLinks
             ),
             localization: localization
         )
@@ -1227,6 +1230,10 @@ struct CommandRunner {
     private var connectionDetailBaseURL: URL? {
         guard dataSource.descriptor.id == .idos, dataSource is any TransitConnectionDetailProviding else { return nil }
         return (dataSource as? IDOSDataSource)?.baseURL ?? IDOSDataSource().baseURL
+    }
+
+    private var supportsServiceLinks: Bool {
+        connectionDetailBaseURL != nil && dataSource.descriptor.capabilities.contains(.serviceDetails)
     }
 
     private func detailOutput(for arguments: [String], localization: Localization) async throws -> String {
@@ -1313,13 +1320,10 @@ struct CommandRunner {
         } catch IDOSError.invalidResponse {
             throw CommandError.unresolvedConnectionReference
         }
-        let legs: [ConnectionDetailOutput.Leg] = if format == .json {
-            []
-        } else {
-            try await connectionDetailLegs(detail.connection?.legs ?? [], timetable: timetable, language: language)
-        }
+        let legs = (detail.connection?.legs ?? []).map { ConnectionLegOutput($0, showDetail: supportsServiceLinks) }
+        let routes = format == .json ? [] : try await connectionDetailLegs(legs, timetable: timetable, language: language)
         return try format.renderConnectionDetail(
-            ConnectionDetailOutput(id: reference.compact, timetable: timetable, detail: detail, legs: legs),
+            ConnectionDetailOutput(id: reference.compact, timetable: timetable, detail: detail, legs: legs, routes: routes),
             verbose: options.contains("--verbose", short: "-v"),
             localization: localization
         )
@@ -1348,16 +1352,17 @@ struct CommandRunner {
     }
 
     private func connectionDetailLegs(
-        _ legs: [TransitConnectionLeg], timetable: TransitTimetable, language: TransitLanguage
+        _ legs: [ConnectionLegOutput], timetable: TransitTimetable, language: TransitLanguage
     ) async throws -> [ConnectionDetailOutput.Leg] {
         var routes: [String: (name: String?, stops: [TransitServiceStop])] = [:]
         var result: [ConnectionDetailOutput.Leg] = []
-        for leg in legs {
+        for item in legs {
             try Task.checkCancellation()
+            let leg = item.service
             guard let id = leg.id, !id.isEmpty, leg.transportMode != .walk,
                   dataSource.descriptor.capabilities.contains(.serviceDetails)
             else {
-                result.append(.init(service: leg, route: []))
+                result.append(.init(item: item, route: []))
                 continue
             }
             if routes[id] == nil {
@@ -1370,7 +1375,7 @@ struct CommandRunner {
                 }
             }
             let route = routes[id]
-            result.append(.init(service: leg, route: route?.stops ?? [], detailedName: route?.name))
+            result.append(.init(item: item, route: route?.stops ?? [], detailedName: route?.name))
         }
         return result
     }
@@ -1443,8 +1448,7 @@ struct CommandRunner {
         let departures = try await dataSource.findDepartures(request: request)
         let results = departures.prefix(limit)
         let verbose = options.contains("--verbose", short: "-v")
-        let showDetail = options.contains("--detail") && connectionDetailBaseURL != nil
-            && dataSource.descriptor.capabilities.contains(.serviceDetails)
+        let showDetail = options.contains("--detail") && supportsServiceLinks
         var numbers: [String: String] = [:]
         if verbose, format != .json {
             let services = results.map { (Optional($0.id), $0.lineName, $0.transportMode) }
@@ -2342,8 +2346,10 @@ private enum OutputFormat: String {
 
             let sections = output.items.enumerated().map { index, item in
                 let connection = item.connection
-                let legs = connection.legs.map { leg in
+                let legs = item.legs.map { row in
+                    let leg = row.service
                     let lineName = Markdown.lineName(leg, usesColor: localization.usesColor)
+                        + serviceLink(row, prefix: "<br>", localization: localization)
                     if output.verbose {
                         return "| \(lineName) | \(Markdown.escape(leg.fromStation)) | \(Markdown.escape(leg.fromTariffZone ?? "")) | \(Markdown.escape(leg.fromPlatform ?? "")) | \(Markdown.bold(leg.departureTime)) | \(Markdown.escape(leg.toStation)) | \(Markdown.escape(leg.toTariffZone ?? "")) | \(Markdown.escape(leg.toPlatform ?? "")) | \(Markdown.bold(leg.arrivalTime)) | \(Markdown.escape(leg.carrier ?? "")) | \(Markdown.escape(localization.delayStatus(leg.delay) ?? "")) |"
                     }
@@ -2408,8 +2414,10 @@ private enum OutputFormat: String {
                     let detail = item.detailReference.map {
                         detailReferenceLine($0, localization: localization) + "\n"
                     } ?? ""
-                    let rows = connection.legs.map { leg in
+                    let rows = item.legs.map { row in
+                        let leg = row.service
                         let lineName = HTML.lineName(leg, usesColor: localization.usesColor)
+                            + serviceLink(row, prefix: "<br>", localization: localization)
                         if output.verbose {
                             return [
                                 lineName,
@@ -2468,8 +2476,13 @@ private enum OutputFormat: String {
         }
     }
 
-    func detailReferenceLine(_ reference: String, localization: Localization) -> String {
-        let label = localization.text(.connectionDetailReference)
+    func serviceLink(_ item: ConnectionLegOutput, prefix: String, localization: Localization) -> String {
+        guard let reference = item.detailReference else { return "" }
+        return prefix + detailReferenceLine(reference, localization: localization, service: true)
+    }
+
+    func detailReferenceLine(_ reference: String, localization: Localization, service: Bool = false) -> String {
+        let label = localization.text(service ? .serviceDetailReference : .connectionDetailReference)
         switch self {
         case .text:
             let link = "\(label): \(reference)"
@@ -2479,7 +2492,8 @@ private enum OutputFormat: String {
             return localization.usesColor ? "<span style=\"color: #6e7781\">\(link)</span>" : link
         case .html:
             let attributes = localization.usesColor ? " class=\"detail-reference\"" : ""
-            return "<p\(attributes)>🔗 \(HTML.escape(label)): \(HTML.code(reference))</p>"
+            let tag = service ? "span" : "p"
+            return "<\(tag)\(attributes)>🔗 \(HTML.escape(label)): \(HTML.code(reference))</\(tag)>"
         case .json, .ics:
             return ""
         }
@@ -2556,7 +2570,7 @@ private enum OutputFormat: String {
         switch self {
         case .text:
             let summary = detail.itineraryBlocks(
-                localization: localization, emphasizeTime: Terminal.bold, escape: { $0 },
+                format: self, localization: localization, emphasizeTime: Terminal.bold, escape: { $0 },
                 lineName: { leg in
                     localization.usesColor ? leg.displayName : Terminal.lineName(leg.name, mode: leg.transportMode)
                 }, stopIndent: "  ", verbose: verbose
@@ -2580,7 +2594,7 @@ private enum OutputFormat: String {
                 .filter { !$0.isEmpty }.joined(separator: "\n\n")
         case .markdown:
             let summary = detail.itineraryBlocks(
-                localization: localization, emphasizeTime: Markdown.bold, escape: Markdown.escape,
+                format: self, localization: localization, emphasizeTime: Markdown.bold, escape: Markdown.escape,
                 lineName: { Markdown.lineName($0, usesColor: localization.usesColor) }, verbose: verbose
             ).map { $0.joined(separator: "  \n") }.joined(separator: "\n\n")
             let content = sections.map { section in
@@ -2598,7 +2612,7 @@ private enum OutputFormat: String {
                 .filter { !$0.isEmpty }.joined(separator: "\n\n")
         case .html:
             let summary = detail.itineraryBlocks(
-                localization: localization, emphasizeTime: HTML.strong, escape: HTML.escape,
+                format: self, localization: localization, emphasizeTime: HTML.strong, escape: HTML.escape,
                 lineName: { HTML.lineName($0, usesColor: localization.usesColor) }, verbose: verbose
             ).map { "<p>\($0.joined(separator: "<br>\n"))</p>" }
             let content = sections.map { section in
@@ -3469,6 +3483,7 @@ private struct ConnectionsOutput: Encodable {
     var connections: [TransitConnection]
     var verbose: Bool
     var detailBaseURL: URL?
+    var showServiceLinks: Bool
 
     var items: [ConnectionOutput] {
         let shortestDuration = connections.compactMap(\.durationInMinutes).min()
@@ -3478,6 +3493,7 @@ private struct ConnectionsOutput: Encodable {
             }
             return ConnectionOutput(
                 connection: connection,
+                legs: connection.legs.map { ConnectionLegOutput($0, showDetail: showServiceLinks) },
                 isDirect: connection.legs.count == 1,
                 isShortest: shortestDuration.map { connection.durationInMinutes == $0 } ?? false,
                 detailReference: detailReference
@@ -3497,8 +3513,29 @@ private struct ConnectionsOutput: Encodable {
     }
 }
 
+/// Retain the provider's leg fields and link each dated ride independently of the journey permalink.
+private struct ConnectionLegOutput: Encodable {
+    let service: TransitConnectionLeg
+    let detailReference: String?
+
+    init(_ service: TransitConnectionLeg, showDetail: Bool) {
+        self.service = service
+        detailReference = showDetail && service.transportMode != .walk
+            ? service.id.flatMap { IDOSConnectionReference(serviceID: $0)?.compact } : nil
+    }
+
+    private enum CodingKeys: String, CodingKey { case detailReference }
+
+    func encode(to encoder: Encoder) throws {
+        try service.encode(to: encoder)
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(detailReference, forKey: .detailReference)
+    }
+}
+
 private struct ConnectionOutput: Encodable {
     var connection: TransitConnection
+    var legs: [ConnectionLegOutput]
     var isDirect: Bool
     var isShortest: Bool
     var detailReference: String?
@@ -3524,7 +3561,9 @@ private struct ConnectionOutput: Encodable {
             lines.append("   " + OutputFormat.text.detailReferenceLine(detailReference, localization: localization))
         }
 
-        for leg in connection.legs {
+        for item in legs {
+            let leg = item.service
+            let link = OutputFormat.text.serviceLink(item, prefix: "\n      ", localization: localization)
             let name = localization.usesColor
                 ? leg.displayName
                 : Terminal.lineName(leg.name, mode: leg.transportMode)
@@ -3534,11 +3573,11 @@ private struct ConnectionOutput: Encodable {
                     service, leg.fromStation, Terminal.bold(leg.departureTime),
                     "→", Terminal.bold(leg.arrivalTime), leg.toStation,
                 ].filter { !$0.isEmpty }.joined(separator: " ")
-                lines.append("   \(route)")
+                lines.append("   \(route)\(link)")
                 continue
             }
 
-            lines.append("   \(service)")
+            lines.append("   \(service)\(link)")
             lines += stopLines(
                 name: leg.fromStation, time: leg.departureTime, tariffZone: leg.fromTariffZone,
                 platform: leg.fromPlatform, transportMode: leg.transportMode, localization: localization
@@ -3599,7 +3638,7 @@ private struct ConnectionOutput: Encodable {
         try container.encode(connection.arrivalTime, forKey: .arrivalTime)
         try container.encode(connection.arrivalStation, forKey: .arrivalStation)
         try container.encode(connection.duration, forKey: .duration)
-        try container.encode(connection.legs, forKey: .legs)
+        try container.encode(legs, forKey: .legs)
         try container.encodeIfPresent(connection.shareURL, forKey: .shareURL)
         try container.encodeIfPresent(detailReference, forKey: .detailReference)
         try container.encode(isDirect, forKey: .isDirect)
@@ -3643,13 +3682,15 @@ private struct ConnectionDetailOutput: Encodable {
     }
 
     struct Leg {
-        let service: TransitConnectionLeg
+        let item: ConnectionLegOutput
+        var service: TransitConnectionLeg { item.service }
         private let route: [TransitServiceStop]
         private let boardedRange: ClosedRange<Int>?
         private let fullBusLine: String?
 
-        init(service: TransitConnectionLeg, route: [TransitServiceStop], detailedName: String? = nil) {
-            self.service = service
+        init(item: ConnectionLegOutput, route: [TransitServiceStop], detailedName: String? = nil) {
+            self.item = item
+            let service = item.service
             self.route = route
             fullBusLine = service.transportMode == .bus ? detailedName.flatMap(BusLineName.number(in:)) : nil
             let boarding = Self.matches(service.fromStation, time: service.departureTime, in: route) {
@@ -3716,26 +3757,32 @@ private struct ConnectionDetailOutput: Encodable {
     let id: String
     let timetable: TransitTimetable
     let connection: TransitConnection?
-    let legs: [Leg]
+    let legs: [ConnectionLegOutput]?
+    let routes: [Leg]
     let information: [TransitConnectionInformation]
     let trafficRestrictions: [TransitConnectionInformation]
     let fares: [Fare]
 
-    init(id: String, timetable: TransitTimetable, detail: TransitConnectionDetail, legs: [Leg]) {
+    init(
+        id: String, timetable: TransitTimetable, detail: TransitConnectionDetail,
+        legs: [ConnectionLegOutput], routes: [Leg]
+    ) {
         self.id = id
         self.timetable = timetable
         connection = detail.connection
-        self.legs = legs
+        self.legs = legs.contains { $0.detailReference != nil } ? legs : nil
+        self.routes = routes
         information = detail.information
         trafficRestrictions = detail.trafficRestrictions
         fares = detail.fares.map { Fare(section: $0.section, tariffs: $0.tariffs) }
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, timetable, information, trafficRestrictions, fares
+        case id, timetable, legs, information, trafficRestrictions, fares
     }
 
     func itineraryBlocks(
+        format: OutputFormat,
         localization: Localization,
         emphasizeTime: (String) -> String,
         escape: (String) -> String,
@@ -3746,7 +3793,7 @@ private struct ConnectionDetailOutput: Encodable {
         guard let connection else { return [] }
         let route = connection.heading(emphasizeTime: emphasizeTime, escape: escape, showEndpoints: true)
         let date = connection.departureDate.flatMap(localization.date).map { "📅 \(escape($0))" }
-        let legs = legs.map { leg in
+        let legs = routes.map { leg in
             let stops = leg.stops(verbose: verbose).map { row in
                 let stop = row.stop
                 let times = [stop.arrivalTime == stop.departureTime ? nil : stop.arrivalTime, stop.departureTime]
@@ -3756,7 +3803,8 @@ private struct ConnectionDetailOutput: Encodable {
             }
             let note = verbose ? leg.routeNote.map { [stopIndent + "ℹ️ " + escape(localization.text($0))] } ?? [] : []
             let service = lineName(leg.displayedService(verbose: verbose))
-            return (service.isEmpty ? [] : [service]) + stops + note
+            let link = format.serviceLink(leg.item, prefix: stopIndent, localization: localization)
+            return [service, link].filter { !$0.isEmpty } + stops + note
         }
         return [[route, date].compactMap(\.self)] + legs
     }

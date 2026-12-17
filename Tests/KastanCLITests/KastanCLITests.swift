@@ -1318,13 +1318,18 @@ func connectionDetailUsesThePrintedReferenceInAnotherInvocation(format: String) 
     let query = "AB-cd:Ef.1%2Bz%3D"
     let shortRef = "vlaky:AB-cd:Ef.1+z="
     let serviceID = "vlaky:0-74552-18.06.2026 12:04:00"
+    let serviceRef = "vlaky:0-74552-18.06.2026@12:04:00"
     let publishedLink = "https://idos.cz/en/vlaky/spojeni/prehled/?p=\(query)"
     var match = connectionResult(id: "396829589", duration: "3 h 40 min", legNames: ["R 1"])
     match.shareURL = publishedLink
     match.legs[0].id = serviceID
-    let search = englishCommandRunner(client: MockIDOSClient(connectionResults: [match]))
+    let search = englishCommandRunner(client: MockIDOSClient(connectionResults: [match], loadServiceDetail: { _, _, _ in
+        Issue.record("Printing a service reference must not fetch the route")
+        throw IDOSError.invalidResponse
+    }))
     let reader = englishCommandRunner(client: MockIDOSClient(
         failConnectionsWithNetworkError: true,
+        expectedServiceTimetable: "vlaky",
         loadConnectionDetail: { connection, timetable, language in
             #expect(connection.id == shortRef)
             #expect(connection.shareURL == "https://idos.cz/vlaky/spojeni/prehled/?p=\(query)")
@@ -1349,23 +1354,34 @@ func connectionDetailUsesThePrintedReferenceInAnotherInvocation(format: String) 
     if format == "json" {
         let results = try #require(try jsonDictionary(linked)["connections"] as? [[String: Any]])
         #expect(results.first?["id"] as? String == "396829589")
-        #expect((results.first?["legs"] as? [[String: Any]])?.first?["id"] as? String == serviceID)
+        let leg = try #require((results.first?["legs"] as? [[String: Any]])?.first)
+        #expect(leg["id"] as? String == serviceID)
+        let printed = try #require(leg["detailReference"] as? String)
+        #expect(printed == serviceRef)
+        let opened = try jsonDictionary(await reader.output(for: ["detail", printed, "-o", "json"]))
+        #expect((opened["service"] as? [String: Any])?["id"] as? String == serviceID)
         #expect(results.first?["detailReference"] as? String == shortRef)
         #expect(results.first?["shareURL"] as? String == publishedLink)
         #expect(!plain.contains("detailReference"))
         #expect(!verbose.contains("detailReference"))
         let combinedResults = try #require(try jsonDictionary(both)["connections"] as? [[String: Any]])
         #expect(combinedResults.first?["detailReference"] as? String == shortRef)
+        let legs = try #require(combinedResults.first?["legs"] as? [[String: Any]])
+        #expect(legs.first?["detailReference"] as? String == serviceRef)
     } else {
         for result in [linked, both] {
             #expect(result.contains("Detail link:"))
             #expect(result.contains(shortRef))
+            #expect(result.contains("Service detail"))
+            #expect(result.contains(serviceRef))
             #expect(!result.contains(publishedLink))
         }
         #expect(!linked.contains("⚡ Shortest"))
         #expect(both.contains("⚡ Shortest"))
         for result in [plain, verbose] {
             #expect(!result.contains(shortRef))
+            #expect(!result.contains("Service detail"))
+            #expect(!result.contains(serviceRef))
         }
         for result in [plain, verbose, linked, both] {
             #expect(!result.contains("396829589"))
@@ -1569,8 +1585,9 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
 }
 
 @Test(arguments: ["text", "markdown", "html", "json"])
-func connectionDetailShowsTheBoardedSegmentOrTheFullServiceRoute(format: String) async {
+func connectionDetailShowsTheBoardedSegmentOrTheFullServiceRoute(format: String) async throws {
     let serviceID = "vlaky:0-69725-07.12.2026 19:02:00"
+    let serviceRef = "vlaky:0-69725-07.12.2026@19:02:00"
     let itinerary = TransitConnection(
         timetableIdentifier: "vlaky", id: "967177289", departureTime: "19:02", departureStation: "Frýdek-Místek",
         arrivalTime: "19:54", arrivalStation: "Veřovice", duration: "52 min", legs: [TransitConnectionLeg(
@@ -1601,9 +1618,17 @@ func connectionDetailShowsTheBoardedSegmentOrTheFullServiceRoute(format: String)
     let output = await runner.output(for: arguments)
     let verbose = await runner.output(for: arguments + ["--verbose"])
     if format == "json" {
+        let legs = try #require(try jsonDictionary(output)["legs"] as? [[String: Any]])
+        #expect(legs.first?["id"] as? String == serviceID)
+        #expect(legs.first?["detailReference"] as? String == serviceRef)
         #expect(!output.contains("Baška"))
         #expect(output == verbose)
         return
+    }
+    for result in [output, verbose] {
+        #expect(result.contains("Detail spoje"))
+        #expect(result.contains(serviceRef))
+        #expect(!result.contains(serviceID))
     }
     #expect(output.contains("19:06"))
     #expect(output.contains("Baška"))
@@ -1700,19 +1725,22 @@ func verboseResultsIncludeFullBusLineNumbersWhenAvailable(command: String, forma
 }
 
 @Test func connectionDetailKeepsOtherLegsWhenOneServiceRouteFails() async {
+    let firstID = "vlaky:0-123-18.06.2026 11:00:00"
+    let secondID = "vlaky:0-456-18.06.2026 12:30:00"
     let itinerary = TransitConnection(
         timetableIdentifier: "vlaky", id: "22", departureTime: "11:00", departureStation: "Praha",
         arrivalTime: "14:00", arrivalStation: "Brno", duration: "3 h", legs: [
-            .init(name: "R 1", id: "first", transportMode: .train, departureTime: "11:00", fromStation: "Praha",
+            .init(name: "R 1", id: firstID, transportMode: .train, departureTime: "11:00", fromStation: "Praha",
                   arrivalTime: "12:00", toStation: "Pardubice"),
-            .init(name: "R 2", id: "second", transportMode: .train, departureTime: "12:30", fromStation: "Pardubice",
+            .init(name: "R 2", id: secondID, transportMode: .train, departureTime: "12:30", fromStation: "Pardubice",
                   arrivalTime: "14:00", toStation: "Brno"),
         ]
     )
     let runner = englishCommandRunner(client: MockIDOSClient(
         loadConnectionDetail: { _, _, _ in .init(connection: itinerary) },
         loadServiceDetail: { id, timetable, _ in
-            if id == "first" { throw IDOSError.invalidResponse }
+            if id == firstID { throw IDOSError.invalidResponse }
+            #expect(id == secondID)
             return TransitServiceDetail(id: id, timetable: timetable, name: "R 2", stops: [
                 .init(name: "Pardubice", departureTime: "12:30"),
                 .init(name: "Svitavy", departureTime: "13:10"),
@@ -1721,6 +1749,11 @@ func verboseResultsIncludeFullBusLineNumbersWhenAvailable(command: String, forma
         }
     ))
     let output = await runner.output(for: ["detail", "vlaky:abc", "--verbose"])
+    let shorthand = await runner.output(for: ["vlaky:abc"])
+    for result in [output, shorthand] {
+        #expect(result.contains("Service detail: vlaky:0-123-18.06.2026@11:00:00"))
+        #expect(result.contains("Service detail: vlaky:0-456-18.06.2026@12:30:00"))
+    }
     #expect(output.contains("R 1\n"))
     #expect(output.contains("12:00"))
     #expect(output.contains("R 2\n"))
@@ -1741,12 +1774,38 @@ func detailRejectsInvalidReferencesBeforeFetching(input: String) async {
     #expect(output.contains("kastan connections --detail"))
 }
 
-@Test func detailSearchOmitsTheReferenceWhenIDOSPublishesNoPermalink() async {
-    let connection = connectionResult(id: "1", duration: "4 h", legNames: ["R 1"])
-    let runner = englishCommandRunner(client: MockIDOSClient(connectionResults: [connection]))
-    let output = await runner.output(for: ["connections", "Praha", "Brno", "-T", "vlaky", "--detail"])
+@Test func detailSearchLinksOnlyDatedServicesEvenWithoutAJourneyPermalink() async throws {
+    var connection = connectionResult(id: "1", duration: "6 h", legNames: ["R 1", "Walk", "R 2", "R 3", "R 4", "R 5"])
+    connection.legs[0].id = "vlaky:0-123-18.06.2026 12:00:00"
+    connection.legs[1].transportMode = .walk
+    connection.legs[1].id = "vlaky:0-234-18.06.2026 13:00:00"
+    connection.legs[2].id = "invalid"
+    connection.legs[3].id = "0-345-18.06.2026 15:00:00"
+    connection.legs[5].id = "vlaky:0-456-18.06.2026 17:00:00"
+    let runner = englishCommandRunner(client: MockIDOSClient(
+        connectionResults: [connection],
+        loadConnectionDetail: { [connection] _, _, _ in .init(connection: connection) },
+        loadServiceDetail: { _, _, _ in
+            Issue.record("Rendering references should not fetch service routes")
+            throw IDOSError.invalidResponse
+        }
+    ))
+    let args = ["Praha", "Brno", "-T", "vlaky", "--detail"]
+    let output = await runner.output(for: ["connections"] + args)
     #expect(output.contains("🕒"))
     #expect(!output.contains("Detail link:"))
+    #expect(output.components(separatedBy: "Service detail:").count == 3)
+    let search = try jsonDictionary(await runner.output(for: args + ["-o", "json"]))
+    let match = try #require((search["connections"] as? [[String: Any]])?.first)
+    #expect(match["detailReference"] == nil)
+    let detail = try jsonDictionary(await runner.output(for: ["vlaky:abc", "-o", "json"]))
+    for result in [match, detail] {
+        let legs = try #require(result["legs"] as? [[String: Any]])
+        #expect(legs.map { $0["id"] as? String } == connection.legs.map(\.id))
+        #expect(legs.map { $0["detailReference"] as? String } == [
+            "vlaky:0-123-18.06.2026@12:00:00", nil, nil, nil, nil, "vlaky:0-456-18.06.2026@17:00:00"
+        ])
+    }
 }
 
 @Test func detailDocumentsBothInputsAndRejectsUnsupportedFormats() async {

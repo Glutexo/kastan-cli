@@ -299,12 +299,13 @@ couchette preference where available. Run `--help` for the command list and shar
 
 ### Journey and Service Details
 
-Add `--detail` to a search, then pass the value after `Detail link:` to `kastan detail '<reference>'`.
+Add `--detail` to a search, then pass the reference you want to open to `kastan detail '<reference>'`.
 Kaštan selects the view from the reference.
 
-| Search | What `detail` opens |
+| Where to copy the reference | What `detail` opens |
 | --- | --- |
-| `connections --detail` | [The whole journey](#connection-details), including transfers, fares, and restrictions |
+| `Detail link` for a result in `connections --detail` | [The whole journey](#connection-details), including transfers, fares, and restrictions |
+| `Service detail` for a leg in the search results or journey details | [The complete route of that service](#service-details) on the selected date |
 | `departures --detail` or `arrivals --detail` | [The complete route of one service](#service-details) on the selected date |
 
 For either compact reference or a full IDOS connection URL, you can omit the command name
@@ -325,6 +326,7 @@ the calendar import. Choose one calendar action per invocation.
 
 ```sh
 kastan connections Praha Brno --timetable vlaky --limit 1 --detail
+kastan vlaky Praha Brno --limit 1 --detail
 kastan detail 'vlaky:abc.123'
 ```
 
@@ -335,9 +337,17 @@ with `delay-history`. JSON output uses the full timetable ID.
 
 The connection reference has the form `<timetable>:<p>`, where `p` is the value from the IDOS permanent link.
 It carries the whole itinerary and can be copied to another machine. Kaštan uses the current output
-language when it opens the link. `--detail` works with or without `--verbose`. It prints the link in gray
-in text, Markdown, and HTML whenever IDOS supplies it. With JSON, the same value appears as
-`detailReference`. You can also pass the full IDOS URL from `shareURL` directly.
+language when it opens the link. When IDOS supplies a permanent link, `--detail` prints the compact
+reference in gray in text, Markdown, and HTML. You can also pass the full IDOS URL from `shareURL` directly.
+
+Both `connections --detail` and the shorthand search above show a separate `Service detail` link
+for each non-walking leg with a dated service ID. These references use `@` between the date and time.
+Kaštan builds them without extra requests, even when IDOS supplies no link for the whole journey.
+The links work independently of `--verbose`. Opening a journey with `kastan detail '<reference>'` or
+`kastan '<reference>'` always shows the available service links.
+
+In search JSON, `--detail` adds available references to `connections[].detailReference` for the whole
+journey and `connections[].legs[].detailReference` for each linked service. Raw IDs remain available.
 
 Text, Markdown, and HTML list each leg's boarding, intermediate, and alighting stops with their scheduled
 times when IDOS supplies them. Human-readable dates spell out the weekday and month in the output language.
@@ -349,17 +359,18 @@ between parts and keep hyphens within names and zone numbers. JSON retains the o
 Each tariff and note has an emoji for
 its category. General notes follow any published fares and traffic restrictions directly. Use `--no-emoji`
 to hide the markers.
-JSON returns the compact reference as `id`,
-its `timetable`, and arrays for `fares`, `trafficRestrictions`, and `information`. Fare entries contain
+
+Journey detail JSON returns the compact reference as `id`, its `timetable`, and arrays for
+`fares`, `trafficRestrictions`, and `information`. The top-level `legs` array appears only when at least
+one service link is available. Read each link from `legs[].detailReference`. Fare entries contain
 `section` and `tariffs`. Notes contain
 `text` and a `links` array with `label` and `url` fields. Empty arrays mean IDOS supplied no entries.
 The calendar-import confirmation in JSON contains `reference`, `timetable`, and `path`.
 
 #### Delay History
 
-`delay-history` accepts only connection references from `connections --detail` or full IDOS
-connection links. For a service found on a station board, first search for the journey with
-`connections --detail`.
+`delay-history` accepts the whole journey's `Detail link` from `connections --detail` or a full IDOS
+connection URL. Individual service references containing `@` are unsupported.
 
 ```sh
 swift run kastan-cli delay-history '<reference>'
@@ -476,9 +487,10 @@ without that chooser is rejected before a network request.
 
 ### Service Details
 
-Open a reference from `departures --detail` or `arrivals --detail` to see the service's complete
-route on the selected date. These examples open the same service using its full timetable ID
-or the [shortcut](#city-shortcuts) `fm`. Replace the reference with one from your board.
+Copy the `Service detail` reference from a journey leg or the `Detail link` from a station board.
+Pass it to `kastan detail '<reference>'` or `kastan '<reference>'` to see the service's complete route.
+These examples open the same service using its full timetable ID or the [shortcut](#city-shortcuts)
+`fm`. Replace the reference with one from your results.
 
 ```sh
 kastan detail frydekmistek:0-1066-17.12.2026@11:07:00

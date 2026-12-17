@@ -40,6 +40,7 @@
 "output.alighting" = "Alighting";
 "output.connectionDetail" = "Connection detail";
 "output.connectionDetailReference" = "Detail link";
+"output.serviceDetailReference" = "Service detail";
 "output.basicFares" = "Basic fares";
 "output.trafficRestrictions" = "Traffic restrictions";
 "error.missingOptionValue" = "Missing value for {0}.";
@@ -287,6 +288,7 @@
 "help.connectionDetailVerbose" = "Show each full service route, mark boarding and alighting, and include full bus line numbers when available. Report unavailable details.";
 "help.connectionVerboseLabels" = "Also marks direct and shortest connections.";
 "help.boardDetail" = "Open the full service route with {command} detail '<reference>' or {command} '<reference>'. Works with or without --verbose.";
+"help.serviceLinks" = "Use the same command with the Detail link for the whole journey or the Service detail link for the full route of one ride.";
 "help.connectionDetailHint" = "Copy the whole value after “{0}:”, including the timetable prefix.";
 "help.connectionDetailWorkflow" = "From search to connection detail";
 "help.connectionDetailSearchCommand" = "{command} connections Praha Brno -T vlaky -l 1 --detail";
