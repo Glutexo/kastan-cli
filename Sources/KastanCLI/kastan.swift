@@ -255,7 +255,7 @@ struct CommandRunner {
 
     private static let timetableOptions: Set<String> = ["--timetable", "-T"]
     private static let formatOptions: Set<String> = ["--format", "-o"]
-    private static let appearanceOptions: Set<String> = ["--no-color", "--no-emoji"]
+    private static let appearanceOptions: Set<String> = ["--no-color", "--no-emoji", "--plain"]
     private static let limitOptions: Set<String> = ["--limit", "-l"]
     private static let stationsOnlyOption = "--stations-only"
     private static let placeTypeOption = "--place-type"
@@ -375,11 +375,12 @@ struct CommandRunner {
             ),
             executableName: executableName,
             usesColor: usesColor,
-            usesEmoji: !hidesEmoji
+            usesEmoji: !hidesEmoji,
+            isPlain: originalArguments.contains("--plain")
         )
 
         func present(_ output: String, as format: OutputFormat = .text) -> String {
-            guard hidesEmoji, format != .json, format != .ics else { return output }
+            guard !localization.usesEmoji, format != .json, format != .ics else { return output }
             return removingEmoji(from: output)
         }
 
@@ -1303,7 +1304,7 @@ struct CommandRunner {
         guard !limits.days.isEmpty || date != nil else { throw IDOSError.dateLimitsUnavailable }
         let allMonths = format == .json || options.contains("--verbose", short: "-v")
         return try format.renderCalendar(
-            ServiceCalendar(service: service, limits: limits, date: date, monthContaining: allMonths ? nil : Date()),
+            ServiceCalendar(service: service, limits: limits, date: date, allMonths: allMonths),
             localization: localization
         )
     }
@@ -1349,7 +1350,8 @@ struct CommandRunner {
                     ?? IDOSConnectionReference(serviceID: "\(timetable.identifier):\(serviceID)")
                 if let run {
                     let command = "\(localization.executableName) calendar \(run.compact)"
-                    calendarCommand = localization.usesColor ? Terminal.cyan(command) : command + " --no-color"
+                    let flag = localization.isPlain ? " --plain" : " --no-color"
+                    calendarCommand = localization.usesColor ? Terminal.cyan(command) : command + flag
                 }
             }
             return try format.renderServiceDetail(
@@ -2421,10 +2423,10 @@ private enum OutputFormat: String {
                     let lineName = Markdown.lineName(leg, usesColor: localization.usesColor)
                         + serviceLink(row, prefix: "<br>", localization: localization)
                     if output.verbose {
-                        return "| \(lineName) | \(Markdown.escape(leg.fromStation)) | \(Markdown.escape(leg.fromTariffZone ?? "")) | \(Markdown.escape(leg.fromPlatform ?? "")) | \(Markdown.bold(leg.departureTime)) | \(Markdown.escape(leg.toStation)) | \(Markdown.escape(leg.toTariffZone ?? "")) | \(Markdown.escape(leg.toPlatform ?? "")) | \(Markdown.bold(leg.arrivalTime)) | \(Markdown.escape(leg.carrier ?? "")) | \(Markdown.escape(localization.delayStatus(leg.delay) ?? "")) |"
+                        return "| \(lineName) | \(Markdown.escape(leg.fromStation)) | \(Markdown.escape(leg.fromTariffZone ?? "")) | \(Markdown.escape(leg.fromPlatform ?? "")) | \(localization.markdownEmphasis(leg.departureTime)) | \(Markdown.escape(leg.toStation)) | \(Markdown.escape(leg.toTariffZone ?? "")) | \(Markdown.escape(leg.toPlatform ?? "")) | \(localization.markdownEmphasis(leg.arrivalTime)) | \(Markdown.escape(leg.carrier ?? "")) | \(Markdown.escape(localization.delayStatus(leg.delay) ?? "")) |"
                     }
 
-                    return "| \(lineName) | \(Markdown.escape(leg.fromStation)) | \(Markdown.bold(leg.departureTime)) | \(Markdown.escape(leg.toStation)) | \(Markdown.bold(leg.arrivalTime)) |"
+                    return "| \(lineName) | \(Markdown.escape(leg.fromStation)) | \(localization.markdownEmphasis(leg.departureTime)) | \(Markdown.escape(leg.toStation)) | \(localization.markdownEmphasis(leg.arrivalTime)) |"
                 }.joined(separator: "\n")
                 let tableHeader = output.verbose ? """
                 | \(localization.text(.line)) | \(localization.text(.from)) | \(localization.text(.fromTariffZone)) | \(localization.text(.fromPlatform)) | \(localization.text(.departure)) | \(localization.text(.to)) | \(localization.text(.toTariffZone)) | \(localization.text(.toPlatform)) | \(localization.text(.arrival)) | \(localization.text(.carrier)) | \(localization.text(.delay)) |
@@ -2433,7 +2435,7 @@ private enum OutputFormat: String {
                 | \(localization.text(.line)) | \(localization.text(.from)) | \(localization.text(.departure)) | \(localization.text(.to)) | \(localization.text(.arrival)) |
                 | --- | --- | --- | --- | --- |
                 """
-                let heading = connection.heading(emphasizeTime: Markdown.bold, escape: Markdown.escape)
+                let heading = connection.heading(emphasizeTime: localization.markdownEmphasis, escape: Markdown.escape)
                 let detail = item.detailReference.map {
                     detailReferenceLine($0, localization: localization) + "\n\n"
                 } ?? ""
@@ -2479,7 +2481,7 @@ private enum OutputFormat: String {
                     let badgeSuffix = badges.isEmpty
                         ? ""
                         : " — <span class=\"badges\">\(HTML.escape(badges.joined(separator: " · ")))</span>"
-                    let summary = connection.heading(emphasizeTime: HTML.strong, escape: HTML.escape)
+                    let summary = connection.heading(emphasizeTime: localization.htmlEmphasis, escape: HTML.escape)
                     let heading = "<h2>\(index + 1). \(summary)\(badgeSuffix)</h2>"
                     let detail = item.detailReference.map {
                         detailReferenceLine($0, localization: localization) + "\n"
@@ -2494,11 +2496,11 @@ private enum OutputFormat: String {
                                 HTML.escape(leg.fromStation),
                                 HTML.escape(leg.fromTariffZone ?? ""),
                                 HTML.escape(leg.fromPlatform ?? ""),
-                                HTML.strong(leg.departureTime),
+                                localization.htmlEmphasis(leg.departureTime),
                                 HTML.escape(leg.toStation),
                                 HTML.escape(leg.toTariffZone ?? ""),
                                 HTML.escape(leg.toPlatform ?? ""),
-                                HTML.strong(leg.arrivalTime),
+                                localization.htmlEmphasis(leg.arrivalTime),
                                 HTML.escape(leg.carrier ?? ""),
                                 HTML.escape(localization.delayStatus(leg.delay) ?? ""),
                             ]
@@ -2507,9 +2509,9 @@ private enum OutputFormat: String {
                         return [
                             lineName,
                             HTML.escape(leg.fromStation),
-                            HTML.strong(leg.departureTime),
+                            localization.htmlEmphasis(leg.departureTime),
                             HTML.escape(leg.toStation),
-                            HTML.strong(leg.arrivalTime),
+                            localization.htmlEmphasis(leg.arrivalTime),
                         ]
                     }
                     let headers = output.verbose
@@ -2573,12 +2575,12 @@ private enum OutputFormat: String {
         let title = "📅 \(localization.text(.operatingCalendar)) · \(calendar.name)"
         // A preformatted block keeps weekday columns aligned while allowing bold dates in Markdown.
         var preformatted: String {
-            let body = calendar.display(localization: localization, emphasize: HTML.strong)
+            let body = calendar.display(localization: localization, emphasize: localization.htmlEmphasis)
             return "<pre>\(body)</pre>"
         }
         switch self {
         case .text:
-            let text = calendar.display(localization: localization, emphasize: Terminal.bold) { status, value in
+            let text = calendar.display(localization: localization, emphasize: localization.terminalEmphasis) { status, value in
                 localization.usesColor ? Terminal.calendarStatus(status, value) : value
             }
             return "\(title)\n\n\(text)"
@@ -2667,7 +2669,7 @@ private enum OutputFormat: String {
         switch self {
         case .text:
             let summary = detail.itineraryBlocks(
-                format: self, localization: localization, emphasizeTime: Terminal.bold, escape: { $0 },
+                format: self, localization: localization, emphasizeTime: localization.terminalEmphasis, escape: { $0 },
                 lineName: { leg in
                     localization.usesColor ? leg.displayName : Terminal.lineName(leg.name, mode: leg.transportMode)
                 }, stopIndent: "  ", verbose: verbose
@@ -2691,7 +2693,7 @@ private enum OutputFormat: String {
                 .filter { !$0.isEmpty }.joined(separator: "\n\n")
         case .markdown:
             let summary = detail.itineraryBlocks(
-                format: self, localization: localization, emphasizeTime: Markdown.bold, escape: Markdown.escape,
+                format: self, localization: localization, emphasizeTime: localization.markdownEmphasis, escape: Markdown.escape,
                 lineName: { Markdown.lineName($0, usesColor: localization.usesColor) }, verbose: verbose
             ).map { $0.joined(separator: "  \n") }.joined(separator: "\n\n")
             let content = sections.map { section in
@@ -2709,7 +2711,7 @@ private enum OutputFormat: String {
                 .filter { !$0.isEmpty }.joined(separator: "\n\n")
         case .html:
             let summary = detail.itineraryBlocks(
-                format: self, localization: localization, emphasizeTime: HTML.strong, escape: HTML.escape,
+                format: self, localization: localization, emphasizeTime: localization.htmlEmphasis, escape: HTML.escape,
                 lineName: { HTML.lineName($0, usesColor: localization.usesColor) }, verbose: verbose
             ).map { "<p>\($0.joined(separator: "<br>\n"))</p>" }
             let content = sections.map { section in
@@ -2777,7 +2779,7 @@ private enum OutputFormat: String {
                 let distance = distances[index]
                 let number = "\(index + 1)."
                 let padding = String(repeating: " ", count: columnWidth - number.count - pinWidth)
-                var heading = stop.heading(marker: number + pin + padding, emphasizeTime: Terminal.bold, escape: { $0 })
+                var heading = stop.heading(marker: number + pin + padding, emphasizeTime: localization.terminalEmphasis, escape: { $0 })
                 if verbose {
                     details += stop.notes.map(ServiceStopNote.render)
                 } else {
@@ -2831,7 +2833,7 @@ private enum OutputFormat: String {
                 let notes = stop.notes
                     .map { Markdown.escape(ServiceStopNote.render($0)) }
                     .joined(separator: "<br>")
-                return "| \(index + 1) | \(Markdown.escape(stop.name)) | \(Markdown.bold(stop.arrivalTime ?? "")) | \(Markdown.bold(stop.departureTime ?? "")) | \(Markdown.escape(stop.tariffZone ?? "")) | \(Markdown.escape(stop.platform ?? "")) | \(Markdown.escape(stop.track ?? "")) | \(Markdown.escape(stop.platformTrack ?? "")) | \(Markdown.escape(distances[index])) | \(notes) |"
+                return "| \(index + 1) | \(Markdown.escape(stop.name)) | \(localization.markdownEmphasis(stop.arrivalTime ?? "")) | \(localization.markdownEmphasis(stop.departureTime ?? "")) | \(Markdown.escape(stop.tariffZone ?? "")) | \(Markdown.escape(stop.platform ?? "")) | \(Markdown.escape(stop.track ?? "")) | \(Markdown.escape(stop.platformTrack ?? "")) | \(Markdown.escape(distances[index])) | \(notes) |"
             }.joined(separator: "\n")
             let date = service.date.map { "📅 **\(localization.text(.date)):** \(Markdown.escape(localization.providerDateLabel($0)))\n" } ?? ""
             let notes = groups.flatMap { group in
@@ -2875,8 +2877,8 @@ private enum OutputFormat: String {
                 [
                     HTML.escape(String(index + 1)),
                     HTML.escape(stop.name),
-                    HTML.strong(stop.arrivalTime ?? ""),
-                    HTML.strong(stop.departureTime ?? ""),
+                    localization.htmlEmphasis(stop.arrivalTime ?? ""),
+                    localization.htmlEmphasis(stop.departureTime ?? ""),
                     HTML.escape(stop.tariffZone ?? ""),
                     HTML.escape(stop.platform ?? ""),
                     HTML.escape(stop.track ?? ""),
@@ -3066,7 +3068,7 @@ private enum OutputFormat: String {
             let schedules = result.schedules.map { schedule in
                 let hours = schedule.hours.map { hour in
                     let departures = hour.departures.isEmpty ? "—" : hour.departures.joined(separator: " ")
-                    return "   \(Terminal.bold(hour.hour)): \(departures)"
+                    return "   \(localization.terminalEmphasis(hour.hour)): \(departures)"
                 }.joined(separator: "\n")
                 return "🕒 \(localization.providerDateLabel(schedule.label)):\n\n\(hours)"
             }.joined(separator: "\n\n")
@@ -3104,7 +3106,7 @@ private enum OutputFormat: String {
             }.joined(separator: "\n")
             let schedules = result.schedules.map { schedule in
                 let rows = schedule.hours.map { hour in
-                    "| \(Markdown.bold(hour.hour)) | \(Markdown.escape(hour.departures.isEmpty ? "—" : hour.departures.joined(separator: " "))) |"
+                    "| \(localization.markdownEmphasis(hour.hour)) | \(Markdown.escape(hour.departures.isEmpty ? "—" : hour.departures.joined(separator: " "))) |"
                 }.joined(separator: "\n")
                 return """
                 ### 🕒 \(Markdown.escape(localization.providerDateLabel(schedule.label)))
@@ -3178,7 +3180,7 @@ private enum OutputFormat: String {
             let schedules = result.schedules.map { schedule in
                 let rows = schedule.hours.map { hour in
                     [
-                        HTML.strong(hour.hour),
+                        localization.htmlEmphasis(hour.hour),
                         HTML.escape(hour.departures.isEmpty ? "—" : hour.departures.joined(separator: " ")),
                     ]
                 }
@@ -3465,7 +3467,7 @@ private enum OutputFormat: String {
     private func stationBoardTable(_ output: DeparturesOutput, localization: Localization) -> String {
         let html = self == .html
         let escape = html ? HTML.escape : Markdown.escape
-        let emphasis = html ? HTML.strong : Markdown.bold
+        let emphasis = html ? localization.htmlEmphasis : localization.markdownEmphasis
         let showLinks = output.departures.contains { $0.detailReference != nil }
         var headers = ["#", localization.text(.time), localization.text(.line), localization.text(.destination)]
         if output.verbose { headers += [localization.text(.tariffZone), localization.text(.platform)] }
@@ -3514,7 +3516,7 @@ private enum OutputFormat: String {
         let name = localization.usesColor
             ? departure.displayLineName
             : Terminal.lineName(departure.lineName, mode: departure.transportMode)
-        var result = "\(number). \(Terminal.bold(departure.time)) \(name) → \(departure.destination)"
+        var result = "\(number). \(localization.terminalEmphasis(departure.time)) \(name) → \(departure.destination)"
 
         var details: [String] = []
         if let reference = item.detailReference {
@@ -3677,7 +3679,7 @@ private struct ConnectionOutput: Encodable {
     }
 
     func summaryLine(number: Int, includeDetails: Bool, localization: Localization) -> String {
-        let heading = connection.heading(emphasizeTime: Terminal.bold, escape: { $0 })
+        let heading = connection.heading(emphasizeTime: localization.terminalEmphasis, escape: { $0 })
         let suffix = labelSuffix(includeDetails: includeDetails, localization: localization)
         var lines = ["\(number). \(heading)\(suffix)"]
         if let detailReference {
@@ -3693,8 +3695,8 @@ private struct ConnectionOutput: Encodable {
             let service = leg.transportMode == nil ? "🛣️ \(name)" : name
             if !includeDetails {
                 let route = [
-                    service, leg.fromStation, Terminal.bold(leg.departureTime),
-                    "→", Terminal.bold(leg.arrivalTime), leg.toStation,
+                    service, leg.fromStation, localization.terminalEmphasis(leg.departureTime),
+                    "→", localization.terminalEmphasis(leg.arrivalTime), leg.toStation,
                 ].filter { !$0.isEmpty }.joined(separator: " ")
                 lines.append("   \(route)\(link)")
                 continue
@@ -3728,7 +3730,7 @@ private struct ConnectionOutput: Encodable {
         transportMode: TransitTransportMode?,
         localization: Localization
     ) -> [String] {
-        let heading = [Terminal.bold(time), name].filter { !$0.isEmpty }.joined(separator: " ")
+        let heading = [localization.terminalEmphasis(time), name].filter { !$0.isEmpty }.joined(separator: " ")
         var lines = heading.isEmpty ? [] : ["      \(heading)"]
         if let tariffZone, !tariffZone.isEmpty {
             lines.append("         \(localization.text(.tariffZoneInline, tariffZone))")
@@ -4369,6 +4371,21 @@ private enum JSON {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let data = try encoder.encode(value)
         return String(decoding: data, as: UTF8.self)
+    }
+}
+
+/// Keep dates and times readable in plain output while preserving each format's escaping.
+private extension Localization {
+    func terminalEmphasis(_ text: String) -> String {
+        isPlain ? text : Terminal.bold(text)
+    }
+
+    func markdownEmphasis(_ text: String) -> String {
+        isPlain ? Markdown.escape(text) : Markdown.bold(text)
+    }
+
+    func htmlEmphasis(_ text: String) -> String {
+        isPlain ? HTML.escape(text) : HTML.strong(text)
     }
 }
 

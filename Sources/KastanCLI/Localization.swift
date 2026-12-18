@@ -75,6 +75,8 @@ enum LocalizationKey: String, CaseIterable {
     case calendarMonthUnavailable = "output.calendarMonthUnavailable"
     case operatingCalendar = "output.operatingCalendar"
     case calendarWeekdays = "output.calendarWeekdays"
+    case calendarToday = "output.calendarToday"
+    case calendarSelectedDay = "output.calendarSelectedDay"
     case serviceRuns = "output.serviceRuns"
     case serviceDoesNotRun = "output.serviceDoesNotRun"
     case serviceDayUnknown = "output.serviceDayUnknown"
@@ -356,11 +358,16 @@ struct Localization {
     let language: AppLanguage
     let usesColor: Bool
     let usesEmoji: Bool
+    let isPlain: Bool
 
     private var dateLocale: Locale { Locale(identifier: language == .czech ? "cs_CZ" : "en_US") }
 
     func date(_ date: TransitDate) -> String? {
         AppDatePresentation.date(date, locale: dateLocale)
+    }
+
+    func calendarSummaryDate(_ date: TransitDate) -> String? {
+        AppDatePresentation.date(date, locale: dateLocale, style: .long)
     }
 
     func providerDateLabel(_ value: String) -> String {
@@ -386,10 +393,14 @@ struct Localization {
 
     let executableName: String
 
-    init(language: AppLanguage, executableName: String = "kastan", usesColor: Bool = true, usesEmoji: Bool = true) {
+    init(
+        language: AppLanguage, executableName: String = "kastan",
+        usesColor: Bool = true, usesEmoji: Bool = true, isPlain: Bool = false
+    ) {
         self.language = language
-        self.usesColor = usesColor
-        self.usesEmoji = usesEmoji
+        self.isPlain = isPlain
+        self.usesColor = usesColor && !isPlain
+        self.usesEmoji = usesEmoji && !isPlain
         self.executableName = executableName
 
         if let path = Bundle.module.path(forResource: language.rawValue, ofType: "lproj"),
@@ -402,7 +413,7 @@ struct Localization {
     }
 
     func selectingLanguage(_ language: AppLanguage) -> Self {
-        Self(language: language, executableName: executableName, usesColor: usesColor, usesEmoji: usesEmoji)
+        Self(language: language, executableName: executableName, usesColor: usesColor, usesEmoji: usesEmoji, isPlain: isPlain)
     }
 
     func connectionModeDescription(_ mode: TransitConnectionTransportMode) -> String {

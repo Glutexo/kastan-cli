@@ -14,9 +14,11 @@ enum AppDatePresentation {
         pattern: #"^(\d{1,2})\s*\.\s*(\d{1,2})\s*\.\s*([\p{L}]+)\.?$"#
     )
 
-    static func date(_ date: TransitDate, locale: Locale) -> String? {
+    static func date(_ date: TransitDate, locale: Locale, style: DateFormatter.Style = .full) -> String? {
         guard let value = civilDate(date) else { return nil }
-        return formatter(locale: locale, calendar: civilCalendar).string(from: value)
+        let formatter = formatter(locale: locale, calendar: civilCalendar)
+        formatter.dateStyle = style
+        return formatter.string(from: value)
     }
 
     static func formatter(locale: Locale, calendar: Calendar, timeStyle: DateFormatter.Style = .none) -> DateFormatter {

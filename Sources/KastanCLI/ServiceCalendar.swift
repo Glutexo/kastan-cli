@@ -40,33 +40,37 @@ struct ServiceCalendar: Encodable {
     let name: String
     let timetable: TransitTimetable
     let days: [Day]
-    private let selectedDate: TransitDate
-    private let isSingleDay: Bool
+    private let selectedDay: Day
+    private let today: Day?
 
     private enum CodingKeys: String, CodingKey {
         case serviceID, name, timetable, days
     }
 
     /// A specific day takes precedence over the month shown in the provider's time zone.
-    init(service: TransitServiceDetail, limits: TransitServiceDateLimits, date: TransitDate?, monthContaining: Date?) {
+    init(
+        service: TransitServiceDetail, limits: TransitServiceDateLimits, date: TransitDate?,
+        allMonths: Bool, now: Date = Date()
+    ) {
         serviceID = service.id
         name = service.name
         timetable = service.timetable
-        isSingleDay = date != nil
-        if let date {
-            selectedDate = date
-            days = [Day(date: date, status: Status(limits.status(on: date)))]
-        } else {
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = limits.timeZone ?? .current
-            selectedDate = IDOSConnectionReference.serviceDate(from: service.id)
-                ?? TransitDate(limits.referenceDate, calendar: calendar)
-            let month = monthContaining.map { TransitDate($0, calendar: calendar) }
-            days = limits.days.compactMap { day in
-                let date = TransitDate(day.date, calendar: calendar)
-                if let month, date.year != month.year || date.month != month.month { return nil }
-                return Day(date: date, status: Status(day.status))
-            }
+        // Resolve both summaries before filtering, even when the link points to a different month.
+        let selected = date ?? IDOSConnectionReference.serviceDate(from: service.id) ?? limits.referenceServiceDate
+        selectedDay = Day(date: selected, status: Status(limits.status(on: selected)))
+        if date != nil {
+            today = nil
+            days = [selectedDay]
+            return
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = limits.timeZone ?? .current
+        let current = TransitDate(now, calendar: calendar)
+        today = Day(date: current, status: Status(limits.status(on: current)))
+        days = limits.days.compactMap { day in
+            let date = TransitDate(day.date, calendar: calendar)
+            if !allMonths, date.year != current.year || date.month != current.month { return nil }
+            return Day(date: date, status: Status(day.status))
         }
     }
 
@@ -75,9 +79,13 @@ struct ServiceCalendar: Encodable {
         localization: Localization, emphasize: (String) -> String,
         style: (Status, String) -> String = { _, text in text }
     ) -> String {
-        if days.isEmpty { return localization.text(.calendarMonthUnavailable) }
-        if isSingleDay, let day = days.first, let date = localization.date(day.date) {
-            return "\(emphasize(date)) · " + style(day.status, localization.text(day.status.label))
+        func summary(_ day: Day, label: LocalizationKey) -> String {
+            let date = localization.calendarSummaryDate(day.date).map(emphasize) ?? ""
+            return "\(localization.text(label)), \(date) · " + style(day.status, localization.text(day.status.label))
+        }
+        guard let today else {
+            let date = localization.date(selectedDay.date).map(emphasize) ?? ""
+            return "\(date) · " + style(selectedDay.status, localization.text(selectedDay.status.label))
         }
         let legend = [Status.runs, .doesNotRun, .informationUnavailable].map {
             style($0, "\($0.marker) \(localization.text($0.label))")
@@ -86,7 +94,7 @@ struct ServiceCalendar: Encodable {
         calendar.locale = Locale(identifier: localization.language == .czech ? "cs_CZ" : "en_US")
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let months = Dictionary(grouping: days) { $0.date.year * 100 + $0.date.month }
-        var sections = [legend]
+        var sections = [days.isEmpty ? localization.text(.calendarMonthUnavailable) : legend]
         for key in months.keys.sorted() {
             guard let month = months[key], let date = month.first?.date,
                   let first = TransitDate(year: date.year, month: date.month, day: 1).date(in: calendar)
@@ -100,13 +108,18 @@ struct ServiceCalendar: Encodable {
             for day in month {
                 while cells.count < offset + day.date.day - 1 { cells.append("   ") }
                 let cell = String(format: "%2d", day.date.day) + day.status.marker
-                cells.append(style(day.status, day.date == selectedDate ? emphasize(cell) : cell))
+                cells.append(style(day.status, day.date == selectedDay.date ? emphasize(cell) : cell))
             }
             for start in stride(from: 0, to: cells.count, by: 7) {
                 lines.append(cells[start...].prefix(7).joined(separator: " "))
             }
             sections.append(lines.joined(separator: "\n"))
         }
+        var summaries = [summary(today, label: .calendarToday)]
+        if today.date != selectedDay.date {
+            summaries.append(summary(selectedDay, label: .calendarSelectedDay))
+        }
+        sections.append(summaries.joined(separator: "\n"))
         return sections.joined(separator: "\n\n")
     }
 }

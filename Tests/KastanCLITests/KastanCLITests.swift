@@ -113,7 +113,7 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
     let options = lines.filter { $0.hasPrefix("  -") }.compactMap { line in
         line.split(whereSeparator: \.isWhitespace).first { $0.hasPrefix("--") }
     }
-    #expect(options == ["--help", "--version", "--language,", "--source", "--format", "--no-color", "--no-emoji"])
+    #expect(options == ["--help", "--version", "--language,", "--source", "--format", "--no-color", "--no-emoji", "--plain"])
     #expect(!help.contains("ics —"))
     #expect(!help.contains("--timetable"))
     #expect(!help.contains("--detail"))
@@ -165,7 +165,11 @@ func verboseServiceDetailPrintsUsableCalendarCommand(input: [String]) async thro
     #expect(line == "      kastan calendar vlaky:0-74552-18.06.2026@12:04:00 --no-color")
     let calendar = await runner.output(for: line.split(separator: " ").dropFirst().map(String.init))
     #expect(calendar.contains("Operating calendar · Train"))
-    #expect(!calendar.contains("\u{001B}"))
+    #expect(calendar.contains("📍 Today, \u{001B}[1m"))
+    #expect(!calendar.contains("\u{001B}[90m"))
+    let unstyled = await runner.output(for: args + ["-v", "--plain"])
+    #expect(unstyled.contains("kastan calendar vlaky:0-74552-18.06.2026@12:04:00 --plain"))
+    #expect(!unstyled.contains("\u{001B}"))
 }
 
 @Test(arguments: ["odis:2-6919-17.12.2026@14:53:00", "odis:2-6919-17.12.2026 14:53:00"])
@@ -186,6 +190,33 @@ func verboseServiceDetailPrintsCalendarOnlyOnceBelowLastRule(input: String) asyn
        Další informace
     """))
     #expect(output.components(separatedBy: "kaštan calendar").count == 2)
+}
+
+@Test func calendarSummariesUseProviderTodayAndTheUnfilteredServiceDate() throws {
+    let zone = try #require(TimeZone(identifier: "Europe/Prague"))
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = zone
+    let now = try #require(TransitDate(year: 2027, month: 1, day: 1).date(in: calendar))
+    let yesterday = try #require(calendar.date(byAdding: .day, value: -1, to: now))
+    let limits = TransitServiceDateLimits(referenceDate: yesterday, days: [
+        .init(date: yesterday, status: .doesNotRun), .init(date: now, status: .runs),
+    ], timeZone: zone)
+    let localization = Localization(language: .czech)
+    func display(_ date: String) -> String {
+        let service = TransitServiceDetail(
+            id: "vlaky:0-74552-\(date) 12:04:00", timetable: IDOSTimetable.defaultTimetable, name: "Vlak", stops: []
+        )
+        return ServiceCalendar(service: service, limits: limits, date: nil, allMonths: false, now: now)
+            .display(localization: localization, emphasize: { "**\($0)**" })
+    }
+    let otherDay = display("31.12.2026")
+    #expect(otherDay.hasSuffix("📍 Dnes, **1. ledna 2027** · jede\n📅 Vybraný den, **31. prosince 2026** · nejede"))
+    #expect(!otherDay.contains("prosinec 2026"))
+    let sameDay = display("01.01.2027")
+    #expect(sameDay.contains("** 1+**"))
+    #expect(sameDay.hasSuffix("📍 Dnes, **1. ledna 2027** · jede"))
+    #expect(!sameDay.contains("Vybraný den"))
+    #expect(display("30.12.2026").hasSuffix("📅 Vybraný den, **30. prosince 2026** · údaj není k dispozici"))
 }
 
 @Test(arguments: ["text", "markdown", "html"])
@@ -221,7 +252,9 @@ func operatingCalendarDefaultsToCurrentMonthOnly(format: String) async throws {
 @Test(arguments: ["text", "markdown", "html"])
 func verboseOperatingCalendarShowsProviderMonthsAndWeekdays(format: String) async {
     let args = ["calendar", "-v", calendarReference, "-o", format, "--no-emoji"]
-    let output = await serviceCalendarRunner().output(for: format == "text" ? args + ["--no-color"] : args)
+    let output = await serviceCalendarRunner().output(for: args + ["--plain"])
+    #expect(output.contains("Today, "))
+    #expect(!output.contains("<strong>"))
     #expect(!output.contains("\u{001B}"))
     #expect(output.contains("Operating calendar · Train"))
     #expect(!output.contains("📅"))
@@ -277,15 +310,22 @@ func verboseOperatingCalendarShowsProviderMonthsAndWeekdays(format: String) asyn
     #expect(colored.contains("\u{001B}[90m? information unavailable\u{001B}[0m"))
     #expect(colored.contains("\u{001B}[32m29+\u{001B}[0m \u{001B}[31m30−\u{001B}[0m"))
     #expect(colored.contains("\u{001B}[90m 1?\u{001B}[0m"))
-    #expect(colored.replacingOccurrences(of: "\u{001B}\\[[0-9]+m", with: "", options: .regularExpression) == plain)
+    #expect(plain.contains("📍 Today, \u{001B}[1m"))
+    let unstyled = await runner.output(for: args + ["--plain"])
+    #expect(!unstyled.contains("\u{001B}"))
+    #expect(!unstyled.contains("📍"))
+    let noEmoji = await runner.output(for: args + ["--no-emoji"])
+    #expect(noEmoji.replacingOccurrences(of: "\u{001B}\\[[0-9]+m", with: "", options: .regularExpression) == unstyled)
 }
 
 @Test(arguments: [
     "connections", "arrivals", "departures", "timetables", "suggest", "station-timetables",
     "detail", "calendar", "delay-history", "aliases",
 ])
-func allCommandsOfferNoColor(command: String) async {
-    let help = await englishCommandRunner(client: MockIDOSClient()).output(for: [command, "--no-color", "--help"])
+func allCommandsOfferPlainAndNoColor(command: String) async {
+    let help = await englishCommandRunner(client: MockIDOSClient()).output(for: [command, "--no-color", "--plain", "--help"])
+    #expect(help.contains("--plain"))
+    #expect(help.hasPrefix("Usage:"))
     #expect(help.contains("--no-color"))
     #expect(!help.contains("Unknown option"))
 }
@@ -313,6 +353,8 @@ func operatingCalendarChecksOneCivilDay(date: String, status: String) async thro
     #expect(output.contains("30. června 2026\u{001B}[0m · \u{001B}[31mnejede\u{001B}[0m"))
     let plain = await runner.output(for: args + ["--date=30.6.2026", "--no-color"])
     #expect(plain.contains("\u{001B}[1múterý 30. června 2026\u{001B}[0m · nejede"))
+    let unstyled = await runner.output(for: args + ["--date=30.6.2026", "--plain"])
+    #expect(unstyled == "Kalendář provozu · Vlak\n\núterý 30. června 2026 · nejede")
     let json = try jsonDictionary(await runner.output(for: args + ["-o", "json"]))
     let days = try #require(json["days"] as? [[String: Any]])
     #expect(days.compactMap { $0["status"] as? String } == ["runs", "doesNotRun", "informationUnavailable"])
@@ -1265,30 +1307,33 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     #expect(output == "0.18.0")
 }
 
-@Test(arguments: ["text", "markdown", "html"], [[], ["--no-color"], ["--no-emoji"], ["--no-color", "--no-emoji"]])
+@Test(arguments: ["text", "markdown", "html"], [[], ["--no-color"], ["--no-emoji"], ["--no-color", "--no-emoji"], ["--plain"]])
 func outputAppearanceOptionsAreIndependent(format: String, flags: [String]) async {
     let runner = englishCommandRunner(client: MockIDOSClient())
     let output = await runner.output(
         for: flags + ["connections", "Praha", "Brno", "-T", "vlaky", "-l", "1", "-v", "--detail", "-o", format, "--lang", "en"]
     )
-    let hasColor = !flags.contains("--no-color")
-    let hasEmoji = !flags.contains("--no-emoji")
+    let emphasized = !flags.contains("--plain")
+    let hasColor = emphasized && !flags.contains("--no-color")
+    let hasEmoji = emphasized && !flags.contains("--no-emoji")
+    #expect(output.contains("12:04"))
 
     switch format {
     case "text":
         #expect(output.contains("\u{001B}[38;2;0;128;0m") == hasColor)
         #expect(output.contains("\u{001B}[90mConnection detail: vlaky:abc\u{001B}[0m") == hasColor)
-        #expect(output.contains("\u{001B}[1m12:04\u{001B}[0m"))
+        #expect(output.contains("\u{001B}[1m12:04\u{001B}[0m") == emphasized)
+        if !emphasized { #expect(!output.contains("\u{001B}")) }
     case "markdown":
         #expect(output.contains("style=\"color: #008000\"") == hasColor)
         #expect(output.contains("style=\"color: #6e7781\"") == hasColor)
-        #expect(output.contains("**12:04**"))
+        #expect(output.contains("**12:04**") == emphasized)
     default:
         #expect(output.contains("style=\"color: #008000\"") == hasColor)
         #expect(output.contains("class=\"detail-reference\"") == hasColor)
         #expect(output.contains(".detail-reference { color: #57606a; }") == hasColor)
         #expect(output.contains("color: #24292f") == hasColor)
-        #expect(output.contains("<strong>12:04</strong>"))
+        #expect(output.contains("<strong>12:04</strong>") == emphasized)
     }
 
     for emoji in ["🧭", "➡️", "⚡", "🕒", "🚆", "🔗"] {
@@ -1349,12 +1394,14 @@ func outputAppearanceAppliesToDeparturesAndServiceNotes(format: String) async {
     let arguments = ["connections", "Praha", "Brno", "-T", "vlaky", "-d", "18.6.2026", "-m", "12:04", "-o", "json"]
     let output = await runner.output(for: arguments)
     let unstyled = await runner.output(for: arguments + ["--no-color", "--no-emoji"])
+    let plain = await runner.output(for: arguments + ["--plain"])
+    #expect(plain == output)
 
     #expect(output.hasPrefix("{"))
     #expect(unstyled == output)
 }
 
-@Test(arguments: ["--no-color", "--no-emoji"])
+@Test(arguments: ["--no-color", "--no-emoji", "--plain"])
 func outputAppearanceOptionsRejectAttachedValues(flag: String) async {
     let runner = englishCommandRunner(client: MockIDOSClient())
     let output = await runner.output(for: ["timetables", "\(flag)=false"])
