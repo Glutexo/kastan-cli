@@ -41,15 +41,18 @@ struct ServiceCalendar: Encodable {
     let timetable: TransitTimetable
     let days: [Day]
     private let selectedDate: TransitDate
+    private let isSingleDay: Bool
 
     private enum CodingKeys: String, CodingKey {
         case serviceID, name, timetable, days
     }
 
-    init(service: TransitServiceDetail, limits: TransitServiceDateLimits, date: TransitDate?) {
+    /// A specific day takes precedence over the month shown in the provider's time zone.
+    init(service: TransitServiceDetail, limits: TransitServiceDateLimits, date: TransitDate?, monthContaining: Date?) {
         serviceID = service.id
         name = service.name
         timetable = service.timetable
+        isSingleDay = date != nil
         if let date {
             selectedDate = date
             days = [Day(date: date, status: Status(limits.status(on: date)))]
@@ -58,8 +61,11 @@ struct ServiceCalendar: Encodable {
             calendar.timeZone = limits.timeZone ?? .current
             selectedDate = IDOSConnectionReference.serviceDate(from: service.id)
                 ?? TransitDate(limits.referenceDate, calendar: calendar)
-            days = limits.days.map {
-                Day(date: TransitDate($0.date, calendar: calendar), status: Status($0.status))
+            let month = monthContaining.map { TransitDate($0, calendar: calendar) }
+            days = limits.days.compactMap { day in
+                let date = TransitDate(day.date, calendar: calendar)
+                if let month, date.year != month.year || date.month != month.month { return nil }
+                return Day(date: date, status: Status(day.status))
             }
         }
     }
@@ -69,9 +75,9 @@ struct ServiceCalendar: Encodable {
         localization: Localization, emphasize: (String) -> String,
         style: (Status, String) -> String = { _, text in text }
     ) -> String {
-        if days.count == 1, let day = days.first, let date = localization.date(day.date) {
-            let label = day.date == selectedDate ? emphasize(date) : date
-            return "\(label) · " + style(day.status, localization.text(day.status.label))
+        if days.isEmpty { return localization.text(.calendarMonthUnavailable) }
+        if isSingleDay, let day = days.first, let date = localization.date(day.date) {
+            return "\(emphasize(date)) · " + style(day.status, localization.text(day.status.label))
         }
         let legend = [Status.runs, .doesNotRun, .informationUnavailable].map {
             style($0, "\($0.marker) \(localization.text($0.label))")

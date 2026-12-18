@@ -189,8 +189,38 @@ func verboseServiceDetailPrintsCalendarOnlyOnceBelowLastRule(input: String) asyn
 }
 
 @Test(arguments: ["text", "markdown", "html"])
-func operatingCalendarShowsProviderMonthsAndWeekdays(format: String) async {
-    let args = ["calendar", calendarReference, "-o", format, "--no-emoji"]
+func operatingCalendarDefaultsToCurrentMonthOnly(format: String) async throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "Pacific/Auckland"))
+    let start = try #require(calendar.dateInterval(of: .month, for: Date())?.start)
+    let next = try #require(calendar.date(byAdding: .month, value: 1, to: start))
+    let previousYear = try #require(calendar.date(byAdding: .year, value: -1, to: start))
+    let limits = TransitServiceDateLimits(referenceDate: previousYear, days: [
+        .init(date: previousYear, status: .doesNotRun),
+        .init(date: start, status: .runs),
+        .init(date: next, status: .informationUnavailable),
+    ], timeZone: calendar.timeZone)
+    let runner = englishCommandRunner(client: MockIDOSClient(
+        loadDateLimits: { _, _ in limits },
+        loadServiceDetail: { id, timetable, _ in
+            TransitServiceDetail(id: id, timetable: timetable, name: "Train", stops: [])
+        }
+    ))
+    let args = ["calendar", calendarReference, "-o", format, "--no-color"]
+    let output = await runner.output(for: args)
+    #expect(output.contains("Mo  Tu  We  Th  Fr  Sa  Su"))
+    #expect(output.contains(" 1+"))
+    #expect(!output.contains(" 1−"))
+    #expect(!output.contains(" 1?"))
+    let full = await runner.output(for: args + ["--verbose"])
+    #expect(full.contains(" 1−"))
+    #expect(full.contains(" 1+"))
+    #expect(full.contains(" 1?"))
+}
+
+@Test(arguments: ["text", "markdown", "html"])
+func verboseOperatingCalendarShowsProviderMonthsAndWeekdays(format: String) async {
+    let args = ["calendar", "-v", calendarReference, "-o", format, "--no-emoji"]
     let output = await serviceCalendarRunner().output(for: format == "text" ? args + ["--no-color"] : args)
     #expect(!output.contains("\u{001B}"))
     #expect(output.contains("Operating calendar · Train"))
@@ -219,7 +249,7 @@ func operatingCalendarShowsProviderMonthsAndWeekdays(format: String) async {
             TransitServiceDetail(id: id, timetable: timetable, name: "Bus 37", stops: [])
         }
     ))
-    let args = ["calendar", "odis:2-6919-17.07.2026@14:53:00"]
+    let args = ["calendar", "odis:2-6919-17.07.2026@14:53:00", "--verbose"]
     let colored = await runner.output(for: args)
     let plain = await runner.output(for: args + ["--no-color"])
     let bold = "\u{001B}[1m17+\u{001B}[0m"
@@ -239,7 +269,7 @@ func operatingCalendarShowsProviderMonthsAndWeekdays(format: String) async {
 
 @Test func operatingCalendarColorsMatchMarkersWithoutChangingLayout() async {
     let runner = serviceCalendarRunner()
-    let args = ["calendar", calendarReference]
+    let args = ["calendar", calendarReference, "-v"]
     let colored = await runner.output(for: args)
     let plain = await runner.output(for: ["--no-color"] + args)
     #expect(colored.contains("\u{001B}[32m+ runs\u{001B}[0m"))
@@ -277,6 +307,8 @@ func operatingCalendarChecksOneCivilDay(date: String, status: String) async thro
     let runner = serviceCalendarRunner()
     let args = ["calendar", "0-74552-18.06.2026 12:04:00", "-T", "v", "--language", "cs"]
     let output = await runner.output(for: args + ["--date=30.6.2026"])
+    let verbose = await runner.output(for: args + ["--date=30.6.2026", "--verbose"])
+    #expect(verbose == output)
     #expect(output.contains("Kalendář provozu · Vlak"))
     #expect(output.contains("30. června 2026\u{001B}[0m · \u{001B}[31mnejede\u{001B}[0m"))
     let plain = await runner.output(for: args + ["--date=30.6.2026", "--no-color"])
@@ -597,7 +629,7 @@ func calendarHelpShowsCopyableExamplesUnderTheirOptions(width: Int, language: St
     ["arrivals", "--station", "-a, --arrival", "-p, --departure", "--verbose"],
     ["station-timetables", "-L, --line", "--municipality", "--whole-week",
      "--from 'Strašnická (stop)'", "--to 'Sídliště Libuš (stop)'"],
-    ["calendar", "<reference|service-id>", "--date", "all available days", "departures --detail"],
+    ["calendar", "<reference|service-id>", "--date", "current month", "--verbose", "departures --detail"],
     ["detail", "<reference>", "<service-id>", "--timetable"],
     ["aliases", "aliases add", "aliases remove", "KASTAN_ALIAS_DATABASE"],
     ["timetables", "--format", "json —"],

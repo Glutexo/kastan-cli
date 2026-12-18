@@ -238,7 +238,7 @@ struct CommandRunner {
             case .stationTimetables: stationTimetableValueOptions.union(stationTimetableFlags)
             case .aliases: aliasAddValueOptions
             case .detail: serviceValueOptions.union(detailFlags)
-            case .calendar: serviceValueOptions.union(["--date", "-d"])
+            case .calendar: calendarValueOptions.union(calendarFlags)
             case .delayHistory, .timetables: formatOptions
             }
         }
@@ -268,6 +268,8 @@ struct CommandRunner {
     ])
     private static let stationTimetableFlags: Set<String> = ["--whole-week", "-w"]
     private static let detailFlags: Set<String> = ["--add-to-calendar", "-c", "--verbose", "-v"]
+    private static let calendarFlags: Set<String> = ["--verbose", "-v"]
+    private static let calendarValueOptions = serviceValueOptions.union(["--date", "-d"])
     private static let stationTimetableValueOptions = serviceValueOptions.union([
         "--line", "-L", "--from", "-f", "--to", "-t", "--municipality", "-u", "--date", "-d",
         placeTypeOption,
@@ -625,7 +627,7 @@ struct CommandRunner {
                 defaults["--timetable"] = dataSource.defaultTimetable.identifier
             }
             if command == .calendar {
-                defaults["--date"] = localization.text(.helpAllServiceDays)
+                defaults["--date"] = localization.text(.helpCurrentMonth)
             } else if dataSource.descriptor.id == .idos, command.optionNames.contains("--date") {
                 defaults["--date"] = localization.text(.helpDefaultToday)
             }
@@ -796,7 +798,11 @@ struct CommandRunner {
             }
         }
 
-        let verboseDescription = command == .detail ? LocalizationKey.helpConnectionDetailVerbose : .helpVerbose
+        let verboseDescription: LocalizationKey = switch command {
+        case .detail: .helpConnectionDetailVerbose
+        case .calendar: .helpCalendarVerbose
+        default: .helpVerbose
+        }
         sections.append(localization.text(.helpOutputOptions, localization.text(verboseDescription)))
         var optionNames = Self.formatOptions.union(command?.optionNames ?? [])
             .union(Self.appearanceOptions)
@@ -1272,7 +1278,7 @@ struct CommandRunner {
 
     private func calendarOutput(for arguments: [String], localization: Localization) async throws -> String {
         let options = CommandOptions(arguments)
-        try options.rejectUnknownOptions(allowedValueOptions: Command.calendar.optionNames)
+        try options.rejectUnknownOptions(allowedFlags: Self.calendarFlags, allowedValueOptions: Self.calendarValueOptions)
         let format = try options.outputFormat(for: Command.calendar.rawValue)
         let positional = positionalValues(in: options)
         guard positional.count == 1, let input = positional.first else {
@@ -1295,8 +1301,10 @@ struct CommandRunner {
         let service = try await dataSource.serviceDetail(id: serviceID, timetable: timetable, language: language)
         let limits = try await dataSource.serviceDateLimits(for: service, language: language)
         guard !limits.days.isEmpty || date != nil else { throw IDOSError.dateLimitsUnavailable }
+        let allMonths = format == .json || options.contains("--verbose", short: "-v")
         return try format.renderCalendar(
-            ServiceCalendar(service: service, limits: limits, date: date), localization: localization
+            ServiceCalendar(service: service, limits: limits, date: date, monthContaining: allMonths ? nil : Date()),
+            localization: localization
         )
     }
 

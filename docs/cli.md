@@ -377,13 +377,16 @@ not accepted. You can also quote the service ID from JSON and supply `-T` if it 
 ```sh
 kastan departures -T vlaky 'Praha hl.n.' --detail
 kastan calendar 'vlaky:1-252877-18.12.2026@08:01:00'
+kastan calendar 'vlaky:1-252877-18.12.2026@08:01:00' --verbose
 kastan calendar 'vlaky:1-252877-18.12.2026@08:01:00' -d 24.12.2026
 kastan calendar '1-252877-18.12.2026 08:01:00' -T vlaky --date 2026-12-24 -o json
 ```
 
 Replace the example link or ID with one from your search. Keep the date in the link unchanged.
-Use `-d` or `--date` to check a single operating day in the provider's time zone. Without it,
-text, Markdown, and HTML show all available months, with weeks starting on Monday.
+Text, Markdown, and HTML show the current month in the provider's time zone, with weeks
+starting on Monday. Use `--verbose` (`-v`) to see all available months, including when
+the provider has no data for the current month. Use `-d` or `--date` to check a single
+operating day, even with `--verbose`.
 The date from the service link or ID appears in bold in the monthly grid. With `-d`, the requested
 date appears in bold instead. The emphasis remains visible with `--no-color`.
 `+` means the service runs, `−` means it does not run, and `?` means the information is unavailable.
@@ -393,8 +396,9 @@ Dates outside the returned calendar also give an unavailable result. Kaštan use
 operating days and makes no guesses from service notes. If IDOS cannot supply the calendar,
 the command reports an error. For an iCalendar event, use `detail --format ics`.
 
-JSON returns `serviceID`, `name`, `timetable`, and a chronological `days` array with one entry
-when `-d` is used. Each entry contains a `date` object with `year`, `month`, and `day`, plus
+JSON returns `serviceID`, `name`, `timetable`, and a chronological `days` array with all published
+days regardless of `--verbose`, or one entry when `-d` is used.
+Each entry contains a `date` object with `year`, `month`, and `day`, plus
 a `status` of `runs`, `doesNotRun`, or `informationUnavailable`. All three are successful lookups.
 
 #### Delay History

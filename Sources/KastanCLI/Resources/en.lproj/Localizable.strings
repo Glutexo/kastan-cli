@@ -297,10 +297,12 @@
 "help.connectionCalendarExportExample" = "Export to an .ics file";
 "help.connectionCalendarImportExample" = "Import into Calendar on macOS";
 "help.calendarSummary" = "Show a service’s operating calendar or check whether it runs on a specific date";
-"usage.calendar" = "{command} calendar <reference|service-id> [-T id] [-d d.m.yyyy] [-o text|markdown|html|json]";
+"usage.calendar" = "{command} calendar <reference|service-id> [-T id] [-d d.m.yyyy] [-v] [-o text|markdown|html|json]";
 "help.calendarLookup" = "Copy a single service link containing @ from {command} departures --detail, arrivals --detail or connections --detail. Add -T for an unprefixed service ID from JSON. Use -d with d.m.yyyy or yyyy-mm-dd to check a single day. Missing data does not mean the service does not run.";
 "help.calendarExample" = "{command} calendar 'vlaky:1-252877-18.12.2026@08:01:00' -d 24.12.2026";
-"help.allServiceDays" = "all available days";
+"help.currentMonth" = "current month";
+"help.calendarVerbose" = "Show the full operating calendar. With -d, show only the selected day. JSON includes all available days unless you use -d.";
+"output.calendarMonthUnavailable" = "No data is available for the current month. Use --verbose to see the full calendar.";
 "output.operatingCalendar" = "Operating calendar";
 "output.calendarWeekdays" = " Mo  Tu  We  Th  Fr  Sa  Su";
 "output.serviceRuns" = "runs";
