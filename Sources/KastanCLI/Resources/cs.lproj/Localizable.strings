@@ -300,9 +300,9 @@
 "usage.calendar" = "{command} calendar <reference|service-id> [-T id] [-d d.m.yyyy] [-v] [-o text|markdown|html|json]";
 "help.calendarLookup" = "Zkopírujte odkaz na jeden spoj se znakem @ z výpisu {command} departures --detail, arrivals --detail nebo connections --detail. ID spoje z JSON bez předpony doplňte volbou -T. Volbou -d ověříte jediný den ve formátu d.m.rrrr nebo rrrr-mm-dd. Chybějící údaje neznamenají, že spoj nejede.";
 "help.calendarExample" = "{command} calendar 'vlaky:1-252877-18.12.2026@08:01:00' -d 24.12.2026";
-"help.currentMonth" = "aktuální měsíc";
+"help.selectedMonth" = "měsíc vybraného dne";
 "help.calendarVerbose" = "Zobrazí celý kalendář provozu. S -d se vždy zobrazí jen vybraný den. JSON bez -d obsahuje všechny dostupné dny.";
-"output.calendarMonthUnavailable" = "Pro aktuální měsíc nejsou k dispozici údaje. Celý kalendář zobrazíte volbou --verbose.";
+"output.calendarMonthUnavailable" = "Pro vybraný měsíc nejsou k dispozici údaje. Celý kalendář zobrazíte volbou --verbose.";
 "output.operatingCalendar" = "Kalendář provozu";
 "output.calendarToday" = "📍 Dnes";
 "output.calendarSelectedDay" = "📅 Vybraný den";

@@ -70,7 +70,7 @@ enum LocalizationKey: String, CaseIterable {
     case usageCalendar = "usage.calendar"
     case helpCalendarLookup = "help.calendarLookup"
     case helpCalendarExample = "help.calendarExample"
-    case helpCurrentMonth = "help.currentMonth"
+    case helpSelectedMonth = "help.selectedMonth"
     case helpCalendarVerbose = "help.calendarVerbose"
     case calendarMonthUnavailable = "output.calendarMonthUnavailable"
     case operatingCalendar = "output.operatingCalendar"

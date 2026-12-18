@@ -47,7 +47,7 @@ struct ServiceCalendar: Encodable {
         case serviceID, name, timetable, days
     }
 
-    /// A specific day takes precedence over the month shown in the provider's time zone.
+    /// Show the selected service month unless the caller requests a single day or all months.
     init(
         service: TransitServiceDetail, limits: TransitServiceDateLimits, date: TransitDate?,
         allMonths: Bool, now: Date = Date()
@@ -55,7 +55,7 @@ struct ServiceCalendar: Encodable {
         serviceID = service.id
         name = service.name
         timetable = service.timetable
-        // Resolve both summaries before filtering, even when the link points to a different month.
+        // Look up both statuses before filtering so today's summary survives a change of month.
         let selected = date ?? IDOSConnectionReference.serviceDate(from: service.id) ?? limits.referenceServiceDate
         selectedDay = Day(date: selected, status: Status(limits.status(on: selected)))
         if date != nil {
@@ -69,7 +69,7 @@ struct ServiceCalendar: Encodable {
         today = Day(date: current, status: Status(limits.status(on: current)))
         days = limits.days.compactMap { day in
             let date = TransitDate(day.date, calendar: calendar)
-            if !allMonths, date.year != current.year || date.month != current.month { return nil }
+            if !allMonths, date.year != selected.year || date.month != selected.month { return nil }
             return Day(date: date, status: Status(day.status))
         }
     }

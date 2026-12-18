@@ -384,15 +384,15 @@ kastan calendar '1-252877-18.12.2026 08:01:00' -T vlaky --date 2026-12-24 -o jso
 ```
 
 Replace the example link or ID with one from your search. Keep the date in the link unchanged.
-Text, Markdown, and HTML show the current month in the provider's time zone, with weeks
-starting on Monday. Use `--verbose` (`-v`) to see all available months, including when
-the provider has no data for the current month. Use `-d` or `--date` to check a single
+Text, Markdown, and HTML show the month and year of the date in the service link or ID.
+Weeks start on Monday. Use `--verbose` (`-v`) to see all available months, including when
+the provider has no data for the selected month. Use `-d` or `--date` to check a single
 operating day, even with `--verbose`.
 The date from the service link or ID appears in bold in the monthly grid. With `-d`, the requested
 date appears in bold instead.
 Below the grid, **Today** gives the current date in the provider's time zone and the service
-status. **Selected day** shows the date from the link and its status, even if it falls in
-another month. When the dates match, only **Today** appears. With `-d`, the result is always
+status, even when today falls outside the displayed month. **Selected day** shows the date
+from the link and its status. When the dates match, only **Today** appears. With `-d`, the result is always
 just the requested day. Use `--plain` to keep the labels and status markers without color,
 bold dates or emoji.
 `+` means the service runs, `−` means it does not run, and `?` means the information is unavailable.

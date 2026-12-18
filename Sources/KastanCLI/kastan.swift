@@ -624,7 +624,7 @@ struct CommandRunner {
                 defaults["--timetable"] = dataSource.defaultTimetable.identifier
             }
             if command == .calendar {
-                defaults["--date"] = localization.text(.helpCurrentMonth)
+                defaults["--date"] = localization.text(.helpSelectedMonth)
             } else if dataSource.descriptor.id == .idos, command.optionNames.contains("--date") {
                 defaults["--date"] = localization.text(.helpDefaultToday)
             }

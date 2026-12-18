@@ -190,7 +190,7 @@ func verboseServiceDetailPrintsCalendarOnlyOnceBelowLastRule(input: String) asyn
     #expect(output.components(separatedBy: "kaštan calendar").count == 2)
 }
 
-@Test func calendarSummariesUseProviderTodayAndTheUnfilteredServiceDate() throws {
+@Test func calendarShowsTheSelectedMonthAndSummarizesTodayAcrossNewYear() throws {
     let zone = try #require(TimeZone(identifier: "Europe/Prague"))
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = zone
@@ -209,19 +209,27 @@ func verboseServiceDetailPrintsCalendarOnlyOnceBelowLastRule(input: String) asyn
     }
     let otherDay = display("31.12.2026")
     #expect(otherDay.hasSuffix("📍 Dnes, **1. ledna 2027** · jede\n📅 Vybraný den, **31. prosince 2026** · nejede"))
-    #expect(!otherDay.contains("prosinec 2026"))
+    #expect(otherDay.contains("prosinec 2026"))
+    #expect(otherDay.contains("**31−**"))
+    #expect(!otherDay.contains("leden 2027"))
     let sameDay = display("01.01.2027")
+    #expect(sameDay.contains("leden 2027"))
+    #expect(!sameDay.contains("prosinec 2026"))
     #expect(sameDay.contains("** 1+**"))
     #expect(sameDay.hasSuffix("📍 Dnes, **1. ledna 2027** · jede"))
     #expect(!sameDay.contains("Vybraný den"))
     #expect(display("30.12.2026").hasSuffix("📅 Vybraný den, **30. prosince 2026** · údaj není k dispozici"))
+    let missingMonth = display("01.02.2027")
+    #expect(missingMonth.contains("Pro vybraný měsíc nejsou k dispozici údaje."))
+    #expect(missingMonth.contains("📍 Dnes, **1. ledna 2027** · jede"))
+    #expect(!missingMonth.contains("leden 2027"))
 }
 
 @Test(arguments: ["text", "markdown", "html"])
-func operatingCalendarDefaultsToCurrentMonthOnly(format: String) async throws {
+func operatingCalendarDefaultsToSelectedMonthAndYear(format: String) async throws {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = try #require(TimeZone(identifier: "Pacific/Auckland"))
-    let start = try #require(calendar.dateInterval(of: .month, for: Date())?.start)
+    let start = try #require(TransitDate(year: 2026, month: 6, day: 1).date(in: calendar))
     let next = try #require(calendar.date(byAdding: .month, value: 1, to: start))
     let previousYear = try #require(calendar.date(byAdding: .year, value: -1, to: start))
     let limits = TransitServiceDateLimits(referenceDate: previousYear, days: [
@@ -237,6 +245,9 @@ func operatingCalendarDefaultsToCurrentMonthOnly(format: String) async throws {
     ))
     let args = ["calendar", calendarReference, "-o", format, "--plain"]
     let output = await runner.output(for: args)
+    #expect(output.contains("June 2026"))
+    #expect(!output.contains("June 2025"))
+    #expect(!output.contains("July 2026"))
     #expect(output.contains("Mo  Tu  We  Th  Fr  Sa  Su"))
     #expect(output.contains(" 1+"))
     #expect(!output.contains(" 1−"))
@@ -670,7 +681,7 @@ func calendarHelpShowsCopyableExamplesUnderTheirOptions(width: Int, language: St
     ["arrivals", "--station", "-a, --arrival", "-p, --departure", "--verbose"],
     ["station-timetables", "-L, --line", "--municipality", "--whole-week",
      "--from 'Strašnická (stop)'", "--to 'Sídliště Libuš (stop)'"],
-    ["calendar", "<reference|service-id>", "--date", "current month", "--verbose", "departures --detail"],
+    ["calendar", "<reference|service-id>", "--date", "month of the selected day", "--verbose", "departures --detail"],
     ["detail", "<reference>", "<service-id>", "--timetable"],
     ["aliases", "aliases add", "aliases remove", "KASTAN_ALIAS_DATABASE"],
     ["timetables", "--format", "json —"],
