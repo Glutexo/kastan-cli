@@ -255,7 +255,7 @@ struct CommandRunner {
 
     private static let timetableOptions: Set<String> = ["--timetable", "-T"]
     private static let formatOptions: Set<String> = ["--format", "-o"]
-    private static let appearanceOptions: Set<String> = ["--no-color", "--no-emoji", "--plain"]
+    private static let plainOption = "--plain"
     private static let limitOptions: Set<String> = ["--limit", "-l"]
     private static let stationsOnlyOption = "--stations-only"
     private static let placeTypeOption = "--place-type"
@@ -365,22 +365,18 @@ struct CommandRunner {
 
     func run<S: Sequence<String>>(_ arguments: S, executableName: String = "kastan") async -> CommandResult {
         let originalArguments = CommandOptions.normalized(Array(arguments))
-        let usesColor = !originalArguments.contains("--no-color")
-        let hidesEmoji = originalArguments.contains("--no-emoji")
-        var arguments = originalArguments.filter { !Self.appearanceOptions.contains($0) }
+        var arguments = originalArguments.filter { $0 != Self.plainOption }
         var localization = Localization(
             language: AppLanguage.preferred(
                 languageIdentifiers: preferredLanguageIdentifiers,
                 environment: environment
             ),
             executableName: executableName,
-            usesColor: usesColor,
-            usesEmoji: !hidesEmoji,
-            isPlain: originalArguments.contains("--plain")
+            isPlain: originalArguments.contains(Self.plainOption)
         )
 
         func present(_ output: String, as format: OutputFormat = .text) -> String {
-            guard !localization.usesEmoji, format != .json, format != .ics else { return output }
+            guard localization.isPlain, format != .json, format != .ics else { return output }
             return removingEmoji(from: output)
         }
 
@@ -806,8 +802,7 @@ struct CommandRunner {
         }
         sections.append(localization.text(.helpOutputOptions, localization.text(verboseDescription)))
         var optionNames = Self.formatOptions.union(command?.optionNames ?? [])
-            .union(Self.appearanceOptions)
-            .union(["--help", "--version", "--language", "--source"])
+            .union(["--help", "--version", "--language", "--source", Self.plainOption])
         if !showsIDOSExamples {
             optionNames.remove(Self.placeTypeOption)
         }
@@ -1350,8 +1345,7 @@ struct CommandRunner {
                     ?? IDOSConnectionReference(serviceID: "\(timetable.identifier):\(serviceID)")
                 if let run {
                     let command = "\(localization.executableName) calendar \(run.compact)"
-                    let flag = localization.isPlain ? " --plain" : " --no-color"
-                    calendarCommand = localization.usesColor ? Terminal.cyan(command) : command + flag
+                    calendarCommand = localization.isPlain ? command + " " + Self.plainOption : Terminal.cyan(command)
                 }
             }
             return try format.renderServiceDetail(
@@ -3237,6 +3231,7 @@ private enum OutputFormat: String {
 
     func renderTimetables(_ output: TimetablesOutput, localization: Localization) throws -> String {
         let title = localization.text(.timetables)
+        let heading = localization.isPlain ? title : "🗂 \(title)"
         switch self {
         case .text:
             let rows = output.timetables.map { timetable in
@@ -3244,7 +3239,7 @@ private enum OutputFormat: String {
             }
 
             return """
-            🗂 \(title):
+            \(heading):
 
             \(rows.joined(separator: "\n"))
 
@@ -3256,7 +3251,7 @@ private enum OutputFormat: String {
             }.joined(separator: "\n")
 
             return """
-            ## 🗂 \(title)
+            ## \(heading)
 
             | \(localization.text(.timetableSpellings)) | \(localization.text(.name)) |
             | --- | --- |
@@ -3277,7 +3272,7 @@ private enum OutputFormat: String {
                 title: title,
                 localization: localization,
                 body: """
-                <h1>🗂 \(HTML.escape(title))</h1>
+                <h1>\(HTML.escape(heading))</h1>
                 \(HTML.table(
                     headers: [localization.text(.timetableSpellings), localization.text(.name)],
                     rows: rows

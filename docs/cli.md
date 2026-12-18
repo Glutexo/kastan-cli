@@ -357,7 +357,7 @@ boarding to alighting. It also shows the full six-digit bus line number when IDO
 Basic fares are grouped by journey section, with one line per tariff. Fare descriptions use en dashes
 between parts and keep hyphens within names and zone numbers. JSON retains the original wording.
 Each tariff and note has an emoji for
-its category. General notes follow any published fares and traffic restrictions directly. Use `--no-emoji`
+its category. General notes follow any published fares and traffic restrictions directly. Use `--plain`
 to hide the markers.
 
 Journey detail JSON returns the compact reference as `id`, its `timetable`, and arrays for
@@ -389,7 +389,7 @@ starting on Monday. Use `--verbose` (`-v`) to see all available months, includin
 the provider has no data for the current month. Use `-d` or `--date` to check a single
 operating day, even with `--verbose`.
 The date from the service link or ID appears in bold in the monthly grid. With `-d`, the requested
-date appears in bold instead. The emphasis remains visible with `--no-color`.
+date appears in bold instead.
 Below the grid, **Today** gives the current date in the provider's time zone and the service
 status. **Selected day** shows the date from the link and its status, even if it falls in
 another month. When the dates match, only **Today** appears. With `-d`, the result is always
@@ -397,7 +397,7 @@ just the requested day. Use `--plain` to keep the labels and status markers with
 bold dates or emoji.
 `+` means the service runs, `−` means it does not run, and `?` means the information is unavailable.
 The terminal shows these states in green, red and gray respectively, including in the legend and
-single-day results. Use `--no-color` to keep the same layout and markers without colors.
+single-day results.
 Dates outside the returned calendar also give an unavailable result. Kaštan uses the published
 operating days and makes no guesses from service notes. If IDOS cannot supply the calendar,
 the command reports an error. For an iCalendar event, use `detail --format ics`.
@@ -566,12 +566,11 @@ lines up with the time across the entire route.
 ```
 
 In this example, `1-2` is the tariff zone and 🚉 marks a train transfer. Notes without a specific symbol
-keep their full text. Use `--no-emoji` to hide the pins and read all notes as text. Stop numbers remain visible.
+keep their full text. Use `--plain` to hide the pins and read all notes as text. Stop numbers remain visible.
 With `--verbose` (`-v`), the distance appears below the stop number alongside labelled details and full notes.
 When IDOS lists operating days, the verbose terminal output includes a command to open the service calendar
-immediately below the last operating rule. The command appears in cyan. With `--no-color`, it appears
-in plain text and includes `--no-color` so the calendar also opens without colors.
-With `--plain`, the suggested command includes `--plain` instead.
+immediately below the last operating rule. The command appears in cyan by default.
+With `--plain`, it appears as plain text and includes `--plain` so the calendar uses the same style.
 
 ```text
 📅 jede v X
@@ -596,7 +595,7 @@ Dining and bistro cars are visually distinct from lighter refreshment trolley or
 Tickets accepted from integrated transport systems are distinct from carrier fares and broader fare conditions.
 Warning headings use ⚠️, and instructions to book stops marked with a phone symbol use 📞.
 Tariff measures use 🎫. Zone descriptions between stops use 🗺️ and appear indented under the heading
-in text, Markdown, and HTML. The grouping remains visible with `--no-emoji`. JSON keeps the original lines.
+in text, Markdown, and HTML. The grouping remains visible with `--plain`. JSON keeps the original lines.
 Uncategorized information keeps its full text and uses a generic information marker.
 
 ## Output Formats
@@ -612,7 +611,7 @@ application. Human-readable text in either calendar form follows the selected CL
 swift run kastan-cli suggest Praha --format json
 swift run kastan-cli connections Praha Brno --format markdown
 swift run kastan-cli connections Praha Brno --format html > connections.html
-swift run kastan-cli connections Praha Brno --no-color --no-emoji
+swift run kastan-cli connections Praha Brno --plain
 swift run kastan-cli connections Praha Brno --verbose
 swift run kastan-cli detail '<reference>' --format ics > connection.ics
 swift run kastan-cli detail '<reference>' --add-to-calendar
@@ -622,12 +621,9 @@ swift run kastan-cli timetables --format json
 ```
 
 Text retains IDOS line colors as ANSI colors. Markdown and HTML retain them as portable inline styles.
-These options work before or after any command and apply to results, help and errors.
-
-- `--no-color` omits line, link and calendar colors while keeping bold times and dates.
-- `--no-emoji` omits emoji. Combine it with `--no-color` to keep just the emphasis.
-- `--plain` omits colors, emoji and emphasis on times and dates. Terminal output contains
-  no ANSI styling. Markdown and HTML keep their document structure.
+Use `--plain` before or after any command to omit colors, emoji and emphasis on times and dates
+in results, help and errors. Terminal output contains no ANSI styling. Markdown and HTML
+keep their document structure.
 
 JSON and iCalendar exports retain their data. Terminal lists have a blank line after their heading
 and between numbered results.
