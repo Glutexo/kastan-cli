@@ -1028,7 +1028,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     #expect(!genericCzechHelp.contains("(výchozí: shared)"))
     #expect(connectionHelp.contains("Use --help --source <source-id> to see the list."))
     #expect(!connectionHelp.contains("🚏 Station Timetables"))
-    #expect(versionWithoutSource == "0.19.0")
+    #expect(versionWithoutSource == "0.19.1")
 }
 
 @Test func sourceOptionReportsLocalizedUnknownAndMissingValues() async throws {
@@ -1339,7 +1339,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
 @Test func versionOutputShowsCurrentVersion() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["--version"])
 
-    #expect(output == "0.19.0")
+    #expect(output == "0.19.1")
 }
 
 @Test(arguments: ["text", "markdown", "html"], [[], ["--plain"]])
