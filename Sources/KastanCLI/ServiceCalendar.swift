@@ -104,14 +104,26 @@ struct ServiceCalendar: Encodable {
                 "\(calendar.standaloneMonthSymbols[date.month - 1]) \(date.year)",
                 localization.text(.calendarWeekdays),
             ]
-            var cells = Array(repeating: "   ", count: offset)
+            // Reserve five columns per cell. Pad outside the styled text so the digits always line up.
+            let emptyCell = "     "
+            var cells = Array(repeating: emptyCell, count: offset)
             for day in month {
-                while cells.count < offset + day.date.day - 1 { cells.append("   ") }
-                let cell = String(format: "%2d", day.date.day) + day.status.marker
-                cells.append(style(day.status, day.date == selectedDay.date ? emphasize(cell) : cell))
+                while cells.count < offset + day.date.day - 1 { cells.append(emptyCell) }
+                let number = String(day.date.day)
+                let padding = number.count == 1 ? " " : ""
+                let marker = day.status.marker
+                if day.date == selectedDay.date {
+                    cells.append(padding + style(day.status, emphasize("[\(number)]\(marker)")))
+                } else if day.date == today.date {
+                    cells.append(padding + style(day.status, "(\(number))\(marker)"))
+                } else {
+                    cells.append(" " + padding + style(day.status, number + marker) + " ")
+                }
             }
             for start in stride(from: 0, to: cells.count, by: 7) {
-                lines.append(cells[start...].prefix(7).joined(separator: " "))
+                var line = cells[start...].prefix(7).joined(separator: " ")
+                if line.last == " " { line.removeLast() }
+                lines.append(line)
             }
             sections.append(lines.joined(separator: "\n"))
         }

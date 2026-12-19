@@ -210,12 +210,13 @@ func verboseServiceDetailPrintsCalendarOnlyOnceBelowLastRule(input: String) asyn
     let otherDay = display("31.12.2026")
     #expect(otherDay.hasSuffix("📍 Dnes, **1. ledna 2027** · jede\n📅 Vybraný den, **31. prosince 2026** · nejede"))
     #expect(otherDay.contains("prosinec 2026"))
-    #expect(otherDay.contains("**31−**"))
+    #expect(otherDay.contains("**[31]−**"))
     #expect(!otherDay.contains("leden 2027"))
     let sameDay = display("01.01.2027")
     #expect(sameDay.contains("leden 2027"))
     #expect(!sameDay.contains("prosinec 2026"))
-    #expect(sameDay.contains("** 1+**"))
+    #expect(sameDay.contains("**[1]+**"))
+    #expect(!sameDay.contains("(1)"))
     #expect(sameDay.hasSuffix("📍 Dnes, **1. ledna 2027** · jede"))
     #expect(!sameDay.contains("Vybraný den"))
     #expect(display("30.12.2026").hasSuffix("📅 Vybraný den, **30. prosince 2026** · údaj není k dispozici"))
@@ -223,6 +224,29 @@ func verboseServiceDetailPrintsCalendarOnlyOnceBelowLastRule(input: String) asyn
     #expect(missingMonth.contains("Pro vybraný měsíc nejsou k dispozici údaje."))
     #expect(missingMonth.contains("📍 Dnes, **1. ledna 2027** · jede"))
     #expect(!missingMonth.contains("leden 2027"))
+}
+
+@Test func calendarBracketsPreserveWeekdayColumnsWithAndWithoutEmphasis() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "Europe/Prague"))
+    let days = try (1...14).map { day in
+        let date = try #require(TransitDate(year: 2026, month: 6, day: day).date(in: calendar))
+        return TransitServiceDateLimits.Day(date: date, status: day == 13 ? .doesNotRun : .runs)
+    }
+    let limits = TransitServiceDateLimits(referenceDate: days[0].date, days: days, timeZone: calendar.timeZone)
+    let service = TransitServiceDetail(
+        id: "vlaky:0-74552-07.06.2026 12:04:00", timetable: IDOSTimetable.defaultTimetable, name: "Vlak", stops: []
+    )
+    let grid = ServiceCalendar(service: service, limits: limits, date: nil, allMonths: false, now: days[12].date)
+    let plain = grid.display(localization: Localization(language: .czech, isPlain: true), emphasize: { $0 })
+    let styled = grid.display(localization: Localization(language: .czech), emphasize: { "**\($0)**" })
+    #expect(plain.contains("""
+     Po    Út    St    Čt    Pá    So    Ne
+      1+    2+    3+    4+    5+    6+   [7]+
+      8+    9+   10+   11+   12+  (13)−  14+
+    """))
+    #expect(styled.contains("**[7]+**"))
+    #expect(styled.replacingOccurrences(of: "**", with: "") == plain)
 }
 
 @Test(arguments: ["text", "markdown", "html"])
@@ -248,7 +272,7 @@ func operatingCalendarDefaultsToSelectedMonthAndYear(format: String) async throw
     #expect(output.contains("June 2026"))
     #expect(!output.contains("June 2025"))
     #expect(!output.contains("July 2026"))
-    #expect(output.contains("Mo  Tu  We  Th  Fr  Sa  Su"))
+    #expect(output.contains("Mo    Tu    We    Th    Fr    Sa    Su"))
     #expect(output.contains(" 1+"))
     #expect(!output.contains(" 1−"))
     #expect(!output.contains(" 1?"))
@@ -269,8 +293,8 @@ func verboseOperatingCalendarShowsProviderMonthsAndWeekdays(format: String) asyn
     #expect(!output.contains("📅"))
     #expect(output.contains("June 2026"))
     #expect(output.contains("July 2026"))
-    #expect(output.contains("29+ 30−"))
-    #expect(output.contains("Mo  Tu  We  Th  Fr  Sa  Su\n         1?"))
+    #expect(output.contains("29+   30−"))
+    #expect(output.contains("Mo    Tu    We    Th    Fr    Sa    Su\n              1?"))
     #expect(output.contains("? information unavailable"))
 }
 
@@ -294,16 +318,17 @@ func verboseOperatingCalendarShowsProviderMonthsAndWeekdays(format: String) asyn
     let args = ["calendar", "odis:2-6919-17.07.2026@14:53:00", "--verbose"]
     let colored = await runner.output(for: args)
     let plain = await runner.output(for: args + ["--plain"])
-    let bold = "\u{001B}[1m17+\u{001B}[0m"
+    let bold = "\u{001B}[1m[17]+\u{001B}[0m"
     #expect(colored.contains("\u{001B}[32m" + bold))
     #expect(colored.components(separatedBy: bold).count == 2)
     #expect(plain.range(of: "June 2026") != nil)
     #expect(colored.components(separatedBy: "July 2026").last?.contains(bold) == true)
-    #expect(plain.components(separatedBy: "17+").count == 3)
+    #expect(plain.components(separatedBy: "[17]+").count == 2)
+    #expect(plain.components(separatedBy: "July 2026").last?.contains("[17]+") == true)
     #expect(!plain.contains("\u{001B}"))
     for format in ["markdown", "html"] {
         let output = await runner.output(for: args + ["-o", format])
-        #expect(output.components(separatedBy: "<strong>17+</strong>").count == 2)
+        #expect(output.components(separatedBy: "<strong>[17]+</strong>").count == 2)
         #expect(!output.contains("\u{001B}"))
     }
     let json = try jsonDictionary(await runner.output(for: args + ["-o", "json"]))
@@ -318,8 +343,8 @@ func verboseOperatingCalendarShowsProviderMonthsAndWeekdays(format: String) asyn
     #expect(colored.contains("\u{001B}[32m+ runs\u{001B}[0m"))
     #expect(colored.contains("\u{001B}[31m− does not run\u{001B}[0m"))
     #expect(colored.contains("\u{001B}[90m? information unavailable\u{001B}[0m"))
-    #expect(colored.contains("\u{001B}[32m29+\u{001B}[0m \u{001B}[31m30−\u{001B}[0m"))
-    #expect(colored.contains("\u{001B}[90m 1?\u{001B}[0m"))
+    #expect(colored.contains("\u{001B}[32m29+\u{001B}[0m   \u{001B}[31m30−\u{001B}[0m"))
+    #expect(colored.contains("\u{001B}[90m1?\u{001B}[0m"))
     #expect(colored.contains("📍 Today, \u{001B}[1m"))
     #expect(!plain.contains("\u{001B}"))
     #expect(!plain.contains("📍"))

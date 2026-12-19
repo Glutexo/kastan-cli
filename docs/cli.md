@@ -388,8 +388,11 @@ Text, Markdown, and HTML show the month and year of the date in the service link
 Weeks start on Monday. Use `--verbose` (`-v`) to see all available months, including when
 the provider has no data for the selected month. Use `-d` or `--date` to check a single
 operating day, even with `--verbose`.
-The date from the service link or ID appears in bold in the monthly grid. With `-d`, the requested
-date appears in bold instead.
+In the monthly grid, square brackets mark the selected date from the service link or ID,
+and parentheses mark today. For example, `[17]+` means the service runs on the selected
+17th, and `(19)−` means it does not run today, the 19th. If both dates match, only square
+brackets appear. These markers stay visible with `--plain`. By default the selected date
+also appears in bold. With `-d`, the requested date appears in bold instead.
 Below the grid, **Today** gives the current date in the provider's time zone and the service
 status, even when today falls outside the displayed month. **Selected day** shows the date
 from the link and its status. When the dates match, only **Today** appears. With `-d`, the result is always
