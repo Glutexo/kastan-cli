@@ -153,14 +153,16 @@ private func serviceCalendarRunner(stops: [TransitServiceStop] = []) -> CommandR
 @Test(arguments: [
     [calendarReference], ["0-74552-18.06.2026 12:04:00", "-T", "v"],
 ])
-func verboseServiceDetailPrintsUsableCalendarCommand(input: [String]) async throws {
+func serviceDetailPrintsUsableCalendarCommandOnlyWithDetailFlag(input: [String]) async throws {
     let runner = serviceCalendarRunner()
     let args = ["detail"] + input
     let compact = await runner.output(for: args)
     let verbose = await runner.output(for: args + ["--verbose"])
     #expect(!compact.contains("kastan calendar"))
-    #expect(verbose.contains("   📅 jede v X\n      \u{001B}[36mkastan calendar vlaky:0-74552-18.06.2026@12:04:00\u{001B}[0m"))
-    let plain = await runner.output(for: args + ["-v", "--plain"])
+    #expect(!verbose.contains("kastan calendar"))
+    let linked = await runner.output(for: args + ["--detail"])
+    #expect(linked.contains("   📅 jede v X\n      \u{001B}[36mkastan calendar vlaky:0-74552-18.06.2026@12:04:00\u{001B}[0m"))
+    let plain = await runner.output(for: args + ["--detail", "--plain"])
     let line = try #require(plain.split(separator: "\n").first { $0.contains("kastan calendar") })
     #expect(line == "      kastan calendar vlaky:0-74552-18.06.2026@12:04:00 --plain")
     let calendar = await runner.output(for: line.split(separator: " ").dropFirst().map(String.init))
@@ -170,13 +172,40 @@ func verboseServiceDetailPrintsUsableCalendarCommand(input: [String]) async thro
     #expect(!plain.contains("\u{001B}"))
 }
 
+@Test(arguments: ["text", "markdown", "html", "json"])
+func serviceCommandsUseTheSameStyleAndRespectPlainOutput(format: String) async {
+    let runner = serviceCalendarRunner()
+    let args = ["detail", calendarReference, "-o", format]
+    let compact = await runner.output(for: args + ["-v"])
+    let linked = await runner.output(for: args + ["--detail"])
+    let plain = await runner.output(for: args + ["--detail", "--plain"])
+    if format == "json" {
+        #expect(compact == linked)
+        #expect(plain == linked)
+        #expect(!linked.contains("kastan "))
+        return
+    }
+    #expect(!linked.contains("🔗"))
+    for action in ["detail", "calendar"] {
+        let line = "kastan \(action) vlaky:0-74552-18.06.2026@12:04:00"
+        #expect(!compact.contains(line))
+        #expect(linked.contains(line))
+        #expect(plain.contains(line + " --plain"))
+        if format == "text" {
+            #expect(linked.contains("\u{001B}[36m\(line)\u{001B}[0m"))
+        } else {
+            #expect(linked.contains("<code>\(line)</code>"))
+        }
+    }
+}
+
 @Test(arguments: ["odis:2-6919-17.12.2026@14:53:00", "odis:2-6919-17.12.2026 14:53:00"])
 func verboseServiceDetailPrintsCalendarOnlyOnceBelowLastRule(input: String) async {
     let runner = englishCommandRunner(client: MockIDOSClient(loadServiceDetail: { id, timetable, _ in
         TransitServiceDetail(id: id, timetable: timetable, name: "Bus 37", stops: [],
                              information: ["jede v X", "nejede v sobotu", "Další informace"])
     }))
-    let args = ["detail", input, "-v", "--plain", "--language", "cs"]
+    let args = ["detail", input, "-v", "--detail", "--plain", "--language", "cs"]
     guard case .success(let output) = await runner.run(args, executableName: "kaštan") else {
         Issue.record("Expected a service detail")
         return
@@ -560,7 +589,7 @@ func delayHistoryLocalizesTimeouts(language: String, wrapped: Bool) async {
     #expect(help.contains("delay-history <reference>"))
     let unwrapped = help.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     #expect(unwrapped.contains("connections --detail"))
-    #expect(unwrapped.contains("“Connection detail”"))
+    #expect(unwrapped.contains("reference after kastan detail"))
     let error = await runner.output(for: ["delay-history", "vlaky:abc.123", "--format", "ics"])
     #expect(error.hasPrefix("❌ Error:"))
     #expect(error.contains("delay-history"))
@@ -603,7 +632,7 @@ func idosHelpExplainsTimetableShortcuts(language: String, command: String) async
     #expect(output.contains("--verbose"))
     #expect(output.contains("--detail"))
     #expect(!output.contains("--details"))
-    #expect(output.contains("kastan detail 'vlaky:abc.123'"))
+    #expect(output.contains("kastan detail vlaky:abc.123"))
     #expect(output.contains("--max-transfers"))
     #expect(output.contains("--min-transfer-time"))
     #expect(output.contains("--max-transfer-time"))
@@ -680,21 +709,17 @@ func connectionHelpGroupsOptionsAndWrapsLongEntries(width: Int, language: String
 }
 
 @Test(arguments: [40, 60, 80], ["cs", "en"])
-func connectionHelpShowsExactlyWhichPartOfTheDetailLineToCopy(width: Int, language: String) async {
+func connectionHelpShowsTheCopyableCommand(width: Int, language: String) async {
     let runner = CommandRunner(client: MockIDOSClient(), environment: ["COLUMNS": String(width)])
     let heading = language == "cs" ? "Od vyhledání k detailu" : "From search to connection detail"
     let exampleOutput = language == "cs" ? "Ukázkový řádek výstupu" : "Example output line"
-    let label = language == "cs" ? "Detail spojení" : "Connection detail"
-    let instructions = language == "cs"
-        ? "Zkopírujte celou hodnotu za popiskem „\(label):“ včetně předpony jízdního řádu."
-        : "Copy the whole value after “\(label):”, including the timetable prefix."
+    let instructions = language == "cs" ? "Zkopírujte a spusťte celý příkaz." : "Copy and run the entire command."
     let example = [
         heading,
         "kastan connections Praha Brno -T vlaky -l 1 --detail",
         exampleOutput,
-        "🔗 \(label): vlaky:abc.123",
+        "kastan detail vlaky:abc.123",
         instructions,
-        "kastan detail 'vlaky:abc.123'",
     ].joined(separator: " ")
 
     for command in [[], ["connections"], ["detail"]] {
@@ -705,7 +730,7 @@ func connectionHelpShowsExactlyWhichPartOfTheDetailLineToCopy(width: Int, langua
         #expect(unwrapped.contains("kastan 'v:abc.123'"))
         if !command.isEmpty {
             #expect(unwrapped.contains(example))
-            #expect(unwrapped.contains(language == "cs" ? "„Detail spoje“" : "Service detail"))
+            #expect(unwrapped.contains(language == "cs" ? "znak @" : "contains @"))
         }
     }
 }
@@ -1241,8 +1266,8 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
 
     #expect(output.contains("🧭 Spojení Praha → Brno (Vlaky)"))
     #expect(output.contains("➡️  Přímý · ⚡ Nejrychlejší"))
-    #expect(output.contains("🔗 \u{001B}[90mDetail spojení: vlaky:abc\u{001B}[0m"))
-    #expect(output.contains("🔗 \u{001B}[90mDetail spoje: vlaky:0-74552-18.06.2026@12:04:00\u{001B}[0m"))
+    #expect(output.contains("\u{001B}[36mkastan detail vlaky:abc\u{001B}[0m"))
+    #expect(output.contains("\u{001B}[36mkastan detail vlaky:0-74552-18.06.2026@12:04:00\u{001B}[0m"))
     #expect(!output.contains("396829589"))
     #expect(!output.contains("vlaky:0-74552-18.06.2026 12:04:00"))
     #expect(output.contains("         tarifní zóna P\n         nástupiště 4"))
@@ -1394,22 +1419,22 @@ func plainOutputDisablesColorEmphasisAndEmoji(format: String, flags: [String]) a
     switch format {
     case "text":
         #expect(output.contains("\u{001B}[38;2;0;128;0m") == styled)
-        #expect(output.contains("\u{001B}[90mConnection detail: vlaky:abc\u{001B}[0m") == styled)
+        #expect(output.contains("\u{001B}[36mkastan detail vlaky:abc\u{001B}[0m") == styled)
         #expect(output.contains("\u{001B}[1m12:04\u{001B}[0m") == styled)
         if !styled { #expect(!output.contains("\u{001B}")) }
     case "markdown":
         #expect(output.contains("style=\"color: #008000\"") == styled)
-        #expect(output.contains("style=\"color: #6e7781\"") == styled)
+        #expect(output.contains("style=\"color: #007c91\"") == styled)
         #expect(output.contains("**12:04**") == styled)
     default:
         #expect(output.contains("style=\"color: #008000\"") == styled)
         #expect(output.contains("class=\"detail-reference\"") == styled)
-        #expect(output.contains(".detail-reference { color: #57606a; }") == styled)
+        #expect(output.contains(".detail-reference { color: #007c91; }") == styled)
         #expect(output.contains("color: #24292f") == styled)
         #expect(output.contains("<strong>12:04</strong>") == styled)
     }
 
-    for emoji in ["🧭", "➡️", "⚡", "🕒", "🚆", "🔗"] {
+    for emoji in ["🧭", "➡️", "⚡", "🕒", "🚆"] {
         #expect(output.contains(emoji) == styled)
     }
     if !styled {
@@ -1417,7 +1442,8 @@ func plainOutputDisablesColorEmphasisAndEmoji(format: String, flags: [String]) a
         #expect(output.contains("Direct · Shortest"))
     }
     #expect(output.contains("→"))
-    #expect(output.contains("Connection detail:"))
+    #expect(output.contains("kastan detail vlaky:abc"))
+    #expect(!output.contains("🔗"))
     #expect(output.contains("R9 (R 981 Vysočina)"))
 }
 
@@ -1711,17 +1737,16 @@ func connectionDetailUsesThePrintedReferenceInAnotherInvocation(format: String) 
         #expect(legs.first?["detailReference"] as? String == serviceRef)
     } else {
         for result in [linked, both] {
-            #expect(result.contains("Connection detail:"))
-            #expect(result.contains(shortRef))
-            #expect(result.contains("Service detail:"))
-            #expect(result.contains(serviceRef))
+            #expect(result.contains("kastan detail \(shortRef)"))
+            #expect(result.contains("kastan detail \(serviceRef)"))
+            #expect(!result.contains("🔗"))
             #expect(!result.contains(publishedLink))
         }
         #expect(!linked.contains("⚡ Shortest"))
         #expect(both.contains("⚡ Shortest"))
         for result in [plain, verbose] {
             #expect(!result.contains(shortRef))
-            #expect(!result.contains("Service detail:"))
+            #expect(!result.contains("kastan detail "))
             #expect(!result.contains(serviceRef))
         }
         for result in [plain, verbose, linked, both] {
@@ -1993,13 +2018,13 @@ func connectionDetailShowsTheBoardedSegmentOrTheFullServiceRoute(format: String)
         return
     }
     for result in [output, verbose] {
-        #expect(!result.contains("Detail spoje:"))
+        #expect(!result.contains("kastan detail "))
         #expect(!result.contains(serviceRef))
         #expect(!result.contains(serviceID))
     }
     for result in [linked, linkedVerbose] {
-        #expect(result.contains("Detail spoje:"))
-        #expect(result.contains(serviceRef))
+        #expect(result.contains("kastan detail \(serviceRef)"))
+        #expect(!result.contains("Detail spoje:"))
         #expect(!result.contains(serviceID))
     }
     #expect(linked.contains("Baška"))
@@ -2126,11 +2151,11 @@ func verboseResultsIncludeFullBusLineNumbersWhenAvailable(command: String, forma
     let output = await runner.output(for: ["detail", "vlaky:abc", "--verbose", "--detail"])
     let shorthand = await runner.output(for: ["vlaky:abc", "--detail", "--plain"])
     let compact = await runner.output(for: ["vlaky:abc", "--plain"])
-    #expect(!compact.contains("Service detail:"))
+    #expect(!compact.contains("kastan detail "))
     #expect(compact.contains("Svitavy"))
     for result in [output, shorthand] {
-        #expect(result.contains("Service detail: vlaky:0-123-18.06.2026@11:00:00"))
-        #expect(result.contains("Service detail: vlaky:0-456-18.06.2026@12:30:00"))
+        #expect(result.contains("kastan detail vlaky:0-123-18.06.2026@11:00:00"))
+        #expect(result.contains("kastan detail vlaky:0-456-18.06.2026@12:30:00"))
     }
     #expect(output.contains("R 1\n"))
     #expect(output.contains("12:00"))
@@ -2172,7 +2197,7 @@ func detailRejectsInvalidReferencesBeforeFetching(input: String) async {
     let output = await runner.output(for: ["connections"] + args)
     #expect(output.contains("🕒"))
     #expect(!output.contains("Connection detail:"))
-    #expect(output.components(separatedBy: "Service detail:").count == 3)
+    #expect(output.components(separatedBy: "kastan detail ").count == 3)
     let search = try jsonDictionary(await runner.output(for: args + ["-o", "json"]))
     let match = try #require((search["connections"] as? [[String: Any]])?.first)
     #expect(match["detailReference"] == nil)
@@ -2327,7 +2352,7 @@ func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String
     )
 
     #expect(output.contains("         tariff zone P\n         platform 4"))
-    #expect(!output.contains("Connection detail:"))
+    #expect(!output.contains("kastan detail "))
     #expect(output.contains("      🏢 České dráhy, a.s."))
     #expect(output.contains("      ⏱️ Currently no delay"))
 }
@@ -2460,7 +2485,7 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
     #expect(output.contains("🚏 Departures \(name) (Trains)"))
     let linked = await runner.output(for: [name, "-T", "vlaky", "--detail", "--lang", "cs", "--plain"])
     #expect(linked.contains("Odjezdy \(name) (Vlaky)"))
-    #expect(linked.contains("\n   Detail spoje: vlaky:0-74552-18.06.2026@12:04:00"))
+    #expect(linked.contains("\n   kastan detail vlaky:0-74552-18.06.2026@12:04:00 --plain"))
     #expect(!linked.contains("🔗"))
     #expect(!linked.contains("\u{001B}[90m"))
 }
@@ -2784,7 +2809,7 @@ func placeMatchingATimetableAliasRemainsAnOrigin(arguments: [String]) async {
 
     #expect(output.contains("| Line | From | From Tariff Zone | From Platform | Departure | To | To Tariff Zone | To Platform | Arrival | Carrier | Delay |"))
     #expect(output.contains("| 🚆 <span style=\"color: #008000\">R9 (R 981 Vysočina)</span> | Praha hl.n. | P | 4 | **12:04** | Brno hl.n. | 100 |  | **15:44** | České dráhy, a.s. | Currently no delay |"))
-    #expect(!output.contains("Connection detail:"))
+    #expect(!output.contains("kastan detail "))
 }
 
 @Test func connectionCommandPrintsLocalizedSemanticHTML() async {
@@ -2801,7 +2826,7 @@ func placeMatchingATimetableAliasRemainsAnOrigin(arguments: [String]) async {
     #expect(!output.contains("⏱️ <strong>Doba jízdy:"))
     #expect(output.contains("<span style=\"color: #008000\">R9 (R 981 Vysočina)</span>"))
     #expect(!output.contains("<th scope=\"col\">ID spoje</th>"))
-    #expect(output.contains("<p class=\"detail-reference\">🔗 Detail spojení: <code>vlaky:abc</code></p>"))
+    #expect(output.contains("<p class=\"detail-reference\"><code>kastan detail vlaky:abc</code></p>"))
     #expect(output.contains("Aktuálně bez zpoždění"))
 }
 
@@ -3545,12 +3570,12 @@ func boardDetailLinksAreIndependentOfVerbosity(command: String, format: String) 
             #expect(!output.contains(serviceID))
             #expect(!output.contains("https://idos.cz"))
             #expect(output.contains("863980") == flags.contains("--verbose"))
-            #expect(output.contains("🔗") == linked)
-            #expect(output.contains("Service detail") == linked)
+            #expect(!output.contains("🔗"))
+            #expect(output.contains("kastan detail \(reference)") == linked)
             #expect(output.contains(reference) == linked)
             switch format {
-            case "text": #expect(output.contains("\u{001B}[90mService detail: \(reference)\u{001B}[0m") == linked)
-            case "markdown": #expect(output.contains("style=\"color: #6e7781\"") == linked)
+            case "text": #expect(output.contains("\u{001B}[36mkastan detail \(reference)\u{001B}[0m") == linked)
+            case "markdown": #expect(output.contains("style=\"color: #007c91\"") == linked)
             default: #expect(output.contains("class=\"detail-reference\"") == linked)
             }
         }
@@ -3607,7 +3632,7 @@ func boardReferenceOpensTheExactRunWithoutAnItinerary(command: String) async thr
     let output = await board.output(for: [command, "fm", station, "--detail", "--plain", "--language", "cs"])
     let reference = try #require(output.split(whereSeparator: \.isWhitespace).first { $0.hasPrefix("frydekmistek:") })
     #expect(reference == "frydekmistek:0-1066-17.12.2026@11:07:00")
-    #expect(output.contains("Detail spoje: \(reference)"))
+    #expect(output.contains("kastan detail \(reference) --plain"))
     let reader = englishCommandRunner(client: MockIDOSClient(
         loadConnectionDetail: { _, _, _ in
             Issue.record("A board reference must not open the IDOS journey search")
@@ -3630,7 +3655,9 @@ func boardReferenceOpensTheExactRunWithoutAnItinerary(command: String) async thr
     let detail = await reader.output(for: ["detail"] + args)
     let shorthand = await reader.output(for: args)
     #expect(detail == shorthand)
-    #expect(detail.contains("Detail spoje: \(reference)"))
+    #expect(!detail.contains(reference))
+    let linked = await reader.output(for: args + ["--detail"])
+    #expect(linked.contains("kastan detail \(reference) --plain"))
     #expect(detail.contains("314"))
     #expect(detail.contains("Janovice,,škola"))
     #expect(detail.contains(station))

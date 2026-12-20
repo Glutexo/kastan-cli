@@ -639,16 +639,12 @@ struct CommandRunner {
         localization: Localization, layout: HelpLayout, indent: Int
     ) -> String {
         let reference = Self.detailExampleReference
-        let label = localization.text(.connectionDetail)
         return [
             layout.paragraph(localization.text(.helpConnectionDetailWorkflow), indent: indent),
             layout.shellExample(localization.text(.helpConnectionDetailSearchCommand), indent: indent + 2),
             layout.paragraph(localization.text(.helpConnectionDetailExampleOutput), indent: indent),
-            layout.paragraph("🔗 \(label): \(reference)", indent: indent + 2),
-            layout.paragraph(localization.text(.helpConnectionDetailHint, label), indent: indent),
-            layout.shellExample(
-                localization.text(.helpConnectionDetailExampleCommand, reference), indent: indent + 2
-            ),
+            layout.shellExample("\(localization.executableName) detail \(reference)", indent: indent + 2),
+            layout.paragraph(localization.text(.helpConnectionDetailHint), indent: indent),
             layout.paragraph(localization.text(.helpConnectionDetailShorthand, reference), indent: indent),
         ].joined(separator: "\n")
     }
@@ -1320,6 +1316,7 @@ struct CommandRunner {
         let (reference, timetable, serviceID) = try resolveDetail(input, options: options)
         let language = localization.language.idosLanguage
         let verbose = options.contains("--verbose", short: "-v")
+        let showDetail = options.contains("--detail") && supportsServiceLinks
         let exporting = addToCalendar || format == .ics
         func export(_ calendar: String, timetable: TransitTimetable) throws -> String {
             if format == .ics { return calendar }
@@ -1339,18 +1336,17 @@ struct CommandRunner {
                 return try export(calendar, timetable: service.timetable)
             }
             var calendarCommand: String?
-            if verbose, format == .text, supportsServiceLinks, dataSource.descriptor.capabilities.contains(.serviceDateLimits) {
+            if showDetail, dataSource.descriptor.capabilities.contains(.serviceDateLimits) {
                 // Raw service IDs supplied with -T need their timetable in the copyable reference.
                 let run = reference ?? IDOSConnectionReference(serviceID: serviceID)
                     ?? IDOSConnectionReference(serviceID: "\(timetable.identifier):\(serviceID)")
                 if let run {
-                    let command = "\(localization.executableName) calendar \(run.compact)"
-                    calendarCommand = localization.isPlain ? command + " " + Self.plainOption : Terminal.cyan(command)
+                    calendarCommand = format.referenceCommand(run.compact, command: "calendar", localization: localization, inline: true)
                 }
             }
             return try format.renderServiceDetail(
                 ServiceDetailOutput(service: service, detailReference: reference?.compact),
-                verbose: verbose, calendarCommand: calendarCommand, localization: localization
+                verbose: verbose, showDetail: showDetail, calendarCommand: calendarCommand, localization: localization
             )
         }
 
@@ -1380,7 +1376,6 @@ struct CommandRunner {
         } catch IDOSError.invalidResponse {
             throw CommandError.unresolvedConnectionReference
         }
-        let showDetail = options.contains("--detail") && supportsServiceLinks
         let legs = (detail.connection?.legs ?? []).map { ConnectionLegOutput($0, showDetail: showDetail) }
         let routes = format == .json ? [] : try await connectionDetailLegs(legs, timetable: timetable, language: language)
         return try format.renderConnectionDetail(
@@ -2432,7 +2427,7 @@ private enum OutputFormat: String {
                 """
                 let heading = connection.heading(emphasizeTime: localization.markdownEmphasis, escape: Markdown.escape)
                 let detail = item.detailReference.map {
-                    detailReferenceLine($0, localization: localization) + "\n\n"
+                    referenceCommand($0, localization: localization) + "\n\n"
                 } ?? ""
 
                 return """
@@ -2479,7 +2474,7 @@ private enum OutputFormat: String {
                     let summary = connection.heading(emphasizeTime: localization.htmlEmphasis, escape: HTML.escape)
                     let heading = "<h2>\(index + 1). \(summary)\(badgeSuffix)</h2>"
                     let detail = item.detailReference.map {
-                        detailReferenceLine($0, localization: localization) + "\n"
+                        referenceCommand($0, localization: localization) + "\n"
                     } ?? ""
                     let rows = item.legs.map { row in
                         let leg = row.service
@@ -2545,22 +2540,24 @@ private enum OutputFormat: String {
 
     func serviceLink(_ item: ConnectionLegOutput, prefix: String, localization: Localization) -> String {
         guard let reference = item.detailReference else { return "" }
-        return prefix + detailReferenceLine(reference, localization: localization, service: true)
+        return prefix + referenceCommand(reference, localization: localization, inline: true)
     }
 
-    func detailReferenceLine(_ reference: String, localization: Localization, service: Bool = false) -> String {
-        let label = localization.text(service ? .serviceDetailReference : .connectionDetail)
+    /// Compact IDOS references can be passed to the shell as a single argument.
+    func referenceCommand(
+        _ reference: String, command: String = "detail", localization: Localization, inline: Bool = false
+    ) -> String {
+        let line = "\(localization.executableName) \(command) \(reference)" + (localization.isPlain ? " --plain" : "")
         switch self {
         case .text:
-            let link = "\(label): \(reference)"
-            return "🔗 \(localization.usesColor ? Terminal.gray(link) : link)"
+            return localization.usesColor ? Terminal.cyan(line) : line
         case .markdown:
-            let link = "🔗 \(Markdown.escape(label)): `\(reference)`"
-            return localization.usesColor ? "<span style=\"color: #6e7781\">\(link)</span>" : link
+            let code = HTML.code(line)
+            return localization.usesColor ? "<span style=\"color: #007c91\">\(code)</span>" : code
         case .html:
             let attributes = localization.usesColor ? " class=\"detail-reference\"" : ""
-            let tag = service ? "span" : "p"
-            return "<\(tag)\(attributes)>🔗 \(HTML.escape(label)): \(HTML.code(reference))</\(tag)>"
+            let tag = inline ? "span" : "p"
+            return "<\(tag)\(attributes)>\(HTML.code(line))</\(tag)>"
         case .json, .ics:
             return ""
         }
@@ -2744,15 +2741,16 @@ private enum OutputFormat: String {
     }
 
     func renderServiceDetail(
-        _ output: ServiceDetailOutput, verbose: Bool, calendarCommand: String?, localization: Localization
+        _ output: ServiceDetailOutput, verbose: Bool, showDetail: Bool,
+        calendarCommand: String?, localization: Localization
     ) throws -> String {
         let service = output.service
         let distances = service.stops.map { localization.serviceDistance($0.distance, verbose: verbose) }
-        let label = localization.text(output.detailReference == nil ? .serviceIdentifier : .serviceDetailReference)
-        let value = output.detailReference ?? service.id
-        let icon = output.detailReference == nil ? "🆔" : "🔗"
+        let label = localization.text(.serviceIdentifier)
+        let detailCommand = showDetail ? output.detailReference.map { referenceCommand($0, localization: localization) } : nil
         let visibleNotes = service.serviceInformation.filter { verbose || $0.category != .carrier }
         let groups = TransitServiceInformation.groups(in: visibleNotes)
+        let lastRule = visibleNotes.lastIndex { $0.category == .operatingCalendar }
         let zoneHeader = "🗺️ \(localization.text(.tariffZone))"
         switch self {
         case .text:
@@ -2802,7 +2800,8 @@ private enum OutputFormat: String {
                 return heading + "\n" + prefix + details.joined(separator: "\n" + indent)
             }.joined(separator: "\n\n")
             let date = service.date.map { "\n   📅 \(localization.text(.date)): \(localization.providerDateLabel($0))" } ?? ""
-            let lastRule = visibleNotes.lastIndex { $0.category == .operatingCalendar }
+            let identifier = output.detailReference == nil ? "🆔 \(label): \(service.id)" : detailCommand
+            let identity = identifier.map { "\n   " + $0 } ?? ""
             let notes = groups.flatMap { group in
                 group.indices.map { index in
                     let indent = index == group.startIndex ? "   " : "      "
@@ -2825,8 +2824,7 @@ private enum OutputFormat: String {
                 : Terminal.lineName(service.name, mode: service.transportMode)
 
             return """
-            \(name) · \(localization.text(.service)) (\(localization.timetableName(service.timetable)))
-               \(icon) \(label): \(value)\(date)
+            \(name) · \(localization.text(.service)) (\(localization.timetableName(service.timetable)))\(identity)\(date)
 
             🛤️ \(localization.text(.route)):
 
@@ -2840,10 +2838,14 @@ private enum OutputFormat: String {
                 return "| \(index + 1) | \(Markdown.escape(stop.name)) | \(localization.markdownEmphasis(stop.arrivalTime ?? "")) | \(localization.markdownEmphasis(stop.departureTime ?? "")) | \(Markdown.escape(stop.tariffZone ?? "")) | \(Markdown.escape(stop.platform ?? "")) | \(Markdown.escape(stop.track ?? "")) | \(Markdown.escape(stop.platformTrack ?? "")) | \(Markdown.escape(distances[index])) | \(notes) |"
             }.joined(separator: "\n")
             let date = service.date.map { "📅 **\(localization.text(.date)):** \(Markdown.escape(localization.providerDateLabel($0)))\n" } ?? ""
+            let identifier = output.detailReference == nil ? "🆔 **\(label):** `\(Markdown.escape(service.id))`" : detailCommand
+            let identity = identifier.map { $0 + "\n" } ?? ""
             let notes = groups.flatMap { group in
-                group.enumerated().map { index, note in
-                    let bullet = index == 0 ? "- " : "  - "
-                    return bullet + Markdown.escape(localization.providerNote(note.displayText))
+                group.indices.map { index in
+                    let bullet = index == group.startIndex ? "- " : "  - "
+                    let line = bullet + Markdown.escape(localization.providerNote(group[index].displayText))
+                    if index == lastRule, let calendarCommand { return line + "<br>" + calendarCommand }
+                    return line
                 }
             }
             let information = groups.isEmpty ? "" : """
@@ -2857,8 +2859,7 @@ private enum OutputFormat: String {
             return """
             ## \(Markdown.serviceName(service, usesColor: localization.usesColor)) · \(localization.text(.service))
 
-            \(icon) **\(label):** `\(Markdown.escape(value))`
-            \(date)🗂️ **\(localization.text(.timetable)):** \(Markdown.escape(localization.timetableName(service.timetable)))
+            \(identity)\(date)🗂️ **\(localization.text(.timetable)):** \(Markdown.escape(localization.timetableName(service.timetable)))
 
             ### 🛤️ \(localization.text(.route))
 
@@ -2867,9 +2868,8 @@ private enum OutputFormat: String {
             \(rows)\(information)
             """
         case .html:
-            var details = [
-                (label: label, value: value),
-            ]
+            var details: [(label: String, value: String)] = []
+            if output.detailReference == nil { details.append((label: label, value: service.id)) }
             if let date = service.date {
                 details.append((label: localization.text(.date), value: localization.providerDateLabel(date)))
             }
@@ -2892,7 +2892,8 @@ private enum OutputFormat: String {
                 ]
             }
             let notes = groups.map { group in
-                let heading = HTML.escape(localization.providerNote(group[group.startIndex].displayText))
+                var heading = HTML.escape(localization.providerNote(group[group.startIndex].displayText))
+                if group.startIndex == lastRule, let calendarCommand { heading += "<br>" + calendarCommand }
                 let children = group.dropFirst().map {
                     "<li>\(HTML.escape(localization.providerNote($0.displayText)))</li>"
                 }
@@ -2910,7 +2911,7 @@ private enum OutputFormat: String {
                 localization: localization,
                 body: """
                 <h1>\(HTML.serviceName(service, usesColor: localization.usesColor)) · \(HTML.escape(localization.text(.service)))</h1>
-                \(HTML.definitionList(details))
+                \(detailCommand ?? "")\(HTML.definitionList(details))
                 <h2>🛤️ \(HTML.escape(localization.text(.route)))</h2>
                 \(HTML.table(
                     headers: [
@@ -3478,7 +3479,7 @@ private enum OutputFormat: String {
         if output.verbose { headers += [localization.text(.tariffZone), localization.text(.platform)] }
         headers.append(localization.text(.via))
         if output.verbose { headers += [localization.text(.carrier), localization.text(.delay)] }
-        if showLinks { headers.append("🔗 \(localization.text(.serviceDetailReference))") }
+        if showLinks { headers.append(localization.text(.serviceDetailReference)) }
 
         let rows = output.departures.enumerated().map { index, item in
             let departure = item.departure
@@ -3494,12 +3495,7 @@ private enum OutputFormat: String {
                 cells += [escape(departure.carrier ?? ""), escape(localization.delayStatus(departure.delay) ?? "")]
             }
             if showLinks {
-                let link = item.detailReference.map { reference in
-                    let code = html ? HTML.code(reference) : "`\(Markdown.escape(reference))`"
-                    guard localization.usesColor else { return code }
-                    let style = html ? "class=\"detail-reference\"" : "style=\"color: #6e7781\""
-                    return "<span \(style)>\(code)</span>"
-                }
+                let link = item.detailReference.map { referenceCommand($0, localization: localization, inline: true) }
                 cells.append(link ?? "")
             }
             return cells
@@ -3525,7 +3521,7 @@ private enum OutputFormat: String {
 
         var details: [String] = []
         if let reference = item.detailReference {
-            details.append(detailReferenceLine(reference, localization: localization, service: true))
+            details.append(referenceCommand(reference, localization: localization, inline: true))
         }
         if includeDetails {
             if let tariffZone = departure.tariffZone, !tariffZone.isEmpty {
@@ -3688,7 +3684,7 @@ private struct ConnectionOutput: Encodable {
         let suffix = labelSuffix(includeDetails: includeDetails, localization: localization)
         var lines = ["\(number). \(heading)\(suffix)"]
         if let detailReference {
-            lines.append("   " + OutputFormat.text.detailReferenceLine(detailReference, localization: localization))
+            lines.append("   " + OutputFormat.text.referenceCommand(detailReference, localization: localization))
         }
 
         for item in legs {
@@ -4568,12 +4564,12 @@ private enum HTML {
         th, td { border-color: #d0d7de; }
         th, code { background: #f6f8fa; }
         .error, .warning { border-left-color: #cf222e; }
-        .detail-reference { color: #57606a; }
+        .detail-reference { color: #007c91; }
         @media (prefers-color-scheme: dark) {
           body { color: #f0f6fc; background: #0d1117; }
           th, td { border-color: #30363d; }
           th, code { background: #161b22; }
-          .detail-reference { color: #8b949e; }
+          .detail-reference { color: #60d9ef; }
         }
     """
 
