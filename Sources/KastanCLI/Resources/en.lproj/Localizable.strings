@@ -47,7 +47,7 @@
 "usage.line" = "Usage: {0}";
 "usage.suggest" = "{command} suggest <text> [--stations-only] [--timetable id] [--format text|markdown|html|json] [--limit count]";
 "usage.connections" = "{command} connections route|[id] from to|-f place -t place [-V place] [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-x] [-X count] [-M minutes] [journey-options] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
-"usage.detail" = "{command} detail <reference> [-v] [-c] [-o text|markdown|html|json|ics]";
+"usage.detail" = "{command} detail <reference> [-v] [--detail] [-c] [-o text|markdown|html|json|ics]";
 "usage.departures" = "{command} departures [id] station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
 "usage.arrivals" = "{command} arrivals [id] station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
 "usage.stationTimetables" = "{command} station-timetables -L line -f stop -t direction [-T id] [-u municipality] [-d d.m.yyyy] [-w] [-o text|markdown|html|json]";
@@ -321,5 +321,5 @@
 "output.noDelayHistory" = "IDOS provides no delay history here.";
 "output.delayHistoryFailed" = "Could not load delay history for this leg.";
 "error.delayHistoryUnavailable" = "Delay history is unavailable from {0}.";
-"help.connectionDetailLookup" = "Departure and arrival boards also show “Service detail” links. For a whole journey, you can also use the full connection URL from shareURL. Quote service IDs copied from JSON. Use -T if an ID has no timetable prefix.";
+"help.connectionDetailLookup" = "Use --detail to show “Service detail” links in journey details and on departure and arrival boards. For a whole journey, you can also use the full connection URL from shareURL. Quote service IDs copied from JSON. Use -T if an ID has no timetable prefix.";
 "help.aliasLocation" = "Stop aliases are stored in ~/.config/kastan/aliases.json unless KASTAN_ALIAS_DATABASE is set.";

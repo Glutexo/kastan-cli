@@ -47,7 +47,7 @@
 "usage.line" = "Použití: {0}";
 "usage.suggest" = "{command} suggest <text> [--stations-only] [--timetable id] [--format text|markdown|html|json] [--limit count]";
 "usage.connections" = "{command} connections route|[id] from to|-f place -t place [-V place] [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-x] [-X count] [-M minutes] [volby-spojení] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
-"usage.detail" = "{command} detail <reference> [-v] [-c] [-o text|markdown|html|json|ics]";
+"usage.detail" = "{command} detail <reference> [-v] [--detail] [-c] [-o text|markdown|html|json|ics]";
 "usage.departures" = "{command} departures [id] station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
 "usage.arrivals" = "{command} arrivals [id] station|-f place|-s place [-T id] [-d d.m.yyyy] [-m h:mm] [-a|-p] [-v] [--detail] [-o text|markdown|html|json] [-l count]";
 "usage.stationTimetables" = "{command} station-timetables -L line -f stop -t direction [-T id] [-u municipality] [-d d.m.yyyy] [-w] [-o text|markdown|html|json]";
@@ -321,5 +321,5 @@
 "output.noDelayHistory" = "IDOS zde neposkytuje přehled zpoždění.";
 "output.delayHistoryFailed" = "Přehled zpoždění se pro tento úsek nepodařilo načíst.";
 "error.delayHistoryUnavailable" = "Zdroj {0} neposkytuje přehled zpoždění.";
-"help.connectionDetailLookup" = "Odkaz „Detail spoje“ najdete i ve výpisu odjezdů a příjezdů. Pro celé spojení můžete použít i úplnou adresu z pole shareURL. ID spoje z JSON uzavřete do uvozovek. Pokud v něm chybí jízdní řád, zadejte ho pomocí -T.";
+"help.connectionDetailLookup" = "V detailu spojení i ve výpisu odjezdů a příjezdů zobrazíte odkazy „Detail spoje“ pomocí --detail. Pro celé spojení můžete použít i úplnou adresu z pole shareURL. ID spoje z JSON uzavřete do uvozovek. Pokud v něm chybí jízdní řád, zadejte ho pomocí -T.";
 "help.aliasLocation" = "Aliasy zastávek jsou uloženy v ~/.config/kastan/aliases.json, pokud není nastavena proměnná KASTAN_ALIAS_DATABASE.";

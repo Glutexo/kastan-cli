@@ -1979,19 +1979,32 @@ func connectionDetailShowsTheBoardedSegmentOrTheFullServiceRoute(format: String)
     let arguments = ["detail", "vlaky:abc", "-o", format, "--language", "cs"]
     let output = await runner.output(for: arguments)
     let verbose = await runner.output(for: arguments + ["--verbose"])
+    let linked = await runner.output(for: arguments + ["--detail"])
+    let linkedVerbose = await runner.output(for: arguments + ["--verbose", "--detail"])
     if format == "json" {
-        let legs = try #require(try jsonDictionary(output)["legs"] as? [[String: Any]])
+        let compact = try jsonDictionary(output)
+        #expect(compact["legs"] == nil)
+        let legs = try #require(try jsonDictionary(linked)["legs"] as? [[String: Any]])
         #expect(legs.first?["id"] as? String == serviceID)
         #expect(legs.first?["detailReference"] as? String == serviceRef)
-        #expect(!output.contains("Baška"))
+        #expect(!linked.contains("Baška"))
         #expect(output == verbose)
+        #expect(linked == linkedVerbose)
         return
     }
     for result in [output, verbose] {
+        #expect(!result.contains("Detail spoje:"))
+        #expect(!result.contains(serviceRef))
+        #expect(!result.contains(serviceID))
+    }
+    for result in [linked, linkedVerbose] {
         #expect(result.contains("Detail spoje:"))
         #expect(result.contains(serviceRef))
         #expect(!result.contains(serviceID))
     }
+    #expect(linked.contains("Baška"))
+    #expect(!linked.contains("Mořkov hl.trať"))
+    #expect(linkedVerbose.contains("Mořkov hl.trať"))
     #expect(output.contains("19:06"))
     #expect(output.contains("Baška"))
     #expect(output.contains("19:16"))
@@ -2110,8 +2123,11 @@ func verboseResultsIncludeFullBusLineNumbersWhenAvailable(command: String, forma
             ])
         }
     ))
-    let output = await runner.output(for: ["detail", "vlaky:abc", "--verbose"])
-    let shorthand = await runner.output(for: ["vlaky:abc"])
+    let output = await runner.output(for: ["detail", "vlaky:abc", "--verbose", "--detail"])
+    let shorthand = await runner.output(for: ["vlaky:abc", "--detail", "--plain"])
+    let compact = await runner.output(for: ["vlaky:abc", "--plain"])
+    #expect(!compact.contains("Service detail:"))
+    #expect(compact.contains("Svitavy"))
     for result in [output, shorthand] {
         #expect(result.contains("Service detail: vlaky:0-123-18.06.2026@11:00:00"))
         #expect(result.contains("Service detail: vlaky:0-456-18.06.2026@12:30:00"))
@@ -2160,7 +2176,7 @@ func detailRejectsInvalidReferencesBeforeFetching(input: String) async {
     let search = try jsonDictionary(await runner.output(for: args + ["-o", "json"]))
     let match = try #require((search["connections"] as? [[String: Any]])?.first)
     #expect(match["detailReference"] == nil)
-    let detail = try jsonDictionary(await runner.output(for: ["vlaky:abc", "-o", "json"]))
+    let detail = try jsonDictionary(await runner.output(for: ["vlaky:abc", "--detail", "-o", "json"]))
     for result in [match, detail] {
         let legs = try #require(result["legs"] as? [[String: Any]])
         #expect(legs.map { $0["id"] as? String } == connection.legs.map(\.id))
@@ -2175,7 +2191,8 @@ func detailRejectsInvalidReferencesBeforeFetching(input: String) async {
     let help = await runner.output(for: ["detail", "--help"])
     let empty = await runner.output(for: ["detail"])
     let wrongFormat = await runner.output(for: ["detail", "vlaky:abc", "-o", "pdf"])
-    #expect(help.contains("\n  kastan detail <reference> [-v] [-c]"))
+    #expect(help.contains("\n  kastan detail <reference> [-v] [--detail] [-c]"))
+    #expect(help.contains("\n  --detail"))
     #expect(help.contains("\n  kastan detail <service-id> [-T id] [-v]"))
     #expect(help.contains("-c, --add-to-calendar"))
     #expect(help.contains("-v, --verbose"))

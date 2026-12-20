@@ -305,7 +305,7 @@ Kaštan selects the view from the reference.
 | Where to copy the reference | What `detail` opens |
 | --- | --- |
 | `Connection detail` for a result in `connections --detail` | [The whole journey](#connection-details), including transfers, fares, and restrictions |
-| `Service detail` for a leg in the search results or journey details | [The complete route of that service](#service-details) on the selected date |
+| `Service detail` for a leg in search results or journey details with `--detail` | [The complete route of that service](#service-details) on the selected date |
 | `Service detail` in `departures --detail` or `arrivals --detail` | [The complete route of one service](#service-details) on the selected date |
 
 For either compact reference or a full IDOS connection URL, you can omit the command name
@@ -328,6 +328,7 @@ the calendar import. Choose one calendar action per invocation.
 kastan connections Praha Brno --timetable vlaky --limit 1 --detail
 kastan vlaky Praha Brno --limit 1 --detail
 kastan detail 'vlaky:abc.123'
+kastan detail 'vlaky:abc.123' --detail
 ```
 
 Replace `vlaky:abc.123` with the whole reference from your search, including the timetable
@@ -343,8 +344,8 @@ reference in gray in text, Markdown, and HTML. You can also pass the full IDOS U
 Both `connections --detail` and the shorthand search above show a separate `Service detail` link
 for each non-walking leg with a dated service ID. These references use `@` between the date and time.
 Kaštan builds them without extra requests, even when IDOS supplies no link for the whole journey.
-The links work independently of `--verbose`. Opening a journey with `kastan detail '<reference>'` or
-`kastan '<reference>'` always shows the available service links.
+When opening a journey, use `kastan detail '<reference>' --detail` or `kastan '<reference>' --detail`
+to show these links. They stay hidden by default, even with `--verbose`.
 
 In search JSON, `--detail` adds available references to `connections[].detailReference` for the whole
 journey and `connections[].legs[].detailReference` for each linked service. Raw IDs remain available.
@@ -363,8 +364,8 @@ its category. General notes follow any published fares and traffic restrictions 
 to hide the markers.
 
 Journey detail JSON returns the compact reference as `id`, its `timetable`, and arrays for
-`fares`, `trafficRestrictions`, and `information`. The top-level `legs` array appears only when at least
-one service link is available. Read each link from `legs[].detailReference`. Fare entries contain
+`fares`, `trafficRestrictions`, and `information`. With `--detail`, the result also includes a top-level
+`legs` array if at least one service link is available. Read each link from `legs[].detailReference`. Fare entries contain
 `section` and `tariffs`. Notes contain
 `text` and a `links` array with `label` and `url` fields. Empty arrays mean IDOS supplied no entries.
 The calendar-import confirmation in JSON contains `reference`, `timetable`, and `path`.

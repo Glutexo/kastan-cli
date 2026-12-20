@@ -267,7 +267,7 @@ struct CommandRunner {
         "--station", "-s", "--from", "-f", "--date", "-d", "--time", "-m",
     ])
     private static let stationTimetableFlags: Set<String> = ["--whole-week", "-w"]
-    private static let detailFlags: Set<String> = ["--add-to-calendar", "-c", "--verbose", "-v"]
+    private static let detailFlags: Set<String> = ["--add-to-calendar", "-c", "--verbose", "-v", "--detail"]
     private static let calendarFlags: Set<String> = ["--verbose", "-v"]
     private static let calendarValueOptions = serviceValueOptions.union(["--date", "-d"])
     private static let stationTimetableValueOptions = serviceValueOptions.union([
@@ -1380,7 +1380,8 @@ struct CommandRunner {
         } catch IDOSError.invalidResponse {
             throw CommandError.unresolvedConnectionReference
         }
-        let legs = (detail.connection?.legs ?? []).map { ConnectionLegOutput($0, showDetail: supportsServiceLinks) }
+        let showDetail = options.contains("--detail") && supportsServiceLinks
+        let legs = (detail.connection?.legs ?? []).map { ConnectionLegOutput($0, showDetail: showDetail) }
         let routes = format == .json ? [] : try await connectionDetailLegs(legs, timetable: timetable, language: language)
         return try format.renderConnectionDetail(
             ConnectionDetailOutput(id: reference.compact, timetable: timetable, detail: detail, legs: legs, routes: routes),
