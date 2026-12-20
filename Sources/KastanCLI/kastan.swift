@@ -186,7 +186,7 @@ enum CommandResult {
 
 /// Executes one Kaštan CLI invocation and renders its human-readable output in the selected language.
 struct CommandRunner {
-    let version = "0.19.2"
+    let version = "0.20.0"
     let dataSource: any TransitDataSource
     let dataSourceRegistry: TransitDataSourceRegistry
     let aliasFile: StopAliasFile
