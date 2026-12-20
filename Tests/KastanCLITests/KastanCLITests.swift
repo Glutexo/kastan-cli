@@ -123,7 +123,7 @@ func rootHelpListsCommandsAndSharedOptions(language: String, width: Int) async {
 
 private let calendarReference = "v:0-74552-18.06.2026@12:04:00"
 
-private func serviceCalendarRunner() -> CommandRunner {
+private func serviceCalendarRunner(stops: [TransitServiceStop] = []) -> CommandRunner {
     englishCommandRunner(client: MockIDOSClient(
         loadDateLimits: { service, language in
             #expect(service.timetable.slug == "vlaky")
@@ -144,7 +144,7 @@ private func serviceCalendarRunner() -> CommandRunner {
             #expect(timetable.slug == "vlaky")
             return TransitServiceDetail(
                 id: id, timetable: timetable, name: language == .czech ? "Vlak" : "Train",
-                stops: [], information: ["jede v X"]
+                stops: stops, information: ["jede v X"]
             )
         }
     ))
@@ -283,6 +283,38 @@ func operatingCalendarDefaultsToSelectedMonthAndYear(format: String) async throw
 }
 
 @Test(arguments: ["text", "markdown", "html"])
+func calendarOnlyShowsTheRouteAndLegendInVerboseOutput(format: String) async {
+    let runner = serviceCalendarRunner(stops: [
+        .init(name: "Praha & okolí"), .init(name: "Pardubice"), .init(name: "Brno <hl.n.>"),
+    ])
+    let args = ["calendar", calendarReference, "--language", "cs", "--plain", "-o", format]
+    let compact = await runner.output(for: args)
+    #expect(compact.contains("Kalendář provozu · Vlak"))
+    #expect(!compact.contains("Vlaky"))
+    #expect(!compact.contains("Praha"))
+    #expect(!compact.contains("+ jede"))
+    #expect(!compact.contains("[ ] vybraný den"))
+
+    let verbose = await runner.output(for: args + ["--verbose"])
+    let route = format == "text"
+        ? "Vlaky · Praha & okolí → Brno <hl.n.>"
+        : "Vlaky · Praha &amp; okolí → Brno &lt;hl.n.&gt;"
+    let heading = format == "html"
+        ? "Kalendář provozu · Vlak</h1>\n<p>\(route)</p>"
+        : "Kalendář provozu · Vlak\n\(route)"
+    #expect(verbose.contains(heading))
+    #expect(!verbose.contains("Pardubice"))
+    let legend = "+ jede   − nejede   ? údaj není k dispozici\n[ ] vybraný den   ( ) dnes"
+    #expect(verbose.components(separatedBy: legend).count == 2)
+
+    let single = await runner.output(for: args + ["-v", "-d", "30.6.2026"])
+    #expect(single.contains(heading))
+    #expect(single.contains("30. června 2026 · nejede"))
+    #expect(!single.contains("+ jede"))
+    #expect(!single.contains("[ ] vybraný den"))
+}
+
+@Test(arguments: ["text", "markdown", "html"])
 func verboseOperatingCalendarShowsProviderMonthsAndWeekdays(format: String) async {
     let args = ["calendar", "-v", calendarReference, "-o", format]
     let output = await serviceCalendarRunner().output(for: args + ["--plain"])
@@ -296,6 +328,9 @@ func verboseOperatingCalendarShowsProviderMonthsAndWeekdays(format: String) asyn
     #expect(output.contains("29+   30−"))
     #expect(output.contains("Mo    Tu    We    Th    Fr    Sa    Su\n              1?"))
     #expect(output.contains("? information unavailable"))
+    #expect(output.contains("[ ] selected day   ( ) today"))
+    #expect(output.contains("Trains"))
+    #expect(!output.contains("Trains ·"))
 }
 
 @Test func operatingCalendarEmphasizesOnlyTheDatedRunAcrossMonths() async throws {
@@ -384,13 +419,18 @@ func operatingCalendarChecksOneCivilDay(date: String, status: String) async thro
     let args = ["calendar", "0-74552-18.06.2026 12:04:00", "-T", "v", "--language", "cs"]
     let output = await runner.output(for: args + ["--date=30.6.2026"])
     let verbose = await runner.output(for: args + ["--date=30.6.2026", "--verbose"])
-    #expect(verbose == output)
+    #expect(verbose.contains("Kalendář provozu · Vlak\nVlaky\n\n"))
+    #expect(!verbose.contains("→"))
+    #expect(!verbose.contains("[ ] vybraný den"))
     #expect(output.contains("Kalendář provozu · Vlak"))
     #expect(output.contains("30. června 2026\u{001B}[0m · \u{001B}[31mnejede\u{001B}[0m"))
     #expect(output.contains("\u{001B}[1múterý 30. června 2026\u{001B}[0m"))
     let unstyled = await runner.output(for: args + ["--date=30.6.2026", "--plain"])
     #expect(unstyled == "Kalendář provozu · Vlak\n\núterý 30. června 2026 · nejede")
-    let json = try jsonDictionary(await runner.output(for: args + ["-o", "json"]))
+    let jsonOutput = await runner.output(for: args + ["-o", "json"])
+    let verboseJSON = await runner.output(for: args + ["-o", "json", "-v"])
+    #expect(verboseJSON == jsonOutput)
+    let json = try jsonDictionary(jsonOutput)
     let days = try #require(json["days"] as? [[String: Any]])
     #expect(days.compactMap { $0["status"] as? String } == ["runs", "doesNotRun", "informationUnavailable"])
     #expect((days.first?["date"] as? [String: Int]) == ["year": 2026, "month": 6, "day": 29])

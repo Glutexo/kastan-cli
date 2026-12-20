@@ -39,6 +39,7 @@ struct ServiceCalendar: Encodable {
     let serviceID: String
     let name: String
     let timetable: TransitTimetable
+    let route: String?
     let days: [Day]
     private let selectedDay: Day
     private let today: Day?
@@ -55,6 +56,13 @@ struct ServiceCalendar: Encodable {
         serviceID = service.id
         name = service.name
         timetable = service.timetable
+        if service.stops.count >= 2,
+           let first = service.stops.first?.name, !first.isEmpty,
+           let last = service.stops.last?.name, !last.isEmpty {
+            route = "\(first) → \(last)"
+        } else {
+            route = nil
+        }
         // Look up both statuses before filtering so today's summary survives a change of month.
         let selected = date ?? IDOSConnectionReference.serviceDate(from: service.id) ?? limits.referenceServiceDate
         selectedDay = Day(date: selected, status: Status(limits.status(on: selected)))
@@ -76,7 +84,7 @@ struct ServiceCalendar: Encodable {
 
     /// Keep a fixed Monday-first layout in all human-readable formats, including without emoji.
     func display(
-        localization: Localization, emphasize: (String) -> String,
+        localization: Localization, verbose: Bool = false, emphasize: (String) -> String,
         style: (Status, String) -> String = { _, text in text }
     ) -> String {
         func summary(_ day: Day, label: LocalizationKey) -> String {
@@ -87,14 +95,19 @@ struct ServiceCalendar: Encodable {
             let date = localization.date(selectedDay.date).map(emphasize) ?? ""
             return "\(date) · " + style(selectedDay.status, localization.text(selectedDay.status.label))
         }
-        let legend = [Status.runs, .doesNotRun, .informationUnavailable].map {
-            style($0, "\($0.marker) \(localization.text($0.label))")
-        }.joined(separator: "   ")
+        var sections: [String] = []
+        if days.isEmpty {
+            sections.append(localization.text(.calendarMonthUnavailable))
+        } else if verbose {
+            let statuses = [Status.runs, .doesNotRun, .informationUnavailable].map {
+                style($0, "\($0.marker) \(localization.text($0.label))")
+            }.joined(separator: "   ")
+            sections.append(statuses + "\n" + localization.text(.calendarBracketLegend))
+        }
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale(identifier: localization.language == .czech ? "cs_CZ" : "en_US")
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let months = Dictionary(grouping: days) { $0.date.year * 100 + $0.date.month }
-        var sections = [days.isEmpty ? localization.text(.calendarMonthUnavailable) : legend]
         for key in months.keys.sorted() {
             guard let month = months[key], let date = month.first?.date,
                   let first = TransitDate(year: date.year, month: date.month, day: 1).date(in: calendar)

@@ -1297,10 +1297,10 @@ struct CommandRunner {
         let service = try await dataSource.serviceDetail(id: serviceID, timetable: timetable, language: language)
         let limits = try await dataSource.serviceDateLimits(for: service, language: language)
         guard !limits.days.isEmpty || date != nil else { throw IDOSError.dateLimitsUnavailable }
-        let allMonths = format == .json || options.contains("--verbose", short: "-v")
+        let verbose = options.contains("--verbose", short: "-v")
         return try format.renderCalendar(
-            ServiceCalendar(service: service, limits: limits, date: date, allMonths: allMonths),
-            localization: localization
+            ServiceCalendar(service: service, limits: limits, date: date, allMonths: format == .json || verbose),
+            verbose: verbose, localization: localization
         )
     }
 
@@ -2565,25 +2565,33 @@ private enum OutputFormat: String {
         }
     }
 
-    func renderCalendar(_ calendar: ServiceCalendar, localization: Localization) throws -> String {
+    func renderCalendar(_ calendar: ServiceCalendar, verbose: Bool, localization: Localization) throws -> String {
         let title = "📅 \(localization.text(.operatingCalendar)) · \(calendar.name)"
+        let subtitle = verbose
+            ? [localization.timetableName(calendar.timetable), calendar.route].compactMap { $0 }.joined(separator: " · ")
+            : nil
         // A preformatted block keeps weekday columns aligned while allowing bold dates in Markdown.
         var preformatted: String {
-            let body = calendar.display(localization: localization, emphasize: localization.htmlEmphasis)
+            let body = calendar.display(localization: localization, verbose: verbose, emphasize: localization.htmlEmphasis)
             return "<pre>\(body)</pre>"
         }
         switch self {
         case .text:
-            let text = calendar.display(localization: localization, emphasize: localization.terminalEmphasis) { status, value in
+            let heading = [title, subtitle].compactMap { $0 }.joined(separator: "\n")
+            let text = calendar.display(localization: localization, verbose: verbose, emphasize: localization.terminalEmphasis) { status, value in
                 localization.usesColor ? Terminal.calendarStatus(status, value) : value
             }
-            return "\(title)\n\n\(text)"
+            return "\(heading)\n\n\(text)"
         case .markdown:
-            return "## \(Markdown.detailText(title))\n\n\(preformatted)"
+            let heading = ["## " + Markdown.detailText(title), subtitle.map(Markdown.detailText)]
+                .compactMap { $0 }.joined(separator: "\n")
+            return "\(heading)\n\n\(preformatted)"
         case .html:
+            let heading = ["<h1>\(HTML.escape(title))</h1>", subtitle.map { "<p>\(HTML.escape($0))</p>" }]
+                .compactMap { $0 }.joined(separator: "\n")
             return HTML.document(
                 title: title, localization: localization,
-                body: "<h1>\(HTML.escape(title))</h1>\n\(preformatted)"
+                body: "\(heading)\n\(preformatted)"
             )
         case .json:
             return try JSON.write(calendar)

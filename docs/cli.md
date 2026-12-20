@@ -386,8 +386,13 @@ kastan calendar '1-252877-18.12.2026 08:01:00' -T vlaky --date 2026-12-24 -o jso
 Replace the example link or ID with one from your search. Keep the date in the link unchanged.
 Text, Markdown, and HTML show the month and year of the date in the service link or ID.
 Weeks start on Monday. Use `--verbose` (`-v`) to see all available months, including when
-the provider has no data for the selected month. Use `-d` or `--date` to check a single
-operating day, even with `--verbose`.
+the provider has no data for the selected month. The verbose view adds the timetable name
+and the first and last stops of the service below the heading. If the route is unavailable,
+only the timetable name appears on that line.
+
+Only the verbose monthly view includes a legend for operating status and date markers.
+Use `-d` or `--date` to check one day. With `-v -d`, the heading still includes the
+timetable and route, and the single-day result has no grid or legend.
 In the monthly grid, square brackets mark the selected date from the service link or ID,
 and parentheses mark today. For example, `[17]+` means the service runs on the selected
 17th, and `(19)−` means it does not run today, the 19th. If both dates match, only square
@@ -395,8 +400,8 @@ brackets appear. These markers stay visible with `--plain`. By default the selec
 also appears in bold. With `-d`, the requested date appears in bold instead.
 Below the grid, **Today** gives the current date in the provider's time zone and the service
 status, even when today falls outside the displayed month. **Selected day** shows the date
-from the link and its status. When the dates match, only **Today** appears. With `-d`, the result is always
-just the requested day. Use `--plain` to keep the labels and status markers without color,
+from the link and its status. When the dates match, only **Today** appears.
+Use `--plain` to keep the labels and status markers without color,
 bold dates or emoji.
 `+` means the service runs, `−` means it does not run, and `?` means the information is unavailable.
 The terminal shows these states in green, red and gray respectively, including in the legend and

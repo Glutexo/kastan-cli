@@ -75,6 +75,7 @@ enum LocalizationKey: String, CaseIterable {
     case calendarMonthUnavailable = "output.calendarMonthUnavailable"
     case operatingCalendar = "output.operatingCalendar"
     case calendarWeekdays = "output.calendarWeekdays"
+    case calendarBracketLegend = "output.calendarBracketLegend"
     case calendarToday = "output.calendarToday"
     case calendarSelectedDay = "output.calendarSelectedDay"
     case serviceRuns = "output.serviceRuns"
