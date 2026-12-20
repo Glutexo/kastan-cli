@@ -1310,7 +1310,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     #expect(output.contains("\u{001B}[36mkastan detail vlaky:0-74552-18.06.2026@12:04:00\u{001B}[0m"))
     #expect(!output.contains("396829589"))
     #expect(!output.contains("vlaky:0-74552-18.06.2026 12:04:00"))
-    #expect(output.contains("         tarifní zóna P\n         nástupiště 4"))
+    #expect(output.contains("         🗺️ tarifní zóna P\n         nástupiště 4"))
     #expect(output.contains("Aktuálně bez zpoždění"))
     #expect(!output.contains("Currently no delay"))
 }
@@ -1351,10 +1351,10 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     #expect(output.contains("""
        🚆 S6
           \u{001B}[1m18:01\u{001B}[0m Frýdek-Místek
-             tarifní zóna 49,50,55
+             🗺️ tarifní zóna 49,50,55
              nástupiště 2 kolej 3
           \u{001B}[1m18:29\u{001B}[0m Ostrava-Stodolní
-             tarifní zóna 45
+             🗺️ tarifní zóna 45
              nástupiště 1 kolej 2
           🏢 České dráhy, a.s.
           ⏱️ Odjezd bývá včas
@@ -1368,6 +1368,8 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     let english = Localization(language: .english)
 
     #expect(czech.delayStatus(" Currently no delay ") == "Aktuálně bez zpoždění")
+    #expect(czech.delayStatus("Current delay of 2 minutes") == "Aktuální zpoždění 2 min")
+    #expect(czech.delayStatus("Current delay of 1 minute") == "Aktuální zpoždění 1 min")
     #expect(czech.delayStatus("Departure tends to be on time") == "Odjezd bývá včas")
     #expect(czech.delayStatus("Arrival tends to be on time") == "Příjezd bývá včas")
     #expect(czech.delayStatus("Departure tends to be delayed") == "Odjezd bývá zpožděn")
@@ -1401,7 +1403,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     let error = await runner.output(for: ["stations", "Praha", "--unknown", "--language", "cs"])
 
     #expect(markdown.contains("## 🚏 Odjezdy"))
-    #expect(markdown.contains("| # | Čas | Linka | Cíl | Tarifní zóna | Nástupiště | Přes | Dopravce | Zpoždění |\n"))
+    #expect(markdown.contains("| # | Čas | Linka | Cíl | 🗺️ Tarifní zóna | Nástupiště | Přes | 🏢 Dopravce | ⏱️ Zpoždění |\n"))
     #expect(!markdown.contains("odis:1-4286-18.06.2026 16:03:00"))
     #expect(error.contains("❌ Chyba: Neznámá volba: --unknown."))
 }
@@ -1545,6 +1547,74 @@ func unsupportedAppearanceOptionsAreRejected(option: String) async {
         return
     }
     #expect(message.contains("Unknown option: \(option.prefix { $0 != "=" })."))
+}
+
+@Test(arguments: ["text", "markdown", "html", "json"])
+func listingCommandsSeparateExtraInformationFromFollowUpCommands(format: String) async throws {
+    let file = temporaryAliasFile()
+    let runner = englishCommandRunner(client: MockIDOSClient(loadDelayHistory: { _, _ in
+        [.init(number: 1, status: .available, history: .init(
+            departureStop: "Praha", arrivalStop: "Brno", days: [
+                .init(date: "7.12. po", departureDelay: nil, arrivalDelay: 7),
+                .init(date: "8.12. út", departureDelay: 4, arrivalDelay: 0),
+            ]
+        ))]
+    }), aliasFile: file)
+    let added = await runner.output(for: ["aliases", "add", "-v", "--detail", "home", "Frýdek,Na Veselé", "-T", "odis"])
+    #expect(added.contains("kastan departures -T odis -s home"))
+    #expect(added.contains("🗂️ Timetable: odis"))
+    let examples: [([String], String, String)] = [
+        (["suggest", "Praha", "-T", "pid"], "Coordinates", "departures -T pid -s "),
+        (["stations", "Praha", "-T", "pid"], "Coordinates", "arrivals -T pid -s "),
+        (["timetables"], "Municipalities", "connections --help -T odis"),
+        (["station-timetable", "-L", "Bus 154", "-f", "Strašnická", "-t", "Sídliště Libuš",
+          "-T", "pid", "-d", "17.7.2026", "-w"], "Departures: 3", "departures -T pid -s "),
+        (["delay-history", "v:abc"], "Maximum delay at departure 4 min, at arrival 7 min", "detail vlaky:abc"),
+        (["aliases", "list"], "Timetable: odis", "arrivals -T odis -s home"),
+    ]
+    for (input, information, action) in examples {
+        let args = input + ["-o", format]
+        let normal = await runner.output(for: args)
+        let verbose = await runner.output(for: args + ["--verbose"])
+        let detail = await runner.output(for: args + ["--detail"])
+        let both = await runner.output(for: args + ["-v", "--detail", "--plain"])
+        if format == "json" {
+            _ = try jsonDictionary(normal)
+            #expect(normal == verbose && normal == detail && normal == both)
+            continue
+        }
+        let command = "kastan " + action
+        #expect(!normal.contains(information) && !normal.contains(command))
+        #expect(verbose.contains(information) && !verbose.contains(command))
+        #expect(!detail.contains(information) && detail.contains(command))
+        #expect(both.contains(information) && both.contains(command) && both.contains(" --plain"))
+        #expect(!both.contains("\u{001B}") && !both.contains("🗂") && !both.contains("⏱️"))
+        #expect(!detail.contains("🔗"))
+        #expect(!verbose.contains("\u{1F}"))
+        if format == "text" {
+            #expect(detail.contains("\u{001B}[36m" + command))
+            if input.first == "station-timetable" {
+                #expect(both.contains("kastan arrivals -T pid -s 'Strašnická' -d 17.7.2026 --plain"))
+            }
+        } else {
+            #expect(detail.contains("<code>" + command))
+            let style = format == "html" ? "class=\"detail-reference\"" : "style=\"color: #007c91\""
+            #expect(detail.contains(style) && !both.contains(style))
+        }
+    }
+}
+
+@Test func suggestedBoardCommandsQuoteNamesAndSkipNonStops() async {
+    let runner = englishCommandRunner(client: MockIDOSClient(suggestionResultsByPrefix: [
+        "test": [
+            .init(text: "O'Brien & syn", description: "stop"),
+            .init(text: "Staré Město", description: "municipality"),
+        ]
+    ]))
+    let output = await runner.output(for: ["suggest", "test", "-T", "pid", "--detail", "--plain"])
+    #expect(output.contains("kastan departures -T pid -s 'O'\\''Brien & syn' --plain"))
+    #expect(output.components(separatedBy: "kastan arrivals").count == 2)
+    #expect(!output.contains("-s 'Staré Město'"))
 }
 
 @Test func suggestCommandPrintsSuggestions() async {
@@ -2063,6 +2133,7 @@ func connectionDetailShowsTheBoardedSegmentOrTheFullServiceRoute(format: String)
         #expect(!result.contains(serviceID))
     }
     for result in [linked, linkedVerbose] {
+        #expect(result.contains("kastan delay-history vlaky:abc"))
         #expect(result.contains("kastan detail \(serviceRef)"))
         #expect(!result.contains("Detail spoje:"))
         #expect(!result.contains(serviceID))
@@ -2391,7 +2462,7 @@ func connectionHeadingsKeepTheRouteWhenLegsDoNotShowBothEndpoints(format: String
         for: ["connections", "--from", "Praha", "--to", "Brno", "--timetable", "vlaky", "--limit", "1", "--verbose"]
     )
 
-    #expect(output.contains("         tariff zone P\n         platform 4"))
+    #expect(output.contains("         🗺️ tariff zone P\n         platform 4"))
     #expect(!output.contains("kastan detail "))
     #expect(output.contains("      🏢 České dráhy, a.s."))
     #expect(output.contains("      ⏱️ Currently no delay"))
@@ -2455,7 +2526,7 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
     )
 
     #expect(output.contains("🧭 Connections Praha → Brno via Pardubice (Trains)"))
-    #expect(output.contains("         tariff zone P\n         platform 4"))
+    #expect(output.contains("         🗺️ tariff zone P\n         platform 4"))
 }
 
 @Test func connectionCommandAcceptsCombinedShortFlags() async {
@@ -2466,7 +2537,7 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
     )
 
     #expect(output.contains("🧭 Connections Praha → Brno (Trains)"))
-    #expect(output.contains("         tariff zone P\n         platform 4"))
+    #expect(output.contains("         🗺️ tariff zone P\n         platform 4"))
 }
 
 @Test func rootCommandAcceptsCombinedShortFlagsBeforeRoute() async {
@@ -2477,7 +2548,7 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
     )
 
     #expect(output.contains("🧭 Connections Praha → Brno (Trains)"))
-    #expect(output.contains("         tariff zone P\n         platform 4"))
+    #expect(output.contains("         🗺️ tariff zone P\n         platform 4"))
 }
 
 @Test func rootCommandAcceptsCombinedShortFlagsWithValueOptionAtEnd() async {
@@ -2488,7 +2559,7 @@ func connectionsShowTypicalPunctualityOnlyWithVerbose(format: String) async {
     )
 
     #expect(output.contains("🧭 Connections Praha → Brno (Trains)"))
-    #expect(output.contains("         tariff zone P\n         platform 4"))
+    #expect(output.contains("         🗺️ tariff zone P\n         platform 4"))
 }
 
 @Test func connectionCommandAcceptsHyphenRouteExpression() async {
@@ -2847,7 +2918,7 @@ func placeMatchingATimetableAliasRemainsAnOrigin(arguments: [String]) async {
         ]
     )
 
-    #expect(output.contains("| Line | From | From Tariff Zone | From Platform | Departure | To | To Tariff Zone | To Platform | Arrival | Carrier | Delay |"))
+    #expect(output.contains("| Line | From | 🗺️ From Tariff Zone | From Platform | Departure | To | 🗺️ To Tariff Zone | To Platform | Arrival | 🏢 Carrier | ⏱️ Delay |"))
     #expect(output.contains("| 🚆 <span style=\"color: #008000\">R9 (R 981 Vysočina)</span> | Praha hl.n. | P | 4 | **12:04** | Brno hl.n. | 100 |  | **15:44** | České dráhy, a.s. | Currently no delay |"))
     #expect(!output.contains("kastan detail "))
 }
@@ -3572,7 +3643,7 @@ func departuresCommandPrintsVerboseDepartures(language: String) async {
     let platform = language == "cs" ? "nástupiště 1" : "platform 1"
     let delay = language == "cs" ? "Aktuálně bez zpoždění" : "Currently no delay"
 
-    #expect(output.contains("Rožnov p.Radh.,,aut.st.\n   \(tariffZone)\n   \(platform)\n"))
+    #expect(output.contains("Rožnov p.Radh.,,aut.st.\n   🗺️ \(tariffZone)\n   \(platform)\n"))
     #expect(!output.contains("odis:1-4286-18.06.2026 16:03:00"))
     #expect(output.contains("Transdev Slezsko a.s."))
     #expect(output.contains(delay))
@@ -3796,8 +3867,8 @@ func boardReferenceOpensTheExactRunWithoutAnItinerary(command: String) async thr
 
     #expect(output.contains("🗓️ Station Timetable 🚌 Bus 154 · Strašnická → Sídliště Libuš (Prague + PID)"))
     #expect(output.contains("🚧 Lockout timetable"))
-    #expect(output.contains("🛤️ Route:\n\n1. 📍 Strašnická · +0 min · tariff zone 0 · platform 1 · Selected · request stop"))
-    #expect(output.contains("\n\n2. 🚏 Na Hroudě · +1 min · tariff zone B · platform 2 · wheelchair accessible stop"))
+    #expect(output.contains("🛤️ Route:\n\n1. 📍 Strašnická · +0 min · 🗺️ tariff zone 0 · platform 1 · Selected · request stop"))
+    #expect(output.contains("\n\n2. 🚏 Na Hroudě · +1 min · 🗺️ tariff zone B · platform 2 · wheelchair accessible stop"))
     #expect(output.contains("🕒 Friday, July 17, 2026:"))
     #expect(output.contains("\u{001B}[1m5\u{001B}[0m: 13 35A 55"))
     #expect(output.contains("❓ Explanations:"))
@@ -3930,7 +4001,7 @@ func stationTimetablesCommandResolvesQualifiedStopsWithinTheLine(suffix: String)
 
     #expect(output.contains("## 🗓️ Station Timetable"))
     #expect(output.contains("**Line:** 🚌 Bus 154"))
-    #expect(output.contains("| # | Station | Minutes | Tariff Zone | Platform | Selected | Notes |"))
+    #expect(output.contains("| # | Station | Minutes | 🗺️ Tariff Zone | Platform | Selected | Notes |"))
     #expect(output.contains("| 1 | Strašnická | 0 | 0 | 1 | Yes | request stop |"))
     #expect(output.contains("### 🕒 Friday, July 17, 2026"))
     #expect(output.contains("| **5** | 13 35A 55 |"))
@@ -4280,7 +4351,7 @@ func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
     )
 
     #expect(output.contains("🚏 Departures Ostrava,Hrabůvka,Benzina (ODIS)"))
-    #expect(output.contains("\n   tariff zone 70\n   platform 1"))
+    #expect(output.contains("\n   🗺️ tariff zone 70\n   platform 1"))
 }
 
 @Test func departuresCommandPrintsResolvedStationName() async {
@@ -4360,7 +4431,7 @@ func boardJSONPreservesTheDeparturesArrayAndSelectedMode(arguments: [String], ar
         ]
     )
 
-    #expect(output.contains("| # | Time | Line | Destination | Tariff Zone | Platform | Via | Carrier | Delay |\n"))
+    #expect(output.contains("| # | Time | Line | Destination | 🗺️ Tariff Zone | Platform | Via | 🏢 Carrier | ⏱️ Delay |\n"))
     #expect(output.contains("| 1 | **16:03** | 🚌 <span style=\"color: #0000FF\">Bus 980</span> | Rožnov p.Radh.,,aut.st. | 70 | 1 | Frýdek-Místek,Místek,Anenská | Transdev Slezsko a.s. | Currently no delay |"))
     #expect(!output.contains("odis:1-4286-18.06.2026 16:03:00"))
 }
@@ -4428,7 +4499,7 @@ func plainTimetablesOmitTheFolderIcon(format: String) async {
 @Test func timetablesCommandPrintsCommonAliases() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["timetables"])
 
-    #expect(output.contains("🗂 Timetables:\n\n  "))
+    #expect(output.contains("🗂️ Timetables:\n\n  "))
     #expect(output.contains("vlakyautobusymhdvse, vše, all – All timetables"))
     #expect(output.contains("vlaky, v, t – Trains"))
     #expect(output.contains("autobusy, a, b – Buses"))

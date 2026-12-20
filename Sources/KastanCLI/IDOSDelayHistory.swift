@@ -159,9 +159,16 @@ struct IDOSDelayHistory: Codable, Equatable, Sendable {
     static func parse(_ data: Data) throws -> Self? {
         let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         let payload = text.captures(#"^idosCallback\(([\s\S]+)\)\s*;?$"#).first.map { Data($0.utf8) } ?? data
-        guard let response = try? JSONDecoder().decode(Response.self, from: payload),
-              response.hasError != true, let html = response.content
-        else { throw IDOSError.invalidResponse }
+        guard let response = try? JSONDecoder().decode(Response.self, from: payload) else {
+            throw IDOSError.invalidResponse
+        }
+        // IDOS sometimes reports missing vehicle data instead of returning a panel without a history table.
+        if response.hasError == true, response.content == nil, let message = response.error,
+           message.hasPrefix("Aktuální polohu vybraného spoje se nám nyní nepodařilo zjistit")
+            || message.contains("information about the current location for the means of transport on the route") {
+            return nil
+        }
+        guard response.hasError != true, let html = response.content else { throw IDOSError.invalidResponse }
 
         guard let table = html.captures(#"<table\b[^>]*\bclass="[^"]*\bhistory_position__table\b[^"]*"[^>]*>([\s\S]*?)</table>"#).first
         else { return nil }
@@ -184,6 +191,7 @@ struct IDOSDelayHistory: Codable, Equatable, Sendable {
     private struct Response: Decodable {
         let content: String?
         let hasError: Bool?
+        let error: String?
     }
 
     private static func minutes(from value: String) -> Int? {

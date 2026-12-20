@@ -62,6 +62,16 @@ import Testing
         .init(date: "6.12. ne", departureDelay: nil, arrivalDelay: -2),
     ])
     #expect(try IDOSDelayHistory.parse(Data(#"{"hasError":false,"content":"<p>No history</p>"}"#.utf8)) == nil)
+    for message in [
+        "Aktuální polohu vybraného spoje se nám nyní nepodařilo zjistit. Zkuste to, prosím, později.",
+        "We didn´t reached the information about the current location for the means of transport on the route",
+    ] {
+        let missing = #"idosCallback({"content":null,"error":"\#(message)","hasError":true});"#
+        #expect(try IDOSDelayHistory.parse(Data(missing.utf8)) == nil)
+    }
+    #expect(throws: IDOSError.self) {
+        try IDOSDelayHistory.parse(Data(#"{"hasError":true,"content":null,"error":"Unknown error"}"#.utf8))
+    }
     #expect(throws: IDOSError.self) {
         try IDOSDelayHistory.parse(Data(#"{"hasError":true,"content":""}"#.utf8))
     }

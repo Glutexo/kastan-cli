@@ -138,7 +138,21 @@ private extension TransitDataSource {
     }
 }
 
+/// Quote provider and alias values as a single shell word. Omit multi-line commands.
+private func shellArgument(_ value: String) -> String? {
+    guard !value.isEmpty, value.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil else { return nil }
+    if value.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "-_.:".contains($0)) }) {
+        return value
+    }
+    return "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
+}
+
 private extension TransitTimetable {
+    var commandOptions: String? {
+        guard let id = shellArgument(identifier), let source = shellArgument(dataSourceID.rawValue) else { return nil }
+        return (dataSourceID == .idos ? "" : "--source \(source) ") + "-T \(id)"
+    }
+
     /// Help and timetable lists show the ID first, followed by any IDOS shortcuts.
     var listedSpellings: String {
         guard dataSourceID == .idos, let shortcuts = IDOSTimetableShortcuts.byIdentifier[identifier] else {
@@ -225,21 +239,21 @@ struct CommandRunner {
             case .departures: [.usageDepartures]
             case .arrivals: [.usageArrivals]
             case .stationTimetables: [.usageStationTimetables]
-            case .aliases: [.usageAliases, .usageAliasesAdd, .usageAliasesRemove]
+            case .aliases: [.usageAliases, .usageAliasesAdd, .usageAliasesRemove, .usageAliasesPath]
             case .timetables: [.usageTimetables]
             }
         }
 
         var optionNames: Set<String> {
             switch self {
-            case .suggest: placeValueOptions.union([stationsOnlyOption])
+            case .suggest: placeValueOptions.union([stationsOnlyOption]).union(displayFlags)
             case .connections: connectionValueOptions.union(connectionFlags)
             case .departures, .arrivals: departureValueOptions.union(departureFlags)
             case .stationTimetables: stationTimetableValueOptions.union(stationTimetableFlags)
-            case .aliases: aliasAddValueOptions
+            case .aliases: aliasAddValueOptions.union(displayFlags)
             case .detail: serviceValueOptions.union(detailFlags)
-            case .calendar: calendarValueOptions.union(calendarFlags)
-            case .delayHistory, .timetables: formatOptions
+            case .calendar: calendarValueOptions.union(displayFlags)
+            case .delayHistory, .timetables: formatOptions.union(displayFlags)
             }
         }
 
@@ -262,22 +276,19 @@ struct CommandRunner {
     private static let serviceValueOptions = timetableOptions.union(formatOptions)
     private static let placeValueOptions = serviceValueOptions.union(limitOptions).union([placeTypeOption])
     private static let aliasAddValueOptions = serviceValueOptions.union(["--station", "-s", placeTypeOption])
-    private static let departureFlags: Set<String> = ["--arrival", "-a", "--departure", "-p", "--verbose", "-v", "--detail"]
+    private static let displayFlags: Set<String> = ["--verbose", "-v", "--detail"]
+    private static let departureFlags = displayFlags.union(["--arrival", "-a", "--departure", "-p"])
     private static let departureValueOptions = placeValueOptions.union([
         "--station", "-s", "--from", "-f", "--date", "-d", "--time", "-m",
     ])
-    private static let stationTimetableFlags: Set<String> = ["--whole-week", "-w"]
-    private static let detailFlags: Set<String> = ["--add-to-calendar", "-c", "--verbose", "-v", "--detail"]
-    private static let calendarFlags: Set<String> = ["--verbose", "-v", "--detail"]
+    private static let stationTimetableFlags = displayFlags.union(["--whole-week", "-w"])
+    private static let detailFlags = displayFlags.union(["--add-to-calendar", "-c"])
     private static let calendarValueOptions = serviceValueOptions.union(["--date", "-d"])
     private static let stationTimetableValueOptions = serviceValueOptions.union([
         "--line", "-L", "--from", "-f", "--to", "-t", "--municipality", "-u", "--date", "-d",
         placeTypeOption,
     ])
-    private static let connectionFlags = Set([
-        "--arrival", "-a", "--departure", "-p",
-        "--verbose", "-v", "--detail",
-    ]).union(
+    private static let connectionFlags = departureFlags.union(
         TransitConnectionOption.allCases
             .filter { !$0.connectionCommandTakesValue }
             .flatMap(\.connectionCommandNames)
@@ -794,7 +805,22 @@ struct CommandRunner {
         let verboseDescription: LocalizationKey = switch command {
         case .detail: .helpConnectionDetailVerbose
         case .calendar: .helpCalendarVerbose
+        case .suggest: .helpSuggestVerbose
+        case .timetables: .helpTimetablesVerbose
+        case .stationTimetables: .helpStationTimetableVerbose
+        case .delayHistory: .helpHistoryVerbose
+        case .aliases: .helpAliasesVerbose
         default: .helpVerbose
+        }
+        let followUp: LocalizationKey? = switch command {
+        case .suggest, .stationTimetables: .helpStationCommands
+        case .aliases: .helpAliasCommands
+        case .delayHistory: .helpHistoryCommands
+        case .timetables: .helpTimetableCommands
+        default: nil
+        }
+        if let followUp {
+            additions["--detail"] = layout.paragraph(localization.text(followUp), indent: 4)
         }
         sections.append(localization.text(.helpOutputOptions, localization.text(verboseDescription)))
         var optionNames = Self.formatOptions.union(command?.optionNames ?? [])
@@ -1064,13 +1090,17 @@ struct CommandRunner {
         }
     }
 
+    private func boardOptions(_ options: CommandOptions) -> DisplayOptions {
+        DisplayOptions(options, supportsDetail: dataSource.descriptor.supports(.departures))
+    }
+
     private func suggestOutput(
         for arguments: [String], legacyStations: Bool, localization: Localization
     ) async throws -> String {
         let options = CommandOptions(arguments)
         let stationsOnly = legacyStations || options.contains(Self.stationsOnlyOption)
         try requireCapability(stationsOnly ? .stationSearch : .placeSuggestions)
-        try options.rejectUnknownOptions(allowedFlags: [Self.stationsOnlyOption], allowedValueOptions: Self.placeValueOptions)
+        try options.rejectUnknownOptions(allowedFlags: Self.displayFlags.union([Self.stationsOnlyOption]), allowedValueOptions: Self.placeValueOptions)
         let format = try options.outputFormat(for: legacyStations ? "stations" : "suggest")
         let limit = try options.integerValue(for: "--limit", short: "-l", minimum: 1) ?? Self.defaultPlaceLimit
         let typeFilter = try placeTypeFilter(in: options)
@@ -1092,7 +1122,7 @@ struct CommandRunner {
         }
         return try format.renderSuggestions(
             SuggestedPlacesOutput(query: prefix, timetable: timetable, suggestions: suggestions),
-            stationsOnly: stationsOnly, localization: localization
+            stationsOnly: stationsOnly, display: boardOptions(options), localization: localization
         )
     }
 
@@ -1277,7 +1307,7 @@ struct CommandRunner {
 
     private func calendarOutput(for arguments: [String], localization: Localization) async throws -> String {
         let options = CommandOptions(arguments)
-        try options.rejectUnknownOptions(allowedFlags: Self.calendarFlags, allowedValueOptions: Self.calendarValueOptions)
+        try options.rejectUnknownOptions(allowedFlags: Self.displayFlags, allowedValueOptions: Self.calendarValueOptions)
         let format = try options.outputFormat(for: Command.calendar.rawValue)
         let positional = positionalValues(in: options)
         guard positional.count == 1, let input = positional.first else {
@@ -1384,6 +1414,7 @@ struct CommandRunner {
         let routes = format == .json ? [] : try await connectionDetailLegs(legs, timetable: timetable, language: language)
         return try format.renderConnectionDetail(
             ConnectionDetailOutput(id: reference.compact, timetable: timetable, detail: detail, legs: legs, routes: routes),
+            showHistory: options.contains("--detail") && dataSource is any IDOSDelayHistoryProviding,
             verbose: verbose,
             localization: localization
         )
@@ -1391,7 +1422,7 @@ struct CommandRunner {
 
     private func delayHistoryOutput(for arguments: [String], localization: Localization) async throws -> String {
         let options = CommandOptions(arguments)
-        try options.rejectUnknownOptions(allowedValueOptions: Self.formatOptions)
+        try options.rejectUnknownOptions(allowedFlags: Self.displayFlags, allowedValueOptions: Self.formatOptions)
         let format = try options.outputFormat(for: Command.delayHistory.rawValue)
         let positional = positionalValues(in: options)
         guard positional.count == 1, let input = positional.first, !input.isEmpty else {
@@ -1407,6 +1438,7 @@ struct CommandRunner {
         let legs = try await provider.delayHistory(for: reference, language: localization.language.idosLanguage)
         return try format.renderDelayHistory(
             DelayHistoryOutput(reference: reference.compact, timetable: timetable, legs: legs),
+            display: DisplayOptions(options),
             localization: localization
         )
     }
@@ -1593,6 +1625,7 @@ struct CommandRunner {
         )
         return try format.renderStationTimetable(
             StationTimetableOutput(request: request, stationTimetable: stationTimetable),
+            display: boardOptions(options),
             localization: localization
         )
     }
@@ -1600,10 +1633,11 @@ struct CommandRunner {
     private func timetablesOutput(for arguments: [String], localization: Localization) throws -> String {
         try requireCapability(.timetables)
         let options = CommandOptions(arguments)
-        try options.rejectUnknownOptions(allowedValueOptions: Self.formatOptions)
+        try options.rejectUnknownOptions(allowedFlags: Self.displayFlags, allowedValueOptions: Self.formatOptions)
         let format = try options.outputFormat(for: "timetables")
         return try format.renderTimetables(
             TimetablesOutput(timetables: dataSource.timetables),
+            display: DisplayOptions(options, supportsDetail: dataSource.descriptor.supports(.connections)),
             localization: localization
         )
     }
@@ -1642,21 +1676,21 @@ struct CommandRunner {
 
         switch action {
         case "list":
-            try options.rejectUnknownOptions(allowedValueOptions: Self.formatOptions)
+            try options.rejectUnknownOptions(allowedFlags: Self.displayFlags, allowedValueOptions: Self.formatOptions)
             let format = try options.outputFormat(for: "aliases")
             return try format.renderStopAliases(
                 StopAliasesOutput(
                     aliases: aliasFile.loadWithSelections().aliases,
                     path: aliasFile.fileURL.path
                 ),
-                localization: localization
+                display: boardOptions(options), localization: localization
             )
 
         case "add":
-            try options.rejectUnknownOptions(allowedValueOptions: Self.aliasAddValueOptions)
+            try options.rejectUnknownOptions(allowedFlags: Self.displayFlags, allowedValueOptions: Self.aliasAddValueOptions)
             let format = try options.outputFormat(for: "aliases")
             let typeFilter = try placeTypeFilter(in: options)
-            let positional = options.positional
+            let positional = options.positional(valueOptions: Self.aliasAddValueOptions)
             let station = (options.value(for: "--station", short: "-s") ?? positional.dropFirst().joined(separator: " "))
                 .trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -1683,7 +1717,7 @@ struct CommandRunner {
                     alias: alias,
                     path: aliasFile.fileURL.path
                 ),
-                localization: localization
+                display: boardOptions(options), localization: localization
             )
 
         case "remove":
@@ -2306,12 +2340,37 @@ private enum OutputFormat: String {
     }
 
     func renderSuggestions(
-        _ output: SuggestedPlacesOutput, stationsOnly: Bool, localization: Localization
+        _ output: SuggestedPlacesOutput, stationsOnly: Bool, display: DisplayOptions, localization: Localization
     ) throws -> String {
         let icon = stationsOnly ? "🚏" : "🔎"
         let title = localization.text(stationsOnly ? .stations : .suggestedPlaces)
         let emptyMessage = localization.text(stationsOnly ? .noStations : .noSuggestedPlaces)
         let placeLabel = localization.text(stationsOnly ? .station : .place)
+        func extra(_ suggestion: TransitSuggestion) -> String {
+            var notes: [String] = []
+            let name = suggestion.selectedText ?? suggestion.text
+            if display.verbose {
+                if name != suggestion.text { notes.append("📍 " + name) }
+                if let x = suggestion.coorX, let y = suggestion.coorY {
+                    let coordinates = localization.language == .czech
+                        ? "\(x) · \(y)".replacingOccurrences(of: ".", with: ",")
+                        : "\(x) · \(y)"
+                    notes.append("🌐 \(localization.text(.coordinates)): \(coordinates)")
+                }
+                if let id = suggestion.identifier, !id.isEmpty {
+                    // IDOS joins the parts of an exact selection with a non-printing separator.
+                    let parts = id.components(separatedBy: .controlCharacters).filter { !$0.isEmpty }
+                    notes.append("🆔 ID: " + parts.joined(separator: " / "))
+                }
+            }
+            let kind = IDOSPlaceType(suggestion: suggestion)
+            var commands: [String] = []
+            if display.detail, stationsOnly || kind == .station || kind == .stop {
+                let station = CLIPlaceSelection.value(for: suggestion, timetable: output.timetable) ?? name
+                commands = boardCommands(station: station, timetable: output.timetable)
+            }
+            return extraLines(notes, commands: commands, localization: localization)
+        }
         switch self {
         case .text:
             guard !output.suggestions.isEmpty else {
@@ -2320,7 +2379,7 @@ private enum OutputFormat: String {
 
             return (["\(icon) \(title) (\(localization.timetableName(output.timetable))):"] + output.suggestions.enumerated().map { index, suggestion in
                 let detail = suggestionDetails(suggestion, localization: localization).joined(separator: ", ")
-                return "\(index + 1). \(suggestion.text)\(detail.isEmpty ? "" : " - \(detail)")"
+                return "\(index + 1). \(suggestion.text)\(detail.isEmpty ? "" : " - \(detail)")" + extra(suggestion)
             }).joined(separator: "\n\n")
         case .markdown:
             guard !output.suggestions.isEmpty else {
@@ -2329,7 +2388,7 @@ private enum OutputFormat: String {
 
             let rows = output.suggestions.enumerated().map { index, suggestion in
                 let detail = suggestionDetails(suggestion, localization: localization).joined(separator: ", ")
-                return "| \(index + 1) | \(Markdown.escape(suggestion.text)) | \(Markdown.escape(detail)) |"
+                return "| \(index + 1) | \(Markdown.escape(suggestion.text)) | \(Markdown.escape(detail))\(extra(suggestion)) |"
             }.joined(separator: "\n")
 
             return """
@@ -2350,7 +2409,7 @@ private enum OutputFormat: String {
                     [
                         HTML.escape(String(index + 1)),
                         HTML.escape(suggestion.text),
-                        HTML.escape(suggestionDetails(suggestion, localization: localization).joined(separator: ", ")),
+                        HTML.escape(suggestionDetails(suggestion, localization: localization).joined(separator: ", ")) + extra(suggestion),
                     ]
                 }
                 content = HTML.table(
@@ -2423,7 +2482,7 @@ private enum OutputFormat: String {
                     return "| \(lineName) | \(Markdown.escape(leg.fromStation)) | \(localization.markdownEmphasis(leg.departureTime)) | \(Markdown.escape(leg.toStation)) | \(localization.markdownEmphasis(leg.arrivalTime)) |"
                 }.joined(separator: "\n")
                 let tableHeader = output.verbose ? """
-                | \(localization.text(.line)) | \(localization.text(.from)) | \(localization.text(.fromTariffZone)) | \(localization.text(.fromPlatform)) | \(localization.text(.departure)) | \(localization.text(.to)) | \(localization.text(.toTariffZone)) | \(localization.text(.toPlatform)) | \(localization.text(.arrival)) | \(localization.text(.carrier)) | \(localization.text(.delay)) |
+                | \(localization.text(.line)) | \(localization.text(.from)) | 🗺️ \(localization.text(.fromTariffZone)) | \(localization.text(.fromPlatform)) | \(localization.text(.departure)) | \(localization.text(.to)) | 🗺️ \(localization.text(.toTariffZone)) | \(localization.text(.toPlatform)) | \(localization.text(.arrival)) | 🏢 \(localization.text(.carrier)) | ⏱️ \(localization.text(.delay)) |
                 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
                 """ : """
                 | \(localization.text(.line)) | \(localization.text(.from)) | \(localization.text(.departure)) | \(localization.text(.to)) | \(localization.text(.arrival)) |
@@ -2511,11 +2570,11 @@ private enum OutputFormat: String {
                     let headers = output.verbose
                         ? [
                             localization.text(.line),
-                            localization.text(.from), localization.text(.fromTariffZone),
+                            localization.text(.from), "🗺️ " + localization.text(.fromTariffZone),
                             localization.text(.fromPlatform), localization.text(.departure),
-                            localization.text(.to), localization.text(.toTariffZone),
+                            localization.text(.to), "🗺️ " + localization.text(.toTariffZone),
                             localization.text(.toPlatform), localization.text(.arrival),
-                            localization.text(.carrier), localization.text(.delay),
+                            "🏢 " + localization.text(.carrier), "⏱️ " + localization.text(.delay),
                         ]
                         : [
                             localization.text(.line), localization.text(.from),
@@ -2552,14 +2611,19 @@ private enum OutputFormat: String {
         _ reference: String, command: String = "detail", date: TransitDate? = nil,
         localization: Localization, inline: Bool = false
     ) -> String {
-        var line = "\(localization.executableName) \(command) \(reference)"
-        if let date { line += String(format: " -d %d.%d.%04d", date.day, date.month, date.year) }
+        let day = date.map { String(format: " -d %d.%d.%04d", $0.day, $0.month, $0.year) } ?? ""
+        return followUp("\(command) \(reference)\(day)", localization: localization, inline: inline)
+    }
+
+    /// Keep a follow-up command on its own line, with no icon or prompt to remove before pasting.
+    private func followUp(_ arguments: String, localization: Localization, inline: Bool = true) -> String {
+        var line = "\(localization.executableName) \(arguments)"
         if localization.isPlain { line += " --plain" }
         switch self {
         case .text:
             return localization.usesColor ? Terminal.cyan(line) : line
         case .markdown:
-            let code = HTML.code(line)
+            let code = HTML.code(line).replacingOccurrences(of: "|", with: "&#124;")
             return localization.usesColor ? "<span style=\"color: #007c91\">\(code)</span>" : code
         case .html:
             let attributes = localization.usesColor ? " class=\"detail-reference\"" : ""
@@ -2568,6 +2632,29 @@ private enum OutputFormat: String {
         case .json, .ics:
             return ""
         }
+    }
+
+    /// One renderer for extra rows in terminal output and inside Markdown and HTML cells.
+    private func extraLines(
+        _ notes: [String] = [], commands: [String] = [], localization: Localization
+    ) -> String {
+        let lines = notes.map { note in
+            switch self {
+            case .markdown: return Markdown.detailText(note)
+            case .html: return HTML.escape(note)
+            default: return note
+            }
+        } + commands.map { followUp($0, localization: localization) }
+        return lines.map { (self == .text ? "\n   " : "<br>") + $0 }.joined()
+    }
+
+    private func boardCommands(
+        station: String, timetable: TransitTimetable, date: TransitDate? = nil
+    ) -> [String] {
+        guard let value = shellArgument(station), let options = timetable.commandOptions else { return [] }
+        let day = date.map { String(format: " -d %d.%d.%04d", $0.day, $0.month, $0.year) } ?? ""
+        let separator = station.hasPrefix("-") ? "=" : " "
+        return ["departures", "arrivals"].map { "\($0) \(options) -s\(separator)\(value)\(day)" }
     }
 
     func renderCalendar(
@@ -2615,16 +2702,27 @@ private enum OutputFormat: String {
         }
     }
 
-    func renderDelayHistory(_ output: DelayHistoryOutput, localization: Localization) throws -> String {
+    func renderDelayHistory(_ output: DelayHistoryOutput, display: DisplayOptions, localization: Localization) throws -> String {
         let timetable = localization.timetableName(output.timetable)
         let title = "⏱️ \(localization.text(.delayHistory)) (\(timetable))"
         let headers = [localization.text(.date), localization.text(.departure), localization.text(.arrival)]
+        let link = display.detail ? referenceCommand(output.reference, localization: localization) : nil
         let noHistory = localization.text(.noDelayHistory)
         let sections = output.legs.map { leg -> String in
             var heading = localization.text(.delayHistoryLeg, String(leg.number))
             let message = leg.status == .failed ? localization.text(.delayHistoryFailed) : noHistory
             let rows = leg.history.map { history in
                 heading += " · \(history.departureStop) → \(history.arrivalStop)"
+                if display.verbose {
+                    let departures = history.days.compactMap(\.departureDelay)
+                    let arrivals = history.days.compactMap(\.arrivalDelay)
+                    func maximum(_ values: [Int]) -> String {
+                        values.max().map { "\($0) min" } ?? "—"
+                    }
+                    heading += " · ⏱️ " + localization.text(
+                        .delayMaximum, maximum(departures), maximum(arrivals)
+                    )
+                }
                 return history.days.map { day in
                     [localization.historyDate(day.date), day.departureDelay.map { "\($0) min" } ?? "—", day.arrivalDelay.map { "\($0) min" } ?? "—"]
                 }
@@ -2660,12 +2758,12 @@ private enum OutputFormat: String {
 
         switch self {
         case .text:
-            return ([title] + (sections.isEmpty ? [noHistory] : sections)).joined(separator: "\n\n")
+            return ([title, link].compactMap { $0 } + (sections.isEmpty ? [noHistory] : sections)).joined(separator: "\n\n")
         case .markdown:
             let heading = "## \(Markdown.detailText(title))"
-            return ([heading] + (sections.isEmpty ? [Markdown.detailText(noHistory)] : sections)).joined(separator: "\n\n")
+            return ([heading, link].compactMap { $0 } + (sections.isEmpty ? [Markdown.detailText(noHistory)] : sections)).joined(separator: "\n\n")
         case .html:
-            let body = (["<h1>\(HTML.escape(title))</h1>"] + (sections.isEmpty
+            let body = (["<h1>\(HTML.escape(title))</h1>", link].compactMap { $0 } + (sections.isEmpty
                 ? ["<p>\(HTML.escape(noHistory))</p>"] : sections)).joined(separator: "\n")
             return HTML.document(title: title, localization: localization, body: body)
         case .json:
@@ -2676,8 +2774,9 @@ private enum OutputFormat: String {
     }
 
     func renderConnectionDetail(
-        _ detail: ConnectionDetailOutput, verbose: Bool, localization: Localization
+        _ detail: ConnectionDetailOutput, showHistory: Bool, verbose: Bool, localization: Localization
     ) throws -> String {
+        let history = showHistory ? referenceCommand(detail.id, command: "delay-history", localization: localization) : ""
         let sections = detail.sections(verbose: verbose, localization: localization)
         let timetable = localization.timetableName(detail.timetable)
         let title = "\(localization.text(.connectionDetail)) (\(timetable))"
@@ -2706,7 +2805,7 @@ private enum OutputFormat: String {
                 }
                 return ([section.heading].compactMap(\.self) + groups).joined(separator: "\n")
             }.joined(separator: "\n\n")
-            return ["🔎 \(title)", summary, availability ?? "", content]
+            return ["🔎 \(title)", history, summary, availability ?? "", content]
                 .filter { !$0.isEmpty }.joined(separator: "\n\n")
         case .markdown:
             let summary = detail.itineraryBlocks(
@@ -2724,7 +2823,7 @@ private enum OutputFormat: String {
                 let heading = section.heading.map { "### \($0)\n\n" } ?? ""
                 return heading + groups.joined(separator: "\n\n")
             }.joined(separator: "\n\n")
-            return ["## 🔎 \(Markdown.escape(title))", summary, availability.map(Markdown.escape) ?? "", content]
+            return ["## 🔎 \(Markdown.escape(title))", history, summary, availability.map(Markdown.escape) ?? "", content]
                 .filter { !$0.isEmpty }.joined(separator: "\n\n")
         case .html:
             let summary = detail.itineraryBlocks(
@@ -2747,7 +2846,7 @@ private enum OutputFormat: String {
             return HTML.document(
                 title: title,
                 localization: localization,
-                body: (["<h1>🔎 \(HTML.escape(title))</h1>"] + summary + availabilityParagraphs + content)
+                body: (["<h1>🔎 \(HTML.escape(title))</h1>", history].filter { !$0.isEmpty } + summary + availabilityParagraphs + content)
                     .joined(separator: "\n")
             )
         case .json:
@@ -3053,10 +3152,21 @@ private enum OutputFormat: String {
 
     /// Renders the complete route and every hourly departure marker returned by IDOS Station Timetables.
     func renderStationTimetable(
-        _ output: StationTimetableOutput,
+        _ output: StationTimetableOutput, display: DisplayOptions,
         localization: Localization
     ) throws -> String {
         let result = output.stationTimetable
+        let station = result.stops.first(where: \.isSelected)?.name ?? result.fromStop
+        let commands = display.detail
+            ? boardCommands(station: station, timetable: result.timetable, date: output.request.serviceDate) : []
+        let info = display.verbose ? ["🚏 " + localization.text(.stopCount, String(result.stops.count))] : []
+        let extra = extraLines(info, commands: commands, localization: localization)
+        func scheduleLabel(_ schedule: TransitStationTimetableSchedule) -> String {
+            let label = localization.providerDateLabel(schedule.label)
+            guard display.verbose else { return label }
+            let count = schedule.hours.reduce(0) { $0 + $1.departures.count }
+            return label + " (" + localization.text(.departureCount, String(count)) + ")"
+        }
         let lineName = [result.transportMode?.emoji, result.lineName]
             .compactMap(\.self)
             .filter { !$0.isEmpty }
@@ -3075,7 +3185,7 @@ private enum OutputFormat: String {
                     details.append(localization.text(.minutesInline, String(minuteOffset)))
                 }
                 if let tariffZone = stop.tariffZone, !tariffZone.isEmpty {
-                    details.append(localization.text(.tariffZoneInline, tariffZone))
+                    details.append("🗺️ " + localization.text(.tariffZoneInline, tariffZone))
                 }
                 if let platform = stop.platform, !platform.isEmpty {
                     details.append(localization.text(.stationTimetablePlatformInline, platform))
@@ -3092,7 +3202,7 @@ private enum OutputFormat: String {
                     let departures = hour.departures.isEmpty ? "—" : hour.departures.joined(separator: " ")
                     return "   \(localization.terminalEmphasis(hour.hour)): \(departures)"
                 }.joined(separator: "\n")
-                return "🕒 \(localization.providerDateLabel(schedule.label)):\n\n\(hours)"
+                return "🕒 \(scheduleLabel(schedule)):\n\n\(hours)"
             }.joined(separator: "\n\n")
             let lockout = result.isLockout
                 ? "\n🚧 \(localization.text(.lockoutTimetable))"
@@ -3113,7 +3223,7 @@ private enum OutputFormat: String {
             """
 
             return """
-            🗓️ \(localization.text(.stationTimetable)) \(lineName) · \(result.fromStop) → \(result.toStop) (\(timetableContext)):\(lockout)
+            🗓️ \(localization.text(.stationTimetable)) \(lineName) · \(result.fromStop) → \(result.toStop) (\(timetableContext)):\(lockout)\(extra)
 
             🛤️ \(localization.text(.route)):
 
@@ -3131,7 +3241,7 @@ private enum OutputFormat: String {
                     "| \(localization.markdownEmphasis(hour.hour)) | \(Markdown.escape(hour.departures.isEmpty ? "—" : hour.departures.joined(separator: " "))) |"
                 }.joined(separator: "\n")
                 return """
-                ### 🕒 \(Markdown.escape(localization.providerDateLabel(schedule.label)))
+                ### 🕒 \(Markdown.escape(scheduleLabel(schedule)))
 
                 | \(localization.text(.hour)) | \(localization.text(.departures)) |
                 | ---: | --- |
@@ -3165,11 +3275,11 @@ private enum OutputFormat: String {
             **\(localization.text(.line)):** \(Markdown.escape(lineName))
             **\(localization.text(.from)):** \(Markdown.escape(result.fromStop))
             **\(localization.text(.to)):** \(Markdown.escape(result.toStop))
-            **\(localization.text(.timetable)):** \(Markdown.escape(localization.timetableName(result.timetable)))\(municipalityLine)\(lockout)
+            **\(localization.text(.timetable)):** \(Markdown.escape(localization.timetableName(result.timetable)))\(municipalityLine)\(lockout)\(extra)
 
             ### 🛤️ \(localization.text(.route))
 
-            | # | \(localization.text(.station)) | \(localization.text(.minutes)) | \(localization.text(.tariffZone)) | \(localization.text(.stationTimetablePlatform)) | \(localization.text(.selected)) | \(localization.text(.notes)) |
+            | # | \(localization.text(.station)) | \(localization.text(.minutes)) | 🗺️ \(localization.text(.tariffZone)) | \(localization.text(.stationTimetablePlatform)) | \(localization.text(.selected)) | \(localization.text(.notes)) |
             | ---: | --- | ---: | --- | --- | --- | --- |
             \(routeRows)
 
@@ -3207,7 +3317,7 @@ private enum OutputFormat: String {
                     ]
                 }
                 return """
-                <h2>🕒 \(HTML.escape(localization.providerDateLabel(schedule.label)))</h2>
+                <h2>🕒 \(HTML.escape(scheduleLabel(schedule)))</h2>
                 \(HTML.table(
                     headers: [localization.text(.hour), localization.text(.departures)],
                     rows: rows
@@ -3235,12 +3345,12 @@ private enum OutputFormat: String {
                 body: """
                 <h1>🗓️ \(HTML.escape(localization.text(.stationTimetable)))</h1>
                 \(HTML.definitionList(details))
-                \(lockout)
+                \(lockout)\(extra)
                 <h2>🛤️ \(HTML.escape(localization.text(.route)))</h2>
                 \(HTML.table(
                     headers: [
                         "#", localization.text(.station), localization.text(.minutes),
-                        localization.text(.tariffZone), localization.text(.stationTimetablePlatform),
+                        "🗺️ " + localization.text(.tariffZone), localization.text(.stationTimetablePlatform),
                         localization.text(.selected), localization.text(.notes),
                     ],
                     rows: routeRows
@@ -3257,13 +3367,25 @@ private enum OutputFormat: String {
         }
     }
 
-    func renderTimetables(_ output: TimetablesOutput, localization: Localization) throws -> String {
+    func renderTimetables(_ output: TimetablesOutput, display: DisplayOptions, localization: Localization) throws -> String {
         let title = localization.text(.timetables)
-        let heading = localization.isPlain ? title : "🗂 \(title)"
+        let count = display.verbose ? " (\(output.timetables.count))" : ""
+        let heading = (localization.isPlain ? title : "🗂️ \(title)") + count
+        func extra(_ timetable: TransitTimetable) -> String {
+            var notes: [String] = []
+            if display.verbose {
+                let towns = TransitStationTimetableMunicipality.available(for: timetable).map(\.name)
+                if !towns.isEmpty {
+                    notes.append("📍 " + localization.text(.municipalities) + ": " + towns.joined(separator: ", "))
+                }
+            }
+            let commands = display.detail ? timetable.commandOptions.map { ["connections --help " + $0] } ?? [] : []
+            return extraLines(notes, commands: commands, localization: localization)
+        }
         switch self {
         case .text:
             let rows = output.timetables.map { timetable in
-                "  \(timetable.listedSpellings) – \(localization.timetableName(timetable))"
+                "  \(timetable.listedSpellings) – \(localization.timetableName(timetable))" + extra(timetable)
             }
 
             return """
@@ -3275,7 +3397,7 @@ private enum OutputFormat: String {
             """
         case .markdown:
             let rows = output.timetables.map { timetable in
-                "| \(Markdown.escape(timetable.listedSpellings)) | \(Markdown.escape(localization.timetableName(timetable))) |"
+                "| \(Markdown.escape(timetable.listedSpellings)) | \(Markdown.escape(localization.timetableName(timetable)))\(extra(timetable)) |"
             }.joined(separator: "\n")
 
             return """
@@ -3291,7 +3413,7 @@ private enum OutputFormat: String {
             let rows = output.timetables.map { timetable in
                 [
                     HTML.code(timetable.listedSpellings),
-                    HTML.escape(localization.timetableName(timetable)),
+                    HTML.escape(localization.timetableName(timetable)) + extra(timetable),
                 ]
             }
             let hint = HTML.escape(localization.text(.customTimetableHint))
@@ -3315,8 +3437,17 @@ private enum OutputFormat: String {
         }
     }
 
-    func renderStopAliases(_ output: StopAliasesOutput, localization: Localization) throws -> String {
+    private func aliasDetails(_ alias: StopAlias, display: DisplayOptions, localization: Localization) -> String {
+        let notes = display.verbose ? ["🗂️ \(localization.text(.timetable)): \(alias.timetable.listedSpellings)"] : []
+        let commands = display.detail ? boardCommands(station: alias.name, timetable: alias.timetable) : []
+        return extraLines(notes, commands: commands, localization: localization)
+    }
+
+    func renderStopAliases(_ output: StopAliasesOutput, display: DisplayOptions, localization: Localization) throws -> String {
         let title = localization.text(.stopAliases)
+        func extra(_ alias: StopAlias) -> String {
+            aliasDetails(alias, display: display, localization: localization)
+        }
         switch self {
         case .text:
             guard !output.aliases.isEmpty else {
@@ -3324,7 +3455,7 @@ private enum OutputFormat: String {
             }
 
             let rows = output.aliases.map { alias in
-                "  \(alias.name) → \(alias.station) (\(localization.timetableName(alias.timetable)))"
+                "  \(alias.name) → \(alias.station) (\(localization.timetableName(alias.timetable)))" + extra(alias)
             }
 
             return """
@@ -3346,7 +3477,7 @@ private enum OutputFormat: String {
             }
 
             let rows = output.aliases.map { alias in
-                "| \(Markdown.escape(alias.name)) | \(Markdown.escape(alias.station)) | \(Markdown.escape(localization.timetableName(alias.timetable))) | \(Markdown.escape(alias.timetable.slug)) |"
+                "| \(Markdown.escape(alias.name)) | \(Markdown.escape(alias.station))\(extra(alias)) | \(Markdown.escape(localization.timetableName(alias.timetable))) | \(Markdown.escape(alias.timetable.slug)) |"
             }.joined(separator: "\n")
 
             return """
@@ -3366,7 +3497,7 @@ private enum OutputFormat: String {
                 let rows = output.aliases.map { alias in
                     [
                         HTML.code(alias.name),
-                        HTML.escape(alias.station),
+                        HTML.escape(alias.station) + extra(alias),
                         HTML.escape(localization.timetableName(alias.timetable)),
                         HTML.code(alias.timetable.slug),
                     ]
@@ -3395,17 +3526,18 @@ private enum OutputFormat: String {
         }
     }
 
-    func renderStopAliasMutation(_ output: StopAliasMutationOutput, localization: Localization) throws -> String {
+    func renderStopAliasMutation(_ output: StopAliasMutationOutput, display: DisplayOptions? = nil, localization: Localization) throws -> String {
         let action = localizedAliasAction(output.action, localization: localization)
+        let extra = display.map { aliasDetails(output.alias, display: $0, localization: localization) } ?? ""
         switch self {
         case .text:
-            return "🌰 \(localization.text(.aliasMutation, action)): \(output.alias.name) → \(output.alias.station) (\(localization.timetableName(output.alias.timetable)))"
+            return "🌰 \(localization.text(.aliasMutation, action)): \(output.alias.name) → \(output.alias.station) (\(localization.timetableName(output.alias.timetable)))" + extra
         case .markdown:
             return """
             ## 🌰 \(localization.text(.stopAliasMutation, action.capitalized))
 
             **\(localization.text(.alias)):** \(Markdown.escape(output.alias.name))
-            **\(localization.text(.station)):** \(Markdown.escape(output.alias.station))
+            **\(localization.text(.station)):** \(Markdown.escape(output.alias.station))\(extra)
             **\(localization.text(.timetable)):** \(Markdown.escape(localization.timetableName(output.alias.timetable)))
             **\(localization.text(.database)):** `\(Markdown.escape(output.path))`
             """
@@ -3424,7 +3556,7 @@ private enum OutputFormat: String {
                         value: localization.timetableName(output.alias.timetable)
                     ),
                     (label: localization.text(.database), value: output.path),
-                ]))
+                ]))\(extra)
                 """
             )
         case .json:
@@ -3493,9 +3625,9 @@ private enum OutputFormat: String {
         let emphasis = html ? localization.htmlEmphasis : localization.markdownEmphasis
         let showLinks = output.departures.contains { $0.detailReference != nil }
         var headers = ["#", localization.text(.time), localization.text(.line), localization.text(.destination)]
-        if output.verbose { headers += [localization.text(.tariffZone), localization.text(.platform)] }
+        if output.verbose { headers += ["🗺️ " + localization.text(.tariffZone), localization.text(.platform)] }
         headers.append(localization.text(.via))
-        if output.verbose { headers += [localization.text(.carrier), localization.text(.delay)] }
+        if output.verbose { headers += ["🏢 " + localization.text(.carrier), "⏱️ " + localization.text(.delay)] }
         if showLinks { headers.append(localization.text(.serviceDetailReference)) }
 
         let rows = output.departures.enumerated().map { index, item in
@@ -3542,7 +3674,7 @@ private enum OutputFormat: String {
         }
         if includeDetails {
             if let tariffZone = departure.tariffZone, !tariffZone.isEmpty {
-                details.append(localization.text(.tariffZoneInline, tariffZone))
+                details.append("🗺️ " + localization.text(.tariffZoneInline, tariffZone))
             }
             if let platform = departure.platform, !platform.isEmpty {
                 details.append(localization.text(.platformInline, platform))
@@ -3552,9 +3684,8 @@ private enum OutputFormat: String {
             details.append(localization.text(.viaInline, via))
         }
         if includeDetails {
-            details.append(contentsOf: [departure.carrier, localization.delayStatus(departure.delay)]
-                .compactMap(\.self)
-                .filter { !$0.isEmpty })
+            if let carrier = departure.carrier, !carrier.isEmpty { details.append("🏢 \(carrier)") }
+            if let delay = localization.delayStatus(departure.delay), !delay.isEmpty { details.append("⏱️ \(delay)") }
         }
 
         if !details.isEmpty {
@@ -3751,7 +3882,7 @@ private struct ConnectionOutput: Encodable {
         let heading = [localization.terminalEmphasis(time), name].filter { !$0.isEmpty }.joined(separator: " ")
         var lines = heading.isEmpty ? [] : ["      \(heading)"]
         if let tariffZone, !tariffZone.isEmpty {
-            lines.append("         \(localization.text(.tariffZoneInline, tariffZone))")
+            lines.append("         🗺️ \(localization.text(.tariffZoneInline, tariffZone))")
         }
         if let platform, !platform.isEmpty {
             lines.append("         \(localization.connectionPlatform(platform, transportMode: transportMode))")
@@ -4673,6 +4804,17 @@ private enum HTML {
             of: #"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"#,
             options: .regularExpression
         ) != nil
+    }
+}
+
+/// Extra context and follow-up commands are independent of each other and of the JSON schema.
+private struct DisplayOptions {
+    let verbose: Bool
+    let detail: Bool
+
+    init(_ options: CommandOptions, supportsDetail: Bool = true) {
+        verbose = options.contains("--verbose", short: "-v")
+        detail = supportsDetail && options.contains("--detail")
     }
 }
 

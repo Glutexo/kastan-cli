@@ -438,7 +438,9 @@ swift run kastan-cli delay-history '<reference>' --format json
 The report shows daily departure and arrival delays for each leg, measured at the boarding and
 alighting stops. `0 min` means the service was on time. A dash means IDOS did not report a value.
 Dates spell out the weekday and month using the day supplied by IDOS, which does not include a year.
-Some legs have no history. If a leg's report fails to load, the other reports are still shown.
+Some legs have no history. When IDOS explicitly reports that the vehicle's position is unavailable
+and supplies no report, the leg is marked as unavailable. If a leg's report fails to load,
+the other reports are still shown.
 
 The report supports text, Markdown, HTML, and JSON. JSON returns the compact `reference`, the
 `timetable`, and the ordered `legs`. Each leg has a `number` and a `status` of `available`,
@@ -655,8 +657,8 @@ and platform details indented below the stop they belong to. The verbose termina
 also puts the tariff zone and platform on separate indented lines below each result.
 With `--verbose`, the text, Markdown, and HTML results of `connections`, `departures`, and `arrivals` show the full bus line
 number when IDOS supplies it, for example `Bus 980 (863980)`.
-Human-readable connection rows use semantic markers for their time summary, detail link, carrier, delay
-status, and transport mode; an unknown transport mode uses a generic route marker. Text output expands a compact
+Human-readable results use 🗺️ for tariff zones, 🏢 for carriers, and ⏱️ for delays. Table headings
+carry the same markers. An unknown transport mode uses a generic route marker. Text output expands a compact
 railway value such as `2/3` to localized `platform 2 track 3`, while JSON, Markdown, and HTML retain the original
 compact value in their structured fields or table cells. Known Czech and English
 IDOS on-time and delayed arrival or departure states follow the selected language in text, Markdown, and HTML,
@@ -675,6 +677,27 @@ swift run kastan-cli connections Praha Brno --format json > connections.json
 ```
 
 ## Common Options
+
+`--verbose` (`-v`) adds information to the result. `--detail` adds commands you can run next.
+Use either option independently or combine them. Commands appear on separate lines in cyan,
+without icons or prompts. With `--plain`, the commands include `--plain` and use no color.
+
+| Command | Additional information with `--verbose` | Commands with `--detail` |
+| --- | --- | --- |
+| `timetables` | Timetable count and available municipalities for local networks | Search filters for each timetable |
+| `suggest`, `stations` | Available coordinates, selection ID and any distinct selected name | Departures and arrivals for stations and stops |
+| `connections` | Journey labels, full bus numbers, zones, platforms, carriers and delays | Journey and service details |
+| `departures`, `arrivals` | Full bus numbers, zones, platforms, carriers and delays | Details of each dated service |
+| `station-timetables` | Stop count and number of departures per schedule | Departures and arrivals at the selected stop, retaining the requested date |
+| `detail` for a journey | Full routes, fares, carriers and missing data notices | Delay history and details of individual services |
+| `detail` for a service | Published distance precision, carriers and full terminal stop notes | Reopen a compact reference and check the calendar when operating days are listed |
+| `calendar` | Route, timetable, all available months and legend | Date checks for today and the selected day |
+| `delay-history` | Highest recorded departure and arrival delay per leg, excluding missing values | Open the original journey |
+| `aliases list`, `aliases add` | Timetable ID and shortcuts | Departures and arrivals using the saved alias |
+
+These options also apply to shorthand searches. `aliases remove` and `aliases path` accept neither
+option. JSON keeps structured data and never includes shell commands. For journey and board
+results, `--detail` adds the available references documented above.
 
 Common short switches are `-f` (`--from`), `-t` (`--to`), `-s` (`--station`), `-L` (`--line`), `-T`
 (`--timetable`), `-u` (`--municipality`), `-d` (`--date`), `-m` (`--time`), `-w` (`--whole-week`), `-a` (`--arrival`), `-p`

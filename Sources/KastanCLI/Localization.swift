@@ -128,6 +128,7 @@ enum LocalizationKey: String, CaseIterable {
     case usageArrivals = "usage.arrivals"
     case usageStationTimetables = "usage.stationTimetables"
     case usageServiceDetail = "usage.serviceDetail"
+    case usageAliasesPath = "usage.aliasesPath"
     case usageAliases = "usage.aliases"
     case usageAliasesAdd = "usage.aliasesAdd"
     case usageAliasesRemove = "usage.aliasesRemove"
@@ -252,6 +253,7 @@ enum LocalizationKey: String, CaseIterable {
     case carrier = "label.carrier"
     case delay = "label.delay"
     case currentlyNoDelay = "delay.currentlyNoDelay"
+    case currentDelay = "delay.currentDelay"
     case departureTendsToBeOnTime = "delay.departureTendsToBeOnTime"
     case arrivalTendsToBeOnTime = "delay.arrivalTendsToBeOnTime"
     case departureTendsToBeDelayed = "delay.departureTendsToBeDelayed"
@@ -321,6 +323,20 @@ enum LocalizationKey: String, CaseIterable {
     case helpTravelOptions = "help.travelOptions"
     case helpStationTimetableOptions = "help.stationTimetableOptions"
     case helpOutputOptions = "help.outputOptions"
+    case helpSuggestVerbose = "help.suggestVerbose"
+    case helpTimetablesVerbose = "help.timetablesVerbose"
+    case helpStationTimetableVerbose = "help.stationTimetableVerbose"
+    case helpHistoryVerbose = "help.historyVerbose"
+    case helpAliasesVerbose = "help.aliasesVerbose"
+    case helpStationCommands = "help.stationCommands"
+    case helpAliasCommands = "help.aliasCommands"
+    case helpHistoryCommands = "help.historyCommands"
+    case helpTimetableCommands = "help.timetableCommands"
+    case coordinates = "label.coordinates"
+    case municipalities = "label.municipalities"
+    case delayMaximum = "label.delayMaximum"
+    case stopCount = "label.stopCount"
+    case departureCount = "label.departureCount"
     case helpVerbose = "help.verbose"
     case helpConnectionDetailVerbose = "help.connectionDetailVerbose"
     case helpConnectionVerboseLabels = "help.connectionVerboseLabels"
@@ -495,6 +511,9 @@ struct Localization {
             return nil
         }
 
+        if language == .czech, value.range(of: #"^Current delay of [0-9]+ minutes?$"#, options: .regularExpression) != nil {
+            return text(.currentDelay, String(value.filter(\.isNumber)))
+        }
         let knownStates: [(sourceVariants: [String], key: LocalizationKey)] = [
             (["Currently no delay", "Aktuálně bez zpoždění"], .currentlyNoDelay),
             (["Departure tends to be on time", "Odjezd bývá včas"], .departureTendsToBeOnTime),
