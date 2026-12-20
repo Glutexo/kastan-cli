@@ -284,7 +284,7 @@
 "help.stationTimetableOptions" = "🚏 Zastávkové jízdní řády\n-L, --line\tLinka MHD pro zastávkové jízdní řády\n-u, --municipality\tObec či město integrovaného systému pro zastávkové jízdní řády\n-w, --whole-week\tZobrazí zastávkový jízdní řád na celý týden";
 "help.outputOptions" = "📋 Výstup\n-o, --format\tFormát výsledků\n--plain\tVypne barvy, zvýraznění časů a dat i emoji\n-l, --limit\tNejvyšší počet vypsaných výsledků (kladné celé číslo)\n-v, --verbose\t{0}\n--detail\tZobrazí zkrácený odkaz na detail\n-c, --add-to-calendar\tOtevře spojení nebo spoj jako import iCalendar";
 "help.verbose" = "Zobrazí tarifní zóny, nástupiště, dopravce, zpoždění a úplná čísla autobusových linek, jsou-li dostupná";
-"help.connectionDetailVerbose" = "Zobrazí celou trasu spoje s označením nástupu a výstupu i úplné číslo autobusové linky. Upozorní na chybějící údaje. V detailu spoje zachová desetinná místa u vzdáleností. V terminálu vypíše celé poznámky a pod údaje o dnech provozu přidá příkaz pro zobrazení kalendáře.";
+"help.connectionDetailVerbose" = "Zobrazí základní jízdné a údaje o dopravcích. Zobrazí celou trasu spoje s označením nástupu a výstupu i úplné číslo autobusové linky. Upozorní na chybějící údaje. V detailu spoje zachová desetinná místa u vzdáleností. V terminálu vypíše celé poznámky a pod údaje o dnech provozu přidá příkaz pro zobrazení kalendáře.";
 "help.connectionVerboseLabels" = "Označí také přímá a nejrychlejší spojení.";
 "help.boardDetail" = "Odkaz „Detail spoje“ otevřete příkazem {command} detail '<odkaz>' nebo {command} '<odkaz>'. Lze použít i bez --verbose.";
 "help.serviceLinks" = "„Detail spojení“ zobrazí celou cestu včetně přestupů. „Detail spoje“ zobrazí celou trasu jednoho spoje.";

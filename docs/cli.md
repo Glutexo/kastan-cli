@@ -354,7 +354,9 @@ times when IDOS supplies them. Human-readable dates spell out the weekday and mo
 Use `--verbose` (`-v`) to show each service's full route, with a continuous line marking the section from
 boarding to alighting. It also shows the full six-digit bus line number when IDOS supplies it, for example
 `Bus 980 (863980)`, and reports when the full route, basic fares, or traffic restrictions are unavailable.
-Basic fares are grouped by journey section, with one line per tariff. Fare descriptions use en dashes
+Only verbose output includes basic fares and carrier details, including contact links. Traffic restrictions
+and other notes remain visible by default. Basic fares are grouped by journey section, with one line per
+tariff. Fare descriptions use en dashes
 between parts and keep hyphens within names and zone numbers. JSON retains the original wording.
 Each tariff and note has an emoji for
 its category. General notes follow any published fares and traffic restrictions directly. Use `--plain`
@@ -597,8 +599,8 @@ information line with a semantic emoji for details such as replacement buses, sl
 through coaches, train-designation changes, first-class availability and second-class-only restrictions,
 onboard amenities, accessibility including low-floor vehicles, family and bicycle services, tickets, baggage,
 passenger and reservation restrictions, cancellation policies, routes including skipped-stop instructions,
-carriers, and operating rules;
-carrier contact rows are recognized from their `name; address[; phone]` structure rather than operator names.
+carriers, and operating rules. Carrier details appear only with `--verbose` (`-v`). IDOS contact rows
+are recognized from their `name; address[; phone]` structure.
 Dining and bistro cars are visually distinct from lighter refreshment trolley or vending-machine service.
 Tickets accepted from integrated transport systems are distinct from carrier fares and broader fare conditions.
 Warning headings use ⚠️, and instructions to book stops marked with a phone symbol use 📞.

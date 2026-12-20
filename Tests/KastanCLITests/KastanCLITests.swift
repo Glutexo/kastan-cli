@@ -1068,7 +1068,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
     #expect(!genericCzechHelp.contains("(výchozí: shared)"))
     #expect(connectionHelp.contains("Use --help --source <source-id> to see the list."))
     #expect(!connectionHelp.contains("🚏 Station Timetables"))
-    #expect(versionWithoutSource == "0.19.1")
+    #expect(versionWithoutSource == "0.19.2")
 }
 
 @Test func sourceOptionReportsLocalizedUnknownAndMissingValues() async throws {
@@ -1379,7 +1379,7 @@ func allTransportModesHaveLocalizedDescriptions(language: AppLanguage) {
 @Test func versionOutputShowsCurrentVersion() async {
     let output = await englishCommandRunner(client: MockIDOSClient()).output(for: ["--version"])
 
-    #expect(output == "0.19.1")
+    #expect(output == "0.19.2")
 }
 
 @Test(arguments: ["text", "markdown", "html"], [[], ["--plain"]])
@@ -1756,6 +1756,7 @@ func connectionDetailAcceptsTheFullLinkAndRendersAllHumanReadableFormats(format:
         return TransitConnectionDetail(
             information: [
                 TransitConnectionInformation(text: "Board at the front"),
+                TransitConnectionInformation(text: "Transdev Slezsko a.s.; Frýdek-Místek; 602 554 902"),
                 TransitConnectionInformation(text: "Wi-Fi available"),
             ],
             trafficRestrictions: [TransitConnectionInformation(
@@ -1771,7 +1772,18 @@ func connectionDetailAcceptsTheFullLinkAndRendersAllHumanReadableFormats(format:
     let arguments = [
         "detail", "https://idos.cz/en/frydekmistek/spojeni/prehled/?p=abc", "-o", format,
     ]
-    let output = await runner.output(for: arguments)
+    let compact = await runner.output(for: arguments)
+    #expect(compact.contains("Traffic restrictions"))
+    #expect(compact.contains("Replacement service"))
+    #expect(compact.contains("Wi-Fi available"))
+    #expect(!compact.contains("Basic fares"))
+    #expect(!compact.contains("Praha → Brno"))
+    #expect(!compact.contains("Kč"))
+    #expect(!compact.contains("Transdev"))
+    #expect(!compact.contains("602 554 902"))
+
+    let output = await runner.output(for: arguments + ["--verbose"])
+    #expect(output.contains("🏢 Transdev Slezsko a.s.; Frýdek-Místek; 602 554 902"))
 
     #expect(output.contains("Connection detail (Urban Public Transport Frýdek-Místek)"))
     #expect(output.contains("Traffic restrictions"))
@@ -1797,6 +1809,11 @@ func connectionDetailAcceptsTheFullLinkAndRendersAllHumanReadableFormats(format:
 
     let plain = await runner.output(for: arguments + ["--plain"])
     #expect(plain.contains("Wi-Fi available"))
+    #expect(!plain.contains("Transdev"))
+    #expect(!plain.contains("Kč"))
+    let plainVerbose = await runner.output(for: arguments + ["--plain", "-v"])
+    #expect(plainVerbose.contains("Transdev"))
+    #expect(plainVerbose.contains("250 Kč"))
     #expect(!plain.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F })
 }
 
@@ -1844,7 +1861,7 @@ func detailShortcutsExpandOnlyTheTimetable(shortcut: String, identifier: String)
     }))
     let args = ["detail", "odis:abc"]
     for format in ["text", "markdown", "html"] {
-        let output = await runner.output(for: args + ["-o", format])
+        let output = await runner.output(for: args + ["-v", "-o", format])
         #expect(output.contains("60 Kč, Tarif ODIS – jízdné REGION – papírové jízdenky (tar. vzd. 20 km)"))
         #expect(output.contains("Frýdek-Místek\u{00A0}–\u{00A0}zóny 2-18-51 – e-jízdenka"))
     }
@@ -1895,11 +1912,16 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
     if format == "json" {
         let json = try jsonDictionary(output)
         #expect(Set(json.keys) == ["id", "timetable", "fares", "trafficRestrictions", "information"])
+        #expect(output.contains("České dráhy, a.s."))
         #expect(verbose == output)
         return
     }
-    let heading = try #require(output.range(of: "Frýdek-Místek →"))
-    let information = try #require(output.range(of: "České dráhy, a.s."))
+    #expect(output.contains("Frýdek-Místek →"))
+    #expect(!output.contains("České dráhy, a.s."))
+    #expect(!output.contains(url.absoluteString))
+    #expect(!output.contains("🏢"))
+    let heading = try #require(verbose.range(of: "Frýdek-Místek →"))
+    let information = try #require(verbose.range(of: "České dráhy, a.s."))
     #expect(heading.lowerBound < information.lowerBound)
     #expect(output.contains("19:02"))
     #expect(output.contains("19:54"))
@@ -1912,17 +1934,16 @@ func connectionDetailShowsTheLinkedItineraryEvenWithOnlyCarrierInformation(forma
     #expect(verbose.contains(note))
     #expect(!output.contains("Celá trasa spoje není dostupná."))
     #expect(verbose.contains("Celá trasa spoje není dostupná."))
-    #expect(verbose.contains("České dráhy, a.s."))
-    #expect(output.contains(url.absoluteString))
-    #expect(output.contains("🏢 "))
+    #expect(verbose.contains(url.absoluteString))
+    #expect(verbose.contains("🏢 "))
     #expect(!output.contains("ℹ️ Informace"))
     #expect(!verbose.contains("ℹ️ Informace"))
     if format == "text" {
-        #expect(output.contains("\n\n🏢 České dráhy, a.s."))
+        #expect(verbose.contains("\n\n🏢 České dráhy, a.s."))
         let english = await runner.output(for: ["detail", "vlaky:abc", "--language", "en"])
         #expect(english.contains("Monday, December 7, 2026"))
     }
-    #expect(output.components(separatedBy: "České dráhy, a.s.").count == 2)
+    #expect(verbose.components(separatedBy: "České dráhy, a.s.").count == 2)
 }
 
 @Test(arguments: ["text", "markdown", "html", "json"])
@@ -4104,7 +4125,7 @@ func serviceDistancesRespectOutputFormatAndVerbosity(format: String) async {
     #expect(output.contains("| 2 | Praha hl.n. | **11:53** | **12:04** | P |  |  |  | 7 km | 🚇 transfer to the undeground |"))
     #expect(output.contains("| 3 | Brno hl.n. | **15:44** |  |  |  |  | 3/1 | 262 km | ♿ wheelchair accessible station<br>🚉 rail station |"))
     #expect(output.contains("- 🚧 Planned traffic restriction"))
-    #expect(output.contains("- 🏢 České dráhy, a.s."))
+    #expect(!output.contains("České dráhy, a.s."))
 }
 
 @Test func detailWithServiceIDPrintsJSON() async throws {

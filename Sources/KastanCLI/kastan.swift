@@ -172,7 +172,7 @@ enum CommandResult {
 
 /// Executes one Kaštan CLI invocation and renders its human-readable output in the selected language.
 struct CommandRunner {
-    let version = "0.19.1"
+    let version = "0.19.2"
     let dataSource: any TransitDataSource
     let dataSourceRegistry: TransitDataSourceRegistry
     let aliasFile: StopAliasFile
@@ -2663,7 +2663,7 @@ private enum OutputFormat: String {
     func renderConnectionDetail(
         _ detail: ConnectionDetailOutput, verbose: Bool, localization: Localization
     ) throws -> String {
-        let sections = detail.sections(localization: localization)
+        let sections = detail.sections(verbose: verbose, localization: localization)
         let timetable = localization.timetableName(detail.timetable)
         let title = "\(localization.text(.connectionDetail)) (\(timetable))"
         let availability = verbose ? detail.availabilityNote(localization: localization) : nil
@@ -2750,7 +2750,8 @@ private enum OutputFormat: String {
         let label = localization.text(output.detailReference == nil ? .serviceIdentifier : .serviceDetailReference)
         let value = output.detailReference ?? service.id
         let icon = output.detailReference == nil ? "🆔" : "🔗"
-        let groups = TransitServiceInformation.groups(in: service.serviceInformation)
+        let visibleNotes = service.serviceInformation.filter { verbose || $0.category != .carrier }
+        let groups = TransitServiceInformation.groups(in: visibleNotes)
         let zoneHeader = "🗺️ \(localization.text(.tariffZone))"
         switch self {
         case .text:
@@ -2800,7 +2801,7 @@ private enum OutputFormat: String {
                 return heading + "\n" + prefix + details.joined(separator: "\n" + indent)
             }.joined(separator: "\n\n")
             let date = service.date.map { "\n   📅 \(localization.text(.date)): \(localization.providerDateLabel($0))" } ?? ""
-            let lastRule = service.serviceInformation.lastIndex { $0.category == .operatingCalendar }
+            let lastRule = visibleNotes.lastIndex { $0.category == .operatingCalendar }
             let notes = groups.flatMap { group in
                 group.indices.map { index in
                     let indent = index == group.startIndex ? "   " : "      "
@@ -3948,8 +3949,8 @@ private struct ConnectionDetailOutput: Encodable {
         }
     }
 
-    func sections(localization: Localization) -> [(heading: String?, groups: [Group])] {
-        let fareGroups = fares.map { fare in
+    func sections(verbose: Bool, localization: Localization) -> [(heading: String?, groups: [Group])] {
+        let fareGroups = (verbose ? fares : []).map { fare in
             let rows = fare.tariffs.map { tariff in
                 // Use en dashes only for spaced separators and retain the original tariff in JSON.
                 let text = tariff.replacingOccurrences(of: #"(?<=\h)-(?=\h)"#, with: "–", options: .regularExpression)
@@ -3961,8 +3962,10 @@ private struct ConnectionDetailOutput: Encodable {
         let restrictionRows = trafficRestrictions.map { note in
             Row(note: note, symbol: TransitServiceInformation(text: note.text, fallbackCategory: .trafficRestriction).symbol)
         }
-        let informationRows = information.map { note in
-            Row(note: note, symbol: TransitServiceInformation(text: note.text).symbol)
+        let informationRows = information.compactMap { note -> Row? in
+            let item = TransitServiceInformation(text: note.text)
+            guard verbose || item.category != .carrier else { return nil }
+            return Row(note: note, symbol: item.symbol)
         }
         let sections: [(heading: String?, groups: [Group])] = [
             ("⚠️ \(localization.text(.trafficRestrictions))", [Group(heading: nil, rows: restrictionRows)]),
