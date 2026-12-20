@@ -42,7 +42,8 @@ struct ServiceCalendar: Encodable {
     let route: String?
     let days: [Day]
     private let selectedDay: Day
-    private let today: Day?
+    private let today: Day
+    private let singleDay: Bool
 
     private enum CodingKeys: String, CodingKey {
         case serviceID, name, timetable, days
@@ -66,15 +67,15 @@ struct ServiceCalendar: Encodable {
         // Look up both statuses before filtering so today's summary survives a change of month.
         let selected = date ?? IDOSConnectionReference.serviceDate(from: service.id) ?? limits.referenceServiceDate
         selectedDay = Day(date: selected, status: Status(limits.status(on: selected)))
-        if date != nil {
-            today = nil
-            days = [selectedDay]
-            return
-        }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = limits.timeZone ?? .current
         let current = TransitDate(now, calendar: calendar)
         today = Day(date: current, status: Status(limits.status(on: current)))
+        singleDay = date != nil
+        if singleDay {
+            days = [selectedDay]
+            return
+        }
         days = limits.days.compactMap { day in
             let date = TransitDate(day.date, calendar: calendar)
             if !allMonths, date.year != selected.year || date.month != selected.month { return nil }
@@ -85,15 +86,21 @@ struct ServiceCalendar: Encodable {
     /// Keep a fixed Monday-first layout in all human-readable formats, including without emoji.
     func display(
         localization: Localization, verbose: Bool = false, emphasize: (String) -> String,
+        dayCommand: (TransitDate) -> String? = { _ in nil },
         style: (Status, String) -> String = { _, text in text }
     ) -> String {
+        func commandLine(_ day: Day) -> String {
+            dayCommand(day.date).map { "\n   " + $0 } ?? ""
+        }
         func summary(_ day: Day, label: LocalizationKey) -> String {
             let date = localization.calendarSummaryDate(day.date).map(emphasize) ?? ""
             return "\(localization.text(label)), \(date) · " + style(day.status, localization.text(day.status.label))
+                + commandLine(day)
         }
-        guard let today else {
+        if singleDay {
             let date = localization.date(selectedDay.date).map(emphasize) ?? ""
             return "\(date) · " + style(selectedDay.status, localization.text(selectedDay.status.label))
+                + commandLine(selectedDay) + (today.date == selectedDay.date ? "" : commandLine(today))
         }
         var sections: [String] = []
         if days.isEmpty {

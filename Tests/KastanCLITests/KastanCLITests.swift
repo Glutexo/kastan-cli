@@ -229,12 +229,14 @@ func verboseServiceDetailPrintsCalendarOnlyOnceBelowLastRule(input: String) asyn
         .init(date: yesterday, status: .doesNotRun), .init(date: now, status: .runs),
     ], timeZone: zone)
     let localization = Localization(language: .czech)
-    func display(_ date: String) -> String {
+    func display(_ date: String, detail: Bool = false) -> String {
         let service = TransitServiceDetail(
             id: "vlaky:0-74552-\(date) 12:04:00", timetable: IDOSTimetable.defaultTimetable, name: "Vlak", stops: []
         )
         return ServiceCalendar(service: service, limits: limits, date: nil, allMonths: false, now: now)
-            .display(localization: localization, emphasize: { "**\($0)**" })
+            .display(localization: localization, emphasize: { "**\($0)**" }, dayCommand: { day in
+                detail ? "command -d \(day.day).\(day.month).\(day.year)" : nil
+            })
     }
     let otherDay = display("31.12.2026")
     #expect(otherDay.hasSuffix("📍 Dnes, **1. ledna 2027** · jede\n📅 Vybraný den, **31. prosince 2026** · nejede"))
@@ -248,6 +250,14 @@ func verboseServiceDetailPrintsCalendarOnlyOnceBelowLastRule(input: String) asyn
     #expect(!sameDay.contains("(1)"))
     #expect(sameDay.hasSuffix("📍 Dnes, **1. ledna 2027** · jede"))
     #expect(!sameDay.contains("Vybraný den"))
+    #expect(display("01.01.2027", detail: true) == sameDay + "\n   command -d 1.1.2027")
+    let linked = display("31.12.2026", detail: true)
+    #expect(linked.hasSuffix("""
+    📍 Dnes, **1. ledna 2027** · jede
+       command -d 1.1.2027
+    📅 Vybraný den, **31. prosince 2026** · nejede
+       command -d 31.12.2026
+    """))
     #expect(display("30.12.2026").hasSuffix("📅 Vybraný den, **30. prosince 2026** · údaj není k dispozici"))
     let missingMonth = display("01.02.2027")
     #expect(missingMonth.contains("Pro vybraný měsíc nejsou k dispozici údaje."))
@@ -443,6 +453,34 @@ func operatingCalendarChecksOneCivilDay(date: String, status: String) async thro
     #expect(days.first?["status"] as? String == status)
 }
 
+@Test(arguments: ["text", "markdown", "html", "json"])
+func calendarDetailCommandsCheckDatesWithoutChangingTheRun(format: String) async throws {
+    let runner = serviceCalendarRunner()
+    let args = ["calendar", calendarReference, "-o", format]
+    let ordinary = await runner.output(for: args)
+    let linked = await runner.output(for: args + ["--detail"])
+    let verbose = await runner.output(for: args + ["-v"])
+    let plain = await runner.output(for: args + ["--detail", "--plain", "-v"])
+    if format == "json" {
+        #expect(ordinary == linked)
+        #expect(ordinary == plain)
+        return
+    }
+    let command = "kastan calendar vlaky:0-74552-18.06.2026@12:04:00 -d "
+    #expect(!ordinary.contains(command))
+    #expect(!verbose.contains(command))
+    #expect(plain.contains(command + "18.6.2026 --plain"))
+    if format == "text" {
+        #expect(linked.contains("\u{001B}[36m\(command)18.6.2026\u{001B}[0m"))
+        let line = try #require(plain.split(separator: "\n").first { $0.contains(command + "18.6.2026") })
+        let result = await runner.output(for: line.split(separator: " ").dropFirst().map(String.init))
+        #expect(result.contains("Thursday, June 18, 2026"))
+        #expect(!result.contains(command))
+    } else {
+        #expect(linked.contains("<code>\(command)18.6.2026</code>"))
+    }
+}
+
 @Test func operatingCalendarSupportsRawIDsAndCzechSingleDayResults() async throws {
     let runner = serviceCalendarRunner()
     let args = ["calendar", "0-74552-18.06.2026 12:04:00", "-T", "v", "--language", "cs"]
@@ -456,6 +494,8 @@ func operatingCalendarChecksOneCivilDay(date: String, status: String) async thro
     #expect(output.contains("\u{001B}[1múterý 30. června 2026\u{001B}[0m"))
     let unstyled = await runner.output(for: args + ["--date=30.6.2026", "--plain"])
     #expect(unstyled == "Kalendář provozu · Vlak\n\núterý 30. června 2026 · nejede")
+    let linked = await runner.output(for: args + ["--date=30.6.2026", "--plain", "--detail"])
+    #expect(linked.hasPrefix(unstyled + "\n   kastan calendar vlaky:0-74552-18.06.2026@12:04:00 -d 30.6.2026 --plain"))
     let jsonOutput = await runner.output(for: args + ["-o", "json"])
     let verboseJSON = await runner.output(for: args + ["-o", "json", "-v"])
     #expect(verboseJSON == jsonOutput)

@@ -268,7 +268,7 @@ struct CommandRunner {
     ])
     private static let stationTimetableFlags: Set<String> = ["--whole-week", "-w"]
     private static let detailFlags: Set<String> = ["--add-to-calendar", "-c", "--verbose", "-v", "--detail"]
-    private static let calendarFlags: Set<String> = ["--verbose", "-v"]
+    private static let calendarFlags: Set<String> = ["--verbose", "-v", "--detail"]
     private static let calendarValueOptions = serviceValueOptions.union(["--date", "-d"])
     private static let stationTimetableValueOptions = serviceValueOptions.union([
         "--line", "-L", "--from", "-f", "--to", "-t", "--municipality", "-u", "--date", "-d",
@@ -1268,6 +1268,13 @@ struct CommandRunner {
         return (nil, try options.timetable(dataSource: dataSource), input)
     }
 
+    /// Keep the original run date in calendar commands, including for raw IDs supplied with -T.
+    private func calendarReference(_ serviceID: String, timetable: TransitTimetable) -> String? {
+        guard supportsServiceLinks else { return nil }
+        return IDOSConnectionReference(serviceID: serviceID)?.compact
+            ?? IDOSConnectionReference(serviceID: "\(timetable.identifier):\(serviceID)")?.compact
+    }
+
     private func calendarOutput(for arguments: [String], localization: Localization) async throws -> String {
         let options = CommandOptions(arguments)
         try options.rejectUnknownOptions(allowedFlags: Self.calendarFlags, allowedValueOptions: Self.calendarValueOptions)
@@ -1296,6 +1303,7 @@ struct CommandRunner {
         let verbose = options.contains("--verbose", short: "-v")
         return try format.renderCalendar(
             ServiceCalendar(service: service, limits: limits, date: date, allMonths: format == .json || verbose),
+            reference: options.contains("--detail") ? calendarReference(serviceID, timetable: timetable) : nil,
             verbose: verbose, localization: localization
         )
     }
@@ -1336,13 +1344,9 @@ struct CommandRunner {
                 return try export(calendar, timetable: service.timetable)
             }
             var calendarCommand: String?
-            if showDetail, dataSource.descriptor.capabilities.contains(.serviceDateLimits) {
-                // Raw service IDs supplied with -T need their timetable in the copyable reference.
-                let run = reference ?? IDOSConnectionReference(serviceID: serviceID)
-                    ?? IDOSConnectionReference(serviceID: "\(timetable.identifier):\(serviceID)")
-                if let run {
-                    calendarCommand = format.referenceCommand(run.compact, command: "calendar", localization: localization, inline: true)
-                }
+            if showDetail, dataSource.descriptor.capabilities.contains(.serviceDateLimits),
+               let run = calendarReference(serviceID, timetable: timetable) {
+                calendarCommand = format.referenceCommand(run, command: "calendar", localization: localization, inline: true)
             }
             return try format.renderServiceDetail(
                 ServiceDetailOutput(service: service, detailReference: reference?.compact),
@@ -2545,9 +2549,12 @@ private enum OutputFormat: String {
 
     /// Compact IDOS references can be passed to the shell as a single argument.
     func referenceCommand(
-        _ reference: String, command: String = "detail", localization: Localization, inline: Bool = false
+        _ reference: String, command: String = "detail", date: TransitDate? = nil,
+        localization: Localization, inline: Bool = false
     ) -> String {
-        let line = "\(localization.executableName) \(command) \(reference)" + (localization.isPlain ? " --plain" : "")
+        var line = "\(localization.executableName) \(command) \(reference)"
+        if let date { line += String(format: " -d %d.%d.%04d", date.day, date.month, date.year) }
+        if localization.isPlain { line += " --plain" }
         switch self {
         case .text:
             return localization.usesColor ? Terminal.cyan(line) : line
@@ -2563,20 +2570,30 @@ private enum OutputFormat: String {
         }
     }
 
-    func renderCalendar(_ calendar: ServiceCalendar, verbose: Bool, localization: Localization) throws -> String {
+    func renderCalendar(
+        _ calendar: ServiceCalendar, reference: String?, verbose: Bool, localization: Localization
+    ) throws -> String {
+        func dayCommand(_ date: TransitDate) -> String? {
+            guard let reference else { return nil }
+            return referenceCommand(reference, command: "calendar", date: date, localization: localization, inline: true)
+        }
         let title = "📅 \(localization.text(.operatingCalendar)) · \(calendar.name)"
         let subtitle = verbose
             ? [localization.timetableName(calendar.timetable), calendar.route].compactMap { $0 }.joined(separator: " · ")
             : nil
         // A preformatted block keeps weekday columns aligned while allowing bold dates in Markdown.
         var preformatted: String {
-            let body = calendar.display(localization: localization, verbose: verbose, emphasize: localization.htmlEmphasis)
+            let body = calendar.display(
+                localization: localization, verbose: verbose, emphasize: localization.htmlEmphasis, dayCommand: dayCommand
+            )
             return "<pre>\(body)</pre>"
         }
         switch self {
         case .text:
             let heading = [title, subtitle].compactMap { $0 }.joined(separator: "\n")
-            let text = calendar.display(localization: localization, verbose: verbose, emphasize: localization.terminalEmphasis) { status, value in
+            let text = calendar.display(
+                localization: localization, verbose: verbose, emphasize: localization.terminalEmphasis, dayCommand: dayCommand
+            ) { status, value in
                 localization.usesColor ? Terminal.calendarStatus(status, value) : value
             }
             return "\(heading)\n\n\(text)"

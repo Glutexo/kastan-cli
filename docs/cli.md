@@ -382,6 +382,7 @@ not accepted. You can also quote the service ID from JSON and supply `-T` if it 
 ```sh
 kastan departures -T vlaky 'Praha hl.n.' --detail
 kastan calendar 'vlaky:1-252877-18.12.2026@08:01:00'
+kastan calendar 'vlaky:1-252877-18.12.2026@08:01:00' --detail
 kastan calendar 'vlaky:1-252877-18.12.2026@08:01:00' --verbose
 kastan calendar 'vlaky:1-252877-18.12.2026@08:01:00' --plain
 kastan calendar 'vlaky:1-252877-18.12.2026@08:01:00' -d 24.12.2026
@@ -406,6 +407,10 @@ also appears in bold. With `-d`, the requested date appears in bold instead.
 Below the grid, **Today** gives the current date in the provider's time zone and the service
 status, even when today falls outside the displayed month. **Selected day** shows the date
 from the link and its status. When the dates match, only **Today** appears.
+Use `--detail` to print a `kastan calendar` command below each summary. Each command keeps the
+original service reference and adds `-d` with the date to check. If both dates match, only one
+command appears. With `-d` and `--detail` together, the requested date and today's date appear
+as commands below the single-day result. These commands work independently of `--verbose`.
 Use `--plain` to keep the labels and status markers without color,
 bold dates or emoji.
 `+` means the service runs, `−` means it does not run, and `?` means the information is unavailable.
@@ -416,7 +421,7 @@ operating days and makes no guesses from service notes. If IDOS cannot supply th
 the command reports an error. For an iCalendar event, use `detail --format ics`.
 
 JSON returns `serviceID`, `name`, `timetable`, and a chronological `days` array with all published
-days regardless of `--verbose`, or one entry when `-d` is used.
+days regardless of `--verbose`, or one entry when `-d` is used. `--detail` leaves JSON unchanged.
 Each entry contains a `date` object with `year`, `month`, and `day`, plus
 a `status` of `runs`, `doesNotRun`, or `informationUnavailable`. All three are successful lookups.
 
